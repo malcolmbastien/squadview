@@ -16,6 +16,7 @@ export const Category = {
   SOURCES_OF_DEMAND: 'SOURCES_OF_DEMAND',
   TEAMS_UNITS: 'TEAMS_UNITS',
   RITUALS_MEETINGS: 'RITUALS_MEETINGS',
+  WORK_ITEMS: 'WORK_ITEMS',
   DELIVERY_BOARDS: 'DELIVERY_BOARDS',
 } as const;
 export type Category = typeof Category[keyof typeof Category];
@@ -25,9 +26,19 @@ export const CardType = {
   DEMAND: 'DEMAND',
   TEAM: 'TEAM',
   RITUAL: 'RITUAL',
+  WORK_ITEM: 'WORK_ITEM',
   WORK: 'WORK',
 } as const;
 export type CardType = typeof CardType[keyof typeof CardType];
+
+// Work Item Type
+export const WorkItemType = {
+  PROJECT: 'PROJECT',
+  OKR: 'OKR',
+  FEATURE: 'FEATURE',
+  BUG_FIX: 'BUG_FIX',
+} as const;
+export type WorkItemType = typeof WorkItemType[keyof typeof WorkItemType];
 
 // Team Type
 export const TeamType = {

@@ -68,6 +68,10 @@ body {
   @apply bg-cyan-100 text-cyan-800;
 }
 
+.card-tag-work-item {
+  @apply bg-orange-100 text-orange-800;
+}
+
 .card-tag-work {
   @apply bg-blue-100 text-blue-800;
 }
@@ -111,6 +115,10 @@ body {
 
 .dark .card-tag-ritual {
   @apply bg-cyan-900/30 text-cyan-300;
+}
+
+.dark .card-tag-work-item {
+  @apply bg-orange-900/30 text-orange-300;
 }
 
 .dark .card-tag-work {

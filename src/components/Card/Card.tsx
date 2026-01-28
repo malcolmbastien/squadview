@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useCardStore } from '@/stores/cardStore';
 import { 
   TEAM_TYPE_LABELS,
@@ -5,41 +6,46 @@ import {
   DEMAND_TYPE_LABELS,
 } from '@/constants';
 import { 
-  GovernanceTier, 
+  Category,
   CardType, 
   TeamType,
   Frequency,
   DemandType,
 } from '@/types';
-import type { Card } from '@/types';
+import type { Card, Connection } from '@/types';
+
+// Get category color class for card border
+function getCategoryColorClass(category: Category): string {
+  const categoryColorMap: Record<Category, string> = {
+    [Category.SOURCES_OF_DEMAND]: 'border-l-category-demand',
+    [Category.TEAMS_UNITS]: 'border-l-category-team',
+    [Category.RITUALS_MEETINGS]: 'border-l-category-ritual',
+    [Category.WORK_ITEMS]: 'border-l-category-work-item',
+    [Category.DELIVERY_BOARDS]: 'border-l-category-board',
+  };
+  return categoryColorMap[category] || 'border-l-slate-400';
+}
+
+// Get category bg color class for dots
+function getCategoryBgClass(category: Category): string {
+  const categoryBgMap: Record<Category, string> = {
+    [Category.SOURCES_OF_DEMAND]: 'bg-category-demand',
+    [Category.TEAMS_UNITS]: 'bg-category-team',
+    [Category.RITUALS_MEETINGS]: 'bg-category-ritual',
+    [Category.WORK_ITEMS]: 'bg-category-work-item',
+    [Category.DELIVERY_BOARDS]: 'bg-category-board',
+  };
+  return categoryBgMap[category] || 'bg-slate-300';
+}
 
 interface CardComponentProps {
   card: Card;
   onEdit?: (card: Card) => void;
+  onConnectStart?: (card: Card, event: React.MouseEvent) => void;
   showConnections?: boolean;
   compact?: boolean;
-}
-
-// Get tier color class from tierId
-function getTierColorClass(tierId: string): string {
-  const tierName = tierId.replace('tier-', '').toUpperCase() as GovernanceTier;
-  const tierColorMap: Record<GovernanceTier, string> = {
-    [GovernanceTier.STRATEGIC]: 'border-tier-strategic',
-    [GovernanceTier.PORTFOLIO]: 'border-tier-portfolio',
-    [GovernanceTier.TEAM]: 'border-tier-team',
-  };
-  return tierColorMap[tierName] || 'border-slate-400';
-}
-
-// Get tier bg color class for dots
-function getTierBgClass(tierId: string): string {
-  const tierName = tierId.replace('tier-', '').toUpperCase() as GovernanceTier;
-  const tierBgMap: Record<GovernanceTier, string> = {
-    [GovernanceTier.STRATEGIC]: 'bg-tier-strategic',
-    [GovernanceTier.PORTFOLIO]: 'bg-tier-portfolio',
-    [GovernanceTier.TEAM]: 'bg-tier-team',
-  };
-  return tierBgMap[tierName] || 'bg-slate-300';
+  isDragSource?: boolean;
+  isDragTarget?: boolean;
 }
 
 // Get card type badge classes
@@ -48,6 +54,7 @@ function getCardTypeClasses(type: CardType): string {
     [CardType.DEMAND]: 'card-tag-demand',
     [CardType.TEAM]: 'card-tag-team',
     [CardType.RITUAL]: 'card-tag-ritual',
+    [CardType.WORK_ITEM]: 'card-tag-work-item',
     [CardType.WORK]: 'card-tag-work',
   };
   return typeClassMap[type] || 'bg-slate-100 text-slate-800';
@@ -71,13 +78,25 @@ function getDemandTypeLabel(demandType: DemandType | undefined): string | null {
   return DEMAND_TYPE_LABELS[demandType] || demandType;
 }
 
+// Get display label for card type
+function getCardTypeLabel(type: CardType): string {
+  const labelMap: Record<CardType, string> = {
+    [CardType.DEMAND]: 'DEMAND',
+    [CardType.TEAM]: 'TEAM',
+    [CardType.RITUAL]: 'RITUAL',
+    [CardType.WORK_ITEM]: 'Work',
+    [CardType.WORK]: 'Board',
+  };
+  return labelMap[type] || type;
+}
+
 // Type badge component
 function TypeBadge({ type }: { type: CardType }) {
   const classes = getCardTypeClasses(type);
   
   return (
     <span className={`card-tag ${classes}`}>
-      {type}
+      {getCardTypeLabel(type)}
     </span>
   );
 }
@@ -176,7 +195,7 @@ function ConnectionItem({
 }) {
   if (!targetCard) return null;
   
-  const bgClass = getTierBgClass(targetCard.tierId);
+  const bgClass = getCategoryBgClass(targetCard.category);
   
   return (
     <div className="flex items-center gap-1.5">
@@ -190,11 +209,25 @@ function ConnectionItem({
 
 // Dependency paths section
 function DependencyPaths({ cardId }: { cardId: string }) {
-  const connections = useCardStore((state) => state.getConnections(cardId));
+  const connectionsMap = useCardStore((state) => state.connections);
   const getCard = useCardStore((state) => state.getCard);
-  
+
+  // Use useMemo to create stable array reference
+  // Only show outgoing connections (where card is source) to avoid duplicates
+  const connections = useMemo(() => {
+    const result: Connection[] = [];
+    connectionsMap.forEach((conn) => {
+      // Only show connections where this card is the source
+      // This avoids showing bidirectional connections twice
+      if (conn.sourceCardId === cardId) {
+        result.push(conn);
+      }
+    });
+    return result;
+  }, [connectionsMap, cardId]);
+
   if (connections.length === 0) return null;
-  
+
   return (
     <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
       <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2">
@@ -234,11 +267,20 @@ function TypeSpecificMetadata({ card }: { card: Card }) {
 // Main Card component
 export function CardComponent({ 
   card, 
-  onEdit, 
+  onEdit,
+  onConnectStart,
   showConnections = true,
   compact = false,
+  isDragSource = false,
+  isDragTarget = false,
 }: CardComponentProps) {
-  const tierBorderClass = getTierColorClass(card.tierId);
+  const categoryBorderClass = getCategoryColorClass(card.category);
+  
+  const handleConnectStart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onConnectStart?.(card, e);
+  };
   
   return (
     <div
@@ -249,17 +291,33 @@ export function CardComponent({
       className={`
         flex flex-col 
         ${compact ? 'p-3' : 'p-4'} 
+        ${isDragSource ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/20' : ''}
+        ${isDragTarget ? 'ring-2 ring-green-500 bg-green-50 dark:bg-green-900/20 scale-105' : ''}
         bg-white dark:bg-slate-800 
         rounded-lg 
         border border-slate-200 dark:border-slate-700 
-        border-l-4 ${tierBorderClass}
+        border-l-4 ${categoryBorderClass}
         cursor-pointer
         transition-all duration-200 ease-in-out
         shadow-sm hover:shadow-md
-        hover:translate-x-1
         dark-transition
+        relative
+        group
       `}
     >
+      {/* Connection Handle */}
+      {onConnectStart && (
+        <div
+          onMouseDown={handleConnectStart}
+          className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-600 
+                     flex items-center justify-center cursor-crosshair opacity-0 group-hover:opacity-100
+                     hover:bg-blue-500 hover:text-white dark:hover:bg-blue-500 transition-all z-10"
+          title="Drag to connect"
+        >
+          <span className="material-icons text-xs">call_made</span>
+        </div>
+      )}
+      
       {/* Header */}
       <div className={`flex items-start justify-between gap-2 ${compact ? 'mb-2' : 'mb-3'}`}>
         <h3 className={`

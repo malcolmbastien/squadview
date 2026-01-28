@@ -4,14 +4,14 @@
  * Based on OrgFlow Modeler reference design
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useCardStore } from '@/stores/cardStore';
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCardStore } from "@/stores/cardStore";
 import {
   TIER_COLORS,
   FREQUENCY_LABELS,
   TEAM_TYPE_LABELS,
   DEMAND_TYPE_LABELS,
-} from '@/constants';
+} from "@/constants";
 import {
   CardType,
   GovernanceTier,
@@ -19,8 +19,8 @@ import {
   TeamType,
   DemandType,
   Category,
-} from '@/types';
-import type { Card, Connection } from '@/types';
+} from "@/types";
+import type { Card, Connection } from "@/types";
 
 interface CardDrawerProps {
   isOpen: boolean;
@@ -32,45 +32,47 @@ interface CardDrawerProps {
 interface FormState {
   title: string;
   description: string;
-  frequency: Frequency | '';
+  frequency: Frequency | "";
   attendees: string[];
   attendeeInput: string;
-  teamType: TeamType | '';
+  teamType: TeamType | "";
   members: string[];
   memberInput: string;
-  demandType: DemandType | '';
+  demandType: DemandType | "";
 }
 
-type LinkTab = 'TEAMS' | 'RITUALS' | 'SOURCES' | 'BOARDS';
+type LinkTab = "TEAMS" | "RITUALS" | "SOURCES" | "WORK" | "BOARDS";
 
 const initialFormState: FormState = {
-  title: '',
-  description: '',
-  frequency: '',
+  title: "",
+  description: "",
+  frequency: "",
   attendees: [],
-  attendeeInput: '',
-  teamType: '',
+  attendeeInput: "",
+  teamType: "",
   members: [],
-  memberInput: '',
-  demandType: '',
+  memberInput: "",
+  demandType: "",
 };
 
 // Get tier color from tierId
 function getTierColor(tierId: string): string {
-  const tierName = tierId.replace('tier-', '').toUpperCase() as GovernanceTier;
-  return TIER_COLORS[tierName]?.primary || '#999';
+  const tierName = tierId.replace("tier-", "").toUpperCase() as GovernanceTier;
+  return TIER_COLORS[tierName]?.primary || "#999";
 }
 
 // Get card type from category tab
 function getCardTypeFromTab(tab: LinkTab): CardType {
   switch (tab) {
-    case 'TEAMS':
+    case "TEAMS":
       return CardType.TEAM;
-    case 'RITUALS':
+    case "RITUALS":
       return CardType.RITUAL;
-    case 'SOURCES':
+    case "SOURCES":
       return CardType.DEMAND;
-    case 'BOARDS':
+    case "WORK":
+      return CardType.WORK_ITEM;
+    case "BOARDS":
       return CardType.WORK;
     default:
       return CardType.TEAM;
@@ -92,17 +94,13 @@ function ActiveLinkItem({
   const tierColor = getTierColor(targetCard.tierId);
 
   return (
-    <div
-      className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg mb-2 border border-transparent dark:border-slate-700/50"
-    >
+    <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg mb-2 border border-transparent dark:border-slate-700/50">
       <div
         className="w-2.5 h-2.5 rounded-full flex-shrink-0"
         style={{ background: tierColor }}
       />
       <div className="flex-1 min-w-0">
-        <div
-          className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate"
-        >
+        <div className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
           {targetCard.title}
         </div>
       </div>
@@ -128,17 +126,13 @@ function AvailableCardItem({
   const tierColor = getTierColor(card.tierId);
 
   return (
-    <div
-      className="flex items-center gap-3 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg mb-2 shadow-sm transition-shadow hover:shadow"
-    >
+    <div className="flex items-center gap-3 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg mb-2 shadow-sm transition-shadow hover:shadow">
       <div
         className="w-2.5 h-2.5 rounded-full flex-shrink-0"
         style={{ background: tierColor }}
       />
       <div className="flex-1 min-w-0">
-        <div
-          className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate"
-        >
+        <div className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
           {card.title}
         </div>
         <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
@@ -179,7 +173,7 @@ function ChipInput({
           value={inputValue}
           onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === "Enter") {
               e.preventDefault();
               onAdd();
             }
@@ -219,26 +213,34 @@ function ChipInput({
 // Get default type for category
 function getDefaultTypeForCategory(category: Category): CardType {
   switch (category) {
-    case 'SOURCES_OF_DEMAND':
+    case "SOURCES_OF_DEMAND":
       return CardType.DEMAND;
-    case 'TEAMS_UNITS':
+    case "TEAMS_UNITS":
       return CardType.TEAM;
-    case 'RITUALS_MEETINGS':
+    case "RITUALS_MEETINGS":
       return CardType.RITUAL;
-    case 'DELIVERY_BOARDS':
+    case "WORK_ITEMS":
+      return CardType.WORK_ITEM;
+    case "DELIVERY_BOARDS":
       return CardType.WORK;
     default:
       return CardType.TEAM;
   }
 }
 
-export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawerProps) {
+export function CardDrawer({
+  isOpen,
+  onClose,
+  card,
+  creationContext,
+}: CardDrawerProps) {
   const [formState, setFormState] = useState<FormState>(initialFormState);
-  const [activeTab, setActiveTab] = useState<LinkTab>('TEAMS');
+  const [activeTab, setActiveTab] = useState<LinkTab>("TEAMS");
   const [isVisible, setIsVisible] = useState(false);
 
   const updateCard = useCardStore((state) => state.updateCard);
   const addCard = useCardStore((state) => state.addCard);
+  const deleteCard = useCardStore((state) => state.deleteCard);
   const getConnections = useCardStore((state) => state.getConnections);
   const removeConnection = useCardStore((state) => state.removeConnection);
   const addConnection = useCardStore((state) => state.addConnection);
@@ -262,20 +264,20 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
       const metadata = card.metadata || {};
       setFormState({
         title: card.title,
-        description: card.description || '',
-        frequency: metadata.frequency || '',
+        description: card.description || "",
+        frequency: metadata.frequency || "",
         attendees: metadata.attendees || [],
-        attendeeInput: '',
-        teamType: metadata.teamType || '',
+        attendeeInput: "",
+        teamType: metadata.teamType || "",
         members: metadata.members || [],
-        memberInput: '',
-        demandType: metadata.demandType || '',
+        memberInput: "",
+        demandType: metadata.demandType || "",
       });
     } else if (creationContext) {
       setFormState({
         ...initialFormState,
-        title: '',
-        description: '',
+        title: "",
+        description: "",
       });
     }
   }, [card, creationContext]);
@@ -294,7 +296,11 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
     const connectedIds = new Set(currentConnections.map((c) => c.targetCardId));
     const available: Card[] = [];
     cards.forEach((c) => {
-      if (c.id !== card.id && !connectedIds.has(c.id) && c.type === getCardTypeFromTab(activeTab)) {
+      if (
+        c.id !== card.id &&
+        !connectedIds.has(c.id) &&
+        c.type === getCardTypeFromTab(activeTab)
+      ) {
         available.push(c);
       }
     });
@@ -311,15 +317,15 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
     setFormState((prev) => ({ ...prev, description: value }));
   }, []);
 
-  const handleFrequencyChange = useCallback((value: Frequency | '') => {
+  const handleFrequencyChange = useCallback((value: Frequency | "") => {
     setFormState((prev) => ({ ...prev, frequency: value }));
   }, []);
 
-  const handleTeamTypeChange = useCallback((value: TeamType | '') => {
+  const handleTeamTypeChange = useCallback((value: TeamType | "") => {
     setFormState((prev) => ({ ...prev, teamType: value }));
   }, []);
 
-  const handleDemandTypeChange = useCallback((value: DemandType | '') => {
+  const handleDemandTypeChange = useCallback((value: DemandType | "") => {
     setFormState((prev) => ({ ...prev, demandType: value }));
   }, []);
 
@@ -330,7 +336,7 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
       setFormState((prev) => ({
         ...prev,
         attendees: [...prev.attendees, value],
-        attendeeInput: '',
+        attendeeInput: "",
       }));
     }
   }, [formState.attendeeInput, formState.attendees]);
@@ -348,7 +354,7 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
       setFormState((prev) => ({
         ...prev,
         members: [...prev.members, value],
-        memberInput: '',
+        memberInput: "",
       }));
     }
   }, [formState.memberInput, formState.members]);
@@ -364,20 +370,28 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
   const handleSave = useCallback(() => {
     if (!card && !creationContext) return;
 
-    const metadata: Card['metadata'] = {};
-    const type = card ? card.type : (creationContext ? getDefaultTypeForCategory(creationContext.category) : CardType.TEAM);
+    const metadata: Card["metadata"] = {};
+    const type = card
+      ? card.type
+      : creationContext
+        ? getDefaultTypeForCategory(creationContext.category)
+        : CardType.TEAM;
 
     switch (type) {
       case CardType.RITUAL:
-        if (formState.frequency) metadata.frequency = formState.frequency as Frequency;
-        if (formState.attendees.length > 0) metadata.attendees = formState.attendees;
+        if (formState.frequency)
+          metadata.frequency = formState.frequency as Frequency;
+        if (formState.attendees.length > 0)
+          metadata.attendees = formState.attendees;
         break;
       case CardType.TEAM:
-        if (formState.teamType) metadata.teamType = formState.teamType as TeamType;
+        if (formState.teamType)
+          metadata.teamType = formState.teamType as TeamType;
         if (formState.members.length > 0) metadata.members = formState.members;
         break;
       case CardType.DEMAND:
-        if (formState.demandType) metadata.demandType = formState.demandType as DemandType;
+        if (formState.demandType)
+          metadata.demandType = formState.demandType as DemandType;
         break;
     }
 
@@ -392,7 +406,7 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
         tierId: creationContext.tierId,
         category: creationContext.category,
         type,
-        title: formState.title || 'New Object',
+        title: formState.title || "New Object",
         description: formState.description || undefined,
         metadata,
       });
@@ -404,7 +418,7 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
     (connectionId: string) => {
       removeConnection(connectionId);
     },
-    [removeConnection]
+    [removeConnection],
   );
 
   // Handle link card
@@ -413,7 +427,7 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
       if (!card) return;
       addConnection(card.id, targetCardId);
     },
-    [card, addConnection]
+    [card, addConnection],
   );
 
   // Handle backdrop click
@@ -424,7 +438,7 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
         onClose();
       }
     },
-    [handleSave, onClose]
+    [handleSave, onClose],
   );
 
   // Handle close button
@@ -433,10 +447,27 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
     onClose();
   }, [handleSave, onClose]);
 
+  // Handle delete card
+  const handleDelete = useCallback(() => {
+    if (
+      card &&
+      window.confirm(
+        `Are you sure you want to delete "${card.title}"? This will also remove all connections to this object.`,
+      )
+    ) {
+      deleteCard(card.id);
+      onClose();
+    }
+  }, [card, deleteCard, onClose]);
+
   if (!isVisible || (!card && !creationContext)) return null;
 
   const isEditMode = !!card;
-  const currentType = card ? card.type : (creationContext ? getDefaultTypeForCategory(creationContext.category) : CardType.TEAM);
+  const currentType = card
+    ? card.type
+    : creationContext
+      ? getDefaultTypeForCategory(creationContext.category)
+      : CardType.TEAM;
 
   // Get type-specific fields based on card type
   const renderTypeSpecificFields = () => {
@@ -450,7 +481,9 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
               </label>
               <select
                 value={formState.frequency}
-                onChange={(e) => handleFrequencyChange(e.target.value as Frequency | '')}
+                onChange={(e) =>
+                  handleFrequencyChange(e.target.value as Frequency | "")
+                }
                 className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="">Select frequency...</option>
@@ -487,7 +520,9 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
               </label>
               <select
                 value={formState.teamType}
-                onChange={(e) => handleTeamTypeChange(e.target.value as TeamType | '')}
+                onChange={(e) =>
+                  handleTeamTypeChange(e.target.value as TeamType | "")
+                }
                 className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="">Select team type...</option>
@@ -523,7 +558,9 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
             </label>
             <select
               value={formState.demandType}
-              onChange={(e) => handleDemandTypeChange(e.target.value as DemandType | '')}
+              onChange={(e) =>
+                handleDemandTypeChange(e.target.value as DemandType | "")
+              }
               className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-primary"
             >
               <option value="">Select demand type...</option>
@@ -543,23 +580,34 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
   return (
     <div
       onClick={handleBackdropClick}
-      className={`fixed inset-0 z-[1000] transition-colors duration-300 ${isOpen ? 'bg-black/40' : 'bg-transparent pointer-events-none'}`}
+      className={`fixed inset-0 z-[1000] transition-colors duration-300 ${isOpen ? "bg-black/40" : "bg-transparent pointer-events-none"}`}
     >
       <div
-        className={`fixed top-0 right-0 h-screen w-full max-w-[400px] bg-white dark:bg-slate-900 shadow-2xl transition-transform duration-300 ease-out flex flex-col ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
+        className={`fixed top-0 right-0 h-screen w-full max-w-[400px] bg-white dark:bg-slate-900 shadow-2xl transition-transform duration-300 ease-out flex flex-col ${isOpen ? "translate-x-0" : "translate-x-full"}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 z-10">
           <h2 className="text-[11px] font-black uppercase tracking-[0.15em] text-slate-900 dark:text-white">
-            {isEditMode ? 'Object Configuration' : `Create New ${currentType}`}
+            {isEditMode ? "Object Configuration" : `Create New ${currentType}`}
           </h2>
-          <button
-            onClick={handleClose}
-            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-200 transition-all"
-          >
-            <span className="material-icons text-xl">close</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {isEditMode && (
+              <button
+                onClick={handleDelete}
+                className="p-1.5 rounded-full hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 dark:text-slate-500 dark:hover:text-red-400 transition-all"
+                title="Delete object"
+              >
+                <span className="material-icons text-xl">delete</span>
+              </button>
+            )}
+            <button
+              onClick={handleClose}
+              className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-200 transition-all"
+            >
+              <span className="material-icons text-xl">close</span>
+            </button>
+          </div>
         </div>
 
         {/* Content */}
@@ -634,14 +682,16 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
 
               {/* Tabs */}
               <div className="flex bg-slate-100 dark:bg-slate-800/50 p-1 rounded-lg mb-5 border border-slate-200/50 dark:border-slate-700/50">
-                {(['TEAMS', 'RITUALS', 'SOURCES', 'BOARDS'] as LinkTab[]).map((tab) => (
+                {(
+                  ["TEAMS", "RITUALS", "SOURCES", "WORK", "BOARDS"] as LinkTab[]
+                ).map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
                     className={`flex-1 py-1.5 text-[9px] font-black uppercase tracking-wider rounded-md transition-all ${
-                      activeTab === tab 
-                        ? 'bg-white dark:bg-slate-700 text-primary shadow-sm' 
-                        : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                      activeTab === tab
+                        ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
+                        : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
                     }`}
                   >
                     {tab}
@@ -677,7 +727,7 @@ export function CardDrawer({ isOpen, onClose, card, creationContext }: CardDrawe
             onClick={handleClose}
             className="px-6 py-2.5 bg-primary hover:bg-blue-600 text-white text-xs font-bold uppercase tracking-widest rounded shadow-lg shadow-blue-500/20 active:scale-95 transition-all"
           >
-            {isEditMode ? 'Done' : 'Create Object'}
+            {isEditMode ? "Done" : "Create Object"}
           </button>
         </div>
       </div>
