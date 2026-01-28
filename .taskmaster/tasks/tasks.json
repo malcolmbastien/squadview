@@ -1,0 +1,147 @@
+{
+  "master": {
+    "tasks": [
+      {
+        "id": "1",
+        "title": "Project Foundation & Core Data Models",
+        "description": "Initialize the React/TypeScript project and define core interfaces for Tiers, Cards, and Connections as specified in the PRD.",
+        "details": "Create TypeScript interfaces for `Tier`, `Card`, `Connection`, and `CardMetadata`. Define enums for `GovernanceTier` (STRATEGIC, PORTFOLIO, TEAM), `Category` (SOURCES_OF_DEMAND, etc.), and `CardType` (DEMAND, TEAM, RITUAL, WORK). Set up initial constants for tier colors (Red/Orange: Strategic, Purple: Portfolio, Teal/Cyan: Team) and badge colors. Structure the file directory into /components, /store, /hooks, and /utils.",
+        "testStrategy": "Validate that the TypeScript compiler passes and that the defined interfaces correctly enforce the properties listed in the PRD (e.g., id, tierId, category, metadata).",
+        "priority": "high",
+        "dependencies": [],
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-01-28T14:24:13.048Z"
+      },
+      {
+        "id": "2",
+        "title": "State Management with Bidirectional Connection Logic",
+        "description": "Implement a global state (Zustand or Redux) to manage cards and connections, ensuring bidirectional integrity.",
+        "details": "Implement a store that handles CRUD operations for cards. Create a specific middleware or action for 'addConnection' that automatically creates the inverse relationship (e.g., if A 'DEPENDS_ON' B, create B 'REQUIRED_BY' A). Use logic to prevent self-loops and ensure tier consistency. Include persistence logic using local-first storage or a mock backend for development.",
+        "testStrategy": "Unit tests for the connection logic: Verify that adding a connection between two nodes creates exactly two entries (or one bidirectional object) with the correct inverse types.",
+        "priority": "high",
+        "dependencies": [
+          "1"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "3",
+        "title": "Architect View: 3x4 Matrix Layout & Row Headers",
+        "description": "Develop the primary grid layout for the Architect View consisting of 3 governance tiers and 4 category columns.",
+        "details": "Build a responsive grid using CSS Grid/Tailwind. Implement the horizontal row headers for 'STRATEGIC', 'PORTFOLIO', and 'TEAM' including the colored diamond icons. Create the four column headers: 'SOURCES OF DEMAND', 'TEAMS / UNITS', 'RITUALS / MEETINGS', and 'DELIVERY BOARDS'. Add (+) buttons to column headers to trigger card creation.",
+        "testStrategy": "Visual regression test or manual inspection to ensure the 12-cell grid aligns with the design spec and row/column labels are correctly displayed.",
+        "priority": "medium",
+        "dependencies": [
+          "1"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "4",
+        "title": "Universal Card Component & Type-Specific Rendering",
+        "description": "Create a highly configurable Card component that adapts its UI based on the Tier and Card Type.",
+        "details": "Implement a Card component with: 1. 3px solid left border matching the tier color. 2. Header with Bold/Uppercase title and a pill-shaped Type badge. 3. Metadata area for type-specific fields (e.g., Frequency for Rituals, Member roles for Teams). 4. Dependency Paths footer listing connected card names. Support hover states for interactivity.",
+        "testStrategy": "Snapshot tests for different card types (DEMAND, TEAM, RITUAL, WORK) and tiers to ensure correct colors and badges are applied.",
+        "priority": "high",
+        "dependencies": [
+          "2",
+          "3"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "5",
+        "title": "Card Creation & Management Modals",
+        "description": "Implement interactive modals for creating and editing cards, pre-filling data based on the context of the click.",
+        "details": "Develop a modal that opens when the column (+) or card body is clicked. Logic should pre-select the Tier and Category based on the grid location. Include dynamic forms for metadata based on the selected 'Type': dropdowns for Ritual frequency, chip-inputs for Team members, and board status for Work cards. Use validation rules for required fields.",
+        "testStrategy": "Manual testing of the form: verify that selecting 'RITUAL' displays frequency fields while 'TEAM' displays role/type fields.",
+        "priority": "medium",
+        "dependencies": [
+          "4"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "6",
+        "title": "Connection Management UI & Drag-to-Reorder",
+        "description": "Enable users to link cards and reorder them within columns for priority management.",
+        "details": "Implement a connection interface within the Edit Modal (search/select target cards). Integrate a drag-and-drop library (like dnd-kit or react-beautiful-dnd) to allow cards to be vertically reordered within their specific category column. Updates must persist in the global state immediately.",
+        "testStrategy": "Verify that dragging a card changes its index in the state array and that adding a connection updates the 'Dependency Paths' section on both relevant cards.",
+        "priority": "medium",
+        "dependencies": [
+          "5"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "7",
+        "title": "Network View: D3.js Force-Directed Graph Integration",
+        "description": "Implement the base visualization for the 'Organic Force Network' using a force-directed graph algorithm.",
+        "details": "Integrate D3.js or react-force-graph. Map 'Cards' to Nodes and 'Connections' to Links. Nodes should be colored by tier (Red, Purple, Teal). Implement basic force simulation (repulsion, centering, and link strength). Ensure nodes have labels that avoid overlapping.",
+        "testStrategy": "Performance testing: Ensure the graph renders smoothly (30-60fps) with up to 100 sample nodes. Verify nodes are colored according to their tier.",
+        "priority": "high",
+        "dependencies": [
+          "2"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "8",
+        "title": "Network View Modes & Physics Controls",
+        "description": "Implement the four visualization lenses (Natural Flow, Strategic Clusters, etc.) and physics toggles.",
+        "details": "Create logic to switch between graph modes: 1. NATURAL FLOW (standard). 2. STRATEGIC CLUSTERS (apply radial/concentric force towards strategic nodes). 3. PORTFOLIO GROUPS (cluster nodes by initiative tags). 4. EXECUTION DENSITY (scale node size by connection count). Implement 'LOOSE' and 'TENSE' spring length toggles in the UI controls.",
+        "testStrategy": "Toggle testing: verify that switching to 'Execution Density' changes node radii and 'Strategic Clusters' repositions nodes into concentric zones.",
+        "priority": "medium",
+        "dependencies": [
+          "7"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "9",
+        "title": "Network Dynamics Panel & Metrics Calculations",
+        "description": "Develop the bottom-left overlay to display real-time organizational metrics.",
+        "details": "Implement algorithms to calculate: 1. Clustering Coefficient (ratio of closed triplets). 2. Average Path Length (BFS across the graph). 3. Density (actual vs. potential connections). 4. Criticality (detection of single points of failure). Render these in the 'Network Dynamics' panel with qualitative indicators (e.g., Stable/Volatile).",
+        "testStrategy": "Mathematical validation: Create a controlled graph structure (e.g., a simple loop) and verify the metrics panel displays the expected computed values.",
+        "priority": "low",
+        "dependencies": [
+          "7",
+          "8"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "10",
+        "title": "Global Navigation, Theming & System Status",
+        "description": "Implement the top header navigation, dark mode toggle, and the system live indicators.",
+        "details": "Create the Header component with Tabs for switching between 'Architect' and 'Network' views. Implement a dark mode toggle that swaps CSS variables/Tailwind classes. Add the 'SYSTEM LIVE' green dot indicator. Add zoom/pan controls and filter pills (Natural Flow, etc.) to the Network view overlay.",
+        "testStrategy": "Verify view switching preserves state (editing a card in Architect view reflected in Network view). Check that Dark Mode colors correctly apply to the grid and nodes.",
+        "priority": "medium",
+        "dependencies": [
+          "3",
+          "7"
+        ],
+        "status": "pending",
+        "subtasks": []
+      }
+    ],
+    "metadata": {
+      "version": "1.0.0",
+      "lastModified": "2026-01-28T14:24:13.048Z",
+      "taskCount": 10,
+      "completedCount": 1,
+      "tags": [
+        "master"
+      ]
+    }
+  }
+}
