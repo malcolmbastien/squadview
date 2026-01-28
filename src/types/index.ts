@@ -3,79 +3,92 @@
  * Based on PRD specifications
  */
 
-// Governance Tier Enum
-export enum GovernanceTier {
-  STRATEGIC = 'STRATEGIC',
-  PORTFOLIO = 'PORTFOLIO',
-  TEAM = 'TEAM',
-}
+// Governance Tier Type
+export const GovernanceTier = {
+  STRATEGIC: 'STRATEGIC',
+  PORTFOLIO: 'PORTFOLIO',
+  TEAM: 'TEAM',
+} as const;
+export type GovernanceTier = typeof GovernanceTier[keyof typeof GovernanceTier];
 
-// Category Enum
-export enum Category {
-  SOURCES_OF_DEMAND = 'SOURCES_OF_DEMAND',
-  TEAMS_UNITS = 'TEAMS_UNITS',
-  RITUALS_MEETINGS = 'RITUALS_MEETINGS',
-  DELIVERY_BOARDS = 'DELIVERY_BOARDS',
-}
+// Category Type
+export const Category = {
+  SOURCES_OF_DEMAND: 'SOURCES_OF_DEMAND',
+  TEAMS_UNITS: 'TEAMS_UNITS',
+  RITUALS_MEETINGS: 'RITUALS_MEETINGS',
+  DELIVERY_BOARDS: 'DELIVERY_BOARDS',
+} as const;
+export type Category = typeof Category[keyof typeof Category];
 
-// Card Type Enum
-export enum CardType {
-  DEMAND = 'DEMAND',
-  TEAM = 'TEAM',
-  RITUAL = 'RITUAL',
-  WORK = 'WORK',
-}
+// Card Type
+export const CardType = {
+  DEMAND: 'DEMAND',
+  TEAM: 'TEAM',
+  RITUAL: 'RITUAL',
+  WORK: 'WORK',
+} as const;
+export type CardType = typeof CardType[keyof typeof CardType];
 
-// Team Type Enum
-export enum TeamType {
-  STREAM_ALIGNED = 'STREAM_ALIGNED',
-  ENABLING = 'ENABLING',
-  PLATFORM = 'PLATFORM',
-  COMPLICATED_SUBSYSTEM = 'COMPLICATED_SUBSYSTEM',
-}
+// Team Type
+export const TeamType = {
+  STREAM_ALIGNED: 'STREAM_ALIGNED',
+  ENABLING: 'ENABLING',
+  PLATFORM: 'PLATFORM',
+  COMPLICATED_SUBSYSTEM: 'COMPLICATED_SUBSYSTEM',
+} as const;
+export type TeamType = typeof TeamType[keyof typeof TeamType];
 
-// Frequency Enum for Rituals
-export enum Frequency {
-  DAILY = 'DAILY',
-  BI_WEEKLY = 'BI_WEEKLY',
-  WEEKLY = 'WEEKLY',
-  MONTHLY = 'MONTHLY',
-  QUARTERLY = 'QUARTERLY',
-  AD_HOC = 'AD_HOC',
-}
+// Frequency Type for Rituals
+export const Frequency = {
+  DAILY: 'DAILY',
+  BI_WEEKLY: 'BI_WEEKLY',
+  WEEKLY: 'WEEKLY',
+  MONTHLY: 'MONTHLY',
+  QUARTERLY: 'QUARTERLY',
+  AD_HOC: 'AD_HOC',
+} as const;
+export type Frequency = typeof Frequency[keyof typeof Frequency];
 
-// Demand Type Enum
-export enum DemandType {
-  REGULATORY = 'REGULATORY',
-  MARKET = 'MARKET',
-  STRATEGIC = 'STRATEGIC',
-  OPERATIONAL = 'OPERATIONAL',
-}
+// Demand Type
+export const DemandType = {
+  REGULATORY: 'REGULATORY',
+  MARKET: 'MARKET',
+  STRATEGIC: 'STRATEGIC',
+  OPERATIONAL: 'OPERATIONAL',
+} as const;
+export type DemandType = typeof DemandType[keyof typeof DemandType];
 
-// Work Status Enum
-export enum WorkStatus {
-  ACTIVE = 'ACTIVE',
-  PLANNED = 'PLANNED',
-  ARCHIVED = 'ARCHIVED',
-}
+// Connection Type
+export const ConnectionType = {
+  MANAGES: 'MANAGES',
+  HOSTS: 'HOSTS',
+  INFORMS: 'INFORMS',
+  DEPENDS_ON: 'DEPENDS_ON',
+} as const;
+export type ConnectionType = typeof ConnectionType[keyof typeof ConnectionType];
 
-// Connection Strength Enum
-export enum ConnectionStrength {
-  STRONG = 'STRONG',
-  WEAK = 'WEAK',
-}
+// Connection Strength
+export const ConnectionStrength = {
+  STRONG: 'STRONG',
+  WEAK: 'WEAK',
+} as const;
+export type ConnectionStrength = typeof ConnectionStrength[keyof typeof ConnectionStrength];
 
-// Connection Type Enum
-export enum ConnectionType {
-  ATTENDS = 'ATTENDS',
-  HOSTED_BY = 'HOSTED_BY',
-  INFORMS = 'INFORMS',
-  INFORMED_BY = 'INFORMED_BY',
-  DEPENDS_ON = 'DEPENDS_ON',
-  REQUIRED_BY = 'REQUIRED_BY',
-  MANAGES = 'MANAGES',
-  MANAGED_BY = 'MANAGED_BY',
-}
+// Network View Mode
+export const NetworkViewMode = {
+  NATURAL_FLOW: 'NATURAL_FLOW',
+  STRATEGIC_CLUSTERS: 'STRATEGIC_CLUSTERS',
+  PORTFOLIO_GROUPS: 'PORTFOLIO_GROUPS',
+  EXECUTION_DENSITY: 'EXECUTION_DENSITY',
+} as const;
+export type NetworkViewMode = typeof NetworkViewMode[keyof typeof NetworkViewMode];
+
+// Force Scale
+export const ForceScale = {
+  LOOSE: 'LOOSE',
+  TENSE: 'TENSE',
+} as const;
+export type ForceScale = typeof ForceScale[keyof typeof ForceScale];
 
 // Tier (Governance Level)
 export interface Tier {
@@ -99,10 +112,6 @@ export interface CardMetadata {
   // DEMAND cards
   originTier?: string;
   demandType?: DemandType;
-  
-  // WORK cards
-  boardType?: string;
-  status?: WorkStatus;
 }
 
 // Card (Primary Entity)
@@ -123,28 +132,9 @@ export interface Connection {
   id: string;
   sourceCardId: string;
   targetCardId: string;
-  strength: ConnectionStrength;
-  type: ConnectionType;
+  type?: ConnectionType;
+  strength?: ConnectionStrength;
   createdAt: Date;
-}
-
-// Connection with inverse relationship info
-export interface ConnectionWithInverse extends Connection {
-  inverseType: ConnectionType;
-}
-
-// Network View Mode
-export enum NetworkViewMode {
-  NATURAL_FLOW = 'NATURAL_FLOW',
-  STRATEGIC_CLUSTERS = 'STRATEGIC_CLUSTERS',
-  PORTFOLIO_GROUPS = 'PORTFOLIO_GROUPS',
-  EXECUTION_DENSITY = 'EXECUTION_DENSITY',
-}
-
-// Force Scale
-export enum ForceScale {
-  LOOSE = 'LOOSE',
-  TENSE = 'TENSE',
 }
 
 // Network Metrics

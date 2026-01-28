@@ -1,0 +1,1 @@
+export { ArchitectView } from './ArchitectView';

@@ -8,22 +8,22 @@ import { GovernanceTier, CardType, TeamType } from '@/types';
 // Tier Colors
 export const TIER_COLORS = {
   [GovernanceTier.STRATEGIC]: {
-    primary: '#E74C3C', // Red/Orange
-    light: '#F39C12',
-    dark: '#C0392B',
-    border: '#E74C3C',
+    primary: '#ef4444', // Red
+    light: '#f87171',
+    dark: '#b91c1c',
+    border: '#ef4444',
   },
   [GovernanceTier.PORTFOLIO]: {
-    primary: '#9B59B6', // Purple
-    light: '#BB8FCE',
-    dark: '#7D3C98',
-    border: '#9B59B6',
+    primary: '#8b5cf6', // Violet
+    light: '#a78bfa',
+    dark: '#6d28d9',
+    border: '#8b5cf6',
   },
   [GovernanceTier.TEAM]: {
-    primary: '#00BCD4', // Teal/Cyan
-    light: '#4DD0E1',
-    dark: '#0097A7',
-    border: '#00BCD4',
+    primary: '#06b6d4', // Cyan
+    light: '#22d3ee',
+    dark: '#0e7490',
+    border: '#06b6d4',
   },
 } as const;
 
@@ -73,30 +73,6 @@ export const CATEGORIES = [
   'DELIVERY_BOARDS',
 ] as const;
 
-// Connection Type Inverse Mapping
-export const CONNECTION_INVERSE: Record<string, string> = {
-  ATTENDS: 'HOSTED_BY',
-  HOSTED_BY: 'ATTENDS',
-  INFORMS: 'INFORMED_BY',
-  INFORMED_BY: 'INFORMS',
-  DEPENDS_ON: 'REQUIRED_BY',
-  REQUIRED_BY: 'DEPENDS_ON',
-  MANAGES: 'MANAGED_BY',
-  MANAGED_BY: 'MANAGES',
-} as const;
-
-// Connection Type Labels
-export const CONNECTION_TYPE_LABELS = {
-  ATTENDS: 'attends',
-  HOSTED_BY: 'hosted by',
-  INFORMS: 'informs',
-  INFORMED_BY: 'informed by',
-  DEPENDS_ON: 'depends on',
-  REQUIRED_BY: 'required by',
-  MANAGES: 'manages',
-  MANAGED_BY: 'managed by',
-} as const;
-
 // Frequency Labels
 export const FREQUENCY_LABELS = {
   DAILY: 'Daily',
@@ -113,13 +89,6 @@ export const DEMAND_TYPE_LABELS = {
   MARKET: 'Market',
   STRATEGIC: 'Strategic',
   OPERATIONAL: 'Operational',
-} as const;
-
-// Work Status Labels
-export const WORK_STATUS_LABELS = {
-  ACTIVE: 'Active',
-  PLANNED: 'Planned',
-  ARCHIVED: 'Archived',
 } as const;
 
 // Default tier configurations
