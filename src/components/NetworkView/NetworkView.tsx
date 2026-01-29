@@ -8,14 +8,16 @@ import {
   TEAM_TYPE_LABELS,
   FREQUENCY_LABELS,
   DEMAND_TYPE_LABELS,
+  TIER_COLORS,
 } from "@/constants";
-import { CardType, Category } from "@/types";
+import { CardType, Category, GovernanceTier } from "@/types";
 import type { Card } from "@/types";
 
 interface NodeDatum extends d3.SimulationNodeDatum {
   id: string;
   title: string;
   category: Category;
+  tierId: string;
   type: CardType;
   radius: number;
 }
@@ -37,6 +39,8 @@ interface TooltipState {
   y: number;
 }
 
+type ColorMode = "category" | "tier";
+
 const TYPE_ICONS: Record<CardType, string> = {
   [CardType.TEAM]: "groups",
   [CardType.RITUAL]: "event",
@@ -44,6 +48,17 @@ const TYPE_ICONS: Record<CardType, string> = {
   [CardType.WORK_ITEM]: "assignment",
   [CardType.WORK]: "dashboard",
 };
+
+// Simple deterministic pseudo-random generator based on a string ID
+function getDeterministicRandom(id: string, seed: number = 0): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash << 5) - hash + id.charCodeAt(i);
+    hash |= 0; // Convert to 32bit integer
+  }
+  // Use the hash and seed to produce a value between -0.5 and 0.5
+  return (Math.abs(hash + seed * 12345) % 1000) / 1000 - 0.5;
+}
 
 // Colors for light/dark mode
 const COLORS = {
@@ -75,8 +90,11 @@ export function NetworkView({
   );
   const nodesRef = useRef<NodeDatum[]>([]);
   const isInitialRender = useRef(true);
+  const isDraggingRef = useRef(false);
   const prevDataRef = useRef({ nodeCount: 0, linkCount: 0 });
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const [colorMode, setColorMode] = useState<ColorMode>("category");
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
@@ -124,9 +142,9 @@ export function NetworkView({
           d3
             .forceLink<NodeDatum, LinkDatum>()
             .id((d) => d.id)
-            .distance(16), // Keeps connections readable
+            .distance(18), // Keeps connections readable
         )
-        .force("charge", d3.forceManyBody().strength(-2500)) // Strong enough to spread them, but not explode
+        .force("charge", d3.forceManyBody().strength(-3000)) // Strong enough to spread them, but not explode
         .force("center", d3.forceCenter(width / 2, height / 2))
         .force(
           "collision",
@@ -135,8 +153,8 @@ export function NetworkView({
             .radius((d) => d.radius + 30)
             .iterations(2), // Extra padding prevents overlap
         )
-        .alphaDecay(0.06) // Key change: Higher = settles faster (stops moving sooner)
-        .velocityDecay(0.8); // Key change: Lower friction = moves fluidly into place, then stops
+        .alphaDecay(0.03) // Key change: Higher = settles faster (stops moving sooner)
+        .velocityDecay(0.9); // Key change: Lower friction = moves fluidly into place, then stops
     }
   }, [width, height]);
 
@@ -147,22 +165,51 @@ export function NetworkView({
     const simulation = simulationRef.current;
 
     const existingNodesById = new Map(nodesRef.current.map((d) => [d.id, d]));
+    const newlyPositioned = new Map<string, { x: number; y: number }>();
 
     const nodesData: NodeDatum[] = cards.map((card, index) => {
       const existing = existingNodesById.get(card.id);
 
-      // If no existing position, initialize with random position in a circle around center
-      // This prevents all nodes from starting at (0,0)
       let x = existing?.x;
       let y = existing?.y;
 
       if (x === undefined || y === undefined) {
-        const angle = (index / cards.length) * 2 * Math.PI;
-        // Start in a tight cluster to let them expand into shape naturally
-        const radius = 50;
-        x = width / 2 + Math.cos(angle) * radius;
-        y = height / 2 + Math.sin(angle) * radius;
+        // Smart Positioning: Find neighbors that already have positions
+        const neighbors = getConnections(card.id);
+        const positionedNeighbors = neighbors
+          .map((conn) => {
+            const targetId =
+              conn.sourceCardId === card.id
+                ? conn.targetCardId
+                : conn.sourceCardId;
+            return (
+              existingNodesById.get(targetId) || newlyPositioned.get(targetId)
+            );
+          })
+          .filter((n) => n && n.x !== undefined && n.y !== undefined);
+
+        if (positionedNeighbors.length > 0) {
+          // Place at the average position of neighbors + small deterministic jitter
+          const avgX =
+            positionedNeighbors.reduce((sum, n) => sum + (n!.x ?? 0), 0) /
+            positionedNeighbors.length;
+          const avgY =
+            positionedNeighbors.reduce((sum, n) => sum + (n!.y ?? 0), 0) /
+            positionedNeighbors.length;
+          // Use deterministic jitter based on card ID to ensure consistent initialization
+          x = avgX + getDeterministicRandom(card.id, 1) * 40;
+          y = avgY + getDeterministicRandom(card.id, 2) * 40;
+        } else {
+          // Fallback: Circle around center
+          const angle = (index / cards.length) * 2 * Math.PI;
+          const radius = 50;
+          x = width / 2 + Math.cos(angle) * radius;
+          y = height / 2 + Math.sin(angle) * radius;
+        }
       }
+
+      // Record position for subsequent nodes in this batch
+      newlyPositioned.set(card.id, { x, y });
 
       return {
         ...card,
@@ -198,10 +245,24 @@ export function NetworkView({
       nodesData.length !== prevDataRef.current.nodeCount ||
       linksData.length !== prevDataRef.current.linkCount;
 
+    // Set of connected node IDs for highlighting
+    const connectedNodeIds = new Set<string>();
+    if (hoveredNodeId) {
+      connectedNodeIds.add(hoveredNodeId);
+      linksData.forEach((l) => {
+        const sourceId = typeof l.source === "string" ? l.source : l.source.id;
+        const targetId = typeof l.target === "string" ? l.target : l.target.id;
+        if (sourceId === hoveredNodeId) connectedNodeIds.add(targetId);
+        if (targetId === hoveredNodeId) connectedNodeIds.add(sourceId);
+      });
+    }
+
     // If this is the initial load, pre-calculate the layout
     if (isInitialRender.current) {
-      console.log("NetworkView: Running initial layout pre-calculation...");
-      const initialTicks = 300;
+      console.log(
+        "NetworkView: Running initial layout pre-calculation (300 ticks)...",
+      );
+      const initialTicks = 700;
       for (let i = 0; i < initialTicks; ++i) {
         simulation.tick();
       }
@@ -210,9 +271,9 @@ export function NetworkView({
 
     // Restart the simulation
     if (dataChanged || !hasExistingPositions) {
-      // If we just pre-calculated (initial load), we use a lower alpha (0.3)
+      // If we just pre-calculated (initial load), we use a lower alpha (0.05)
       // so it settles gently. Otherwise, use standard alpha.
-      simulation.alpha(hasExistingPositions ? 0.3 : 1).restart();
+      simulation.alpha(hasExistingPositions ? 0.05 : 1).restart();
 
       prevDataRef.current = {
         nodeCount: nodesData.length,
@@ -237,13 +298,28 @@ export function NetworkView({
       .append("line")
       .attr("stroke", themeColors.linkStroke)
       .attr("stroke-opacity", themeColors.linkOpacity)
-      .attr("stroke-width", 1);
+      .attr("stroke-width", 1)
+      .style("transition", "stroke-opacity 0.3s ease, stroke-width 0.3s ease");
 
-    // Update existing links with new theme colors
     const linkMerged = linkEnter
       .merge(link)
       .attr("stroke", themeColors.linkStroke)
-      .attr("stroke-opacity", themeColors.linkOpacity);
+      .attr("stroke-opacity", (d) => {
+        if (!hoveredNodeId) return themeColors.linkOpacity;
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        return isConnected ? 0.8 : 0.15; // Softened from 0.05
+      })
+      .attr("stroke-width", (d) => {
+        if (!hoveredNodeId) return 1;
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        return isConnected ? 2 : 1;
+      });
 
     let nodeGroup = g.select<SVGGElement>("g.nodes");
     if (nodeGroup.empty()) nodeGroup = g.append("g").attr("class", "nodes");
@@ -259,12 +335,14 @@ export function NetworkView({
       .append("g")
       .attr("class", "node")
       .style("cursor", "pointer")
+      .style("transition", "opacity 0.3s ease")
       .on("click", (event, d) => {
         event.stopPropagation();
         const clickedCard = cardsMap.get(d.id);
         if (clickedCard && onNodeClick) onNodeClick(clickedCard);
       })
       .on("mouseover", (event, d) => {
+        if (isDraggingRef.current) return; // Prevent hover changes while dragging
         const card = cardsMap.get(d.id);
         if (card) {
           setTooltip({
@@ -272,20 +350,27 @@ export function NetworkView({
             x: event.clientX,
             y: event.clientY,
           });
+          setHoveredNodeId(d.id);
         }
       })
       .on("mousemove", (event) => {
+        if (isDraggingRef.current) return; // Prevent tooltip movement while dragging
         setTooltip((prev) =>
           prev ? { ...prev, x: event.clientX, y: event.clientY } : null,
         );
       })
       .on("mouseout", () => {
         setTooltip(null);
+        if (!isDraggingRef.current) {
+          setHoveredNodeId(null);
+        }
       })
       .call(
         d3
           .drag<SVGGElement, NodeDatum>()
           .on("start", (event, d) => {
+            isDraggingRef.current = true;
+            setHoveredNodeId(d.id); // Lock highlight to dragged node
             if (!event.active) simulation.alphaTarget(0.01).restart();
             d.fx = d.x;
             d.fy = d.y;
@@ -296,9 +381,13 @@ export function NetworkView({
             d.fy = event.y;
           })
           .on("end", (event, d) => {
+            isDraggingRef.current = false;
             if (!event.active) simulation.alphaTarget(0);
             d.fx = null;
             d.fy = null;
+            // Clear hover state after drag ends if cursor is no longer over the node
+            // For simplicity, we just clear it; mouseover will pick it up again if needed
+            setHoveredNodeId(null);
           }),
       );
 
@@ -306,7 +395,11 @@ export function NetworkView({
       .append("circle")
       .attr("stroke", themeColors.nodeStroke)
       .attr("stroke-width", 2.5)
-      .style("filter", "drop-shadow(0 2px 4px rgba(0,0,0,0.1))");
+      .style("filter", "drop-shadow(0 2px 4px rgba(0,0,0,0.1))")
+      .style(
+        "transition",
+        "stroke 0.3s ease, stroke-width 0.3s ease, fill 0.3s ease",
+      );
 
     // Add icon inside node
     nodeEnter
@@ -329,17 +422,31 @@ export function NetworkView({
       .style("pointer-events", "none")
       .style("user-select", "none")
       .style("letter-spacing", "0.05em")
-      .style("text-transform", "uppercase");
+      .style("text-transform", "uppercase")
+      .style("transition", "fill 0.3s ease, font-weight 0.3s ease");
 
-    const nodeMerged = nodeEnter.merge(node);
+    const nodeMerged = nodeEnter.merge(node).style("opacity", (d) => {
+      if (!hoveredNodeId) return 1;
+      return connectedNodeIds.has(d.id) ? 1 : 0.4; // Softened from 0.15
+    });
 
     nodeMerged
       .select("circle")
       .attr("r", (d) => d.radius)
       .attr("fill", (d) => {
+        if (colorMode === "tier") {
+          const tierName = d.tierId
+            .replace("tier-", "")
+            .toUpperCase() as GovernanceTier;
+          return TIER_COLORS[tierName]?.primary || "#94a3b8";
+        }
         return CATEGORY_COLORS[d.category]?.primary || "#94a3b8";
       })
-      .attr("stroke", themeColors.nodeStroke);
+      .attr("stroke", (d) => {
+        if (hoveredNodeId === d.id) return isDarkMode ? "#fff" : "#000";
+        return themeColors.nodeStroke;
+      })
+      .attr("stroke-width", (d) => (hoveredNodeId === d.id ? 4 : 2.5));
 
     nodeMerged
       .select(".material-icons")
@@ -350,7 +457,8 @@ export function NetworkView({
       .select(".label")
       .text((d) => d.title)
       .attr("dy", (d) => d.radius + 14)
-      .attr("fill", themeColors.labelFill);
+      .attr("fill", themeColors.labelFill)
+      .style("font-weight", (d) => (hoveredNodeId === d.id ? "900" : "800"));
 
     simulation.on("tick", () => {
       linkMerged
@@ -368,8 +476,11 @@ export function NetworkView({
     height,
     cardsMap,
     onNodeClick,
+    isDarkMode,
     getConnections,
     themeColors,
+    colorMode,
+    hoveredNodeId,
   ]);
 
   // Helper to render metadata based on card type
@@ -478,20 +589,32 @@ export function NetworkView({
       <div className="absolute bottom-4 right-4 flex flex-col gap-4 bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-lg pointer-events-none">
         <div>
           <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
-            Categories
+            {colorMode === "category" ? "Categories" : "Governance Tiers"}
           </div>
           <div className="space-y-2">
-            {Object.entries(CATEGORY_COLORS).map(([category, colors]) => (
-              <div key={category} className="flex items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: colors.primary }}
-                />
-                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                  {category.replace(/_/g, " ").toLowerCase()}
-                </span>
-              </div>
-            ))}
+            {colorMode === "category"
+              ? Object.entries(CATEGORY_COLORS).map(([category, colors]) => (
+                  <div key={category} className="flex items-center gap-2">
+                    <div
+                      className="w-3 h-3 rounded-full"
+                      style={{ backgroundColor: colors.primary }}
+                    />
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                      {category.replace(/_/g, " ").toLowerCase()}
+                    </span>
+                  </div>
+                ))
+              : Object.entries(TIER_COLORS).map(([tier, colors]) => (
+                  <div key={tier} className="flex items-center gap-2">
+                    <div
+                      className="w-3 h-3 rotate-45"
+                      style={{ backgroundColor: colors.primary }}
+                    />
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
+                      {tier}
+                    </span>
+                  </div>
+                ))}
           </div>
         </div>
 
@@ -546,6 +669,32 @@ export function NetworkView({
 
       {/* Controls */}
       <div className="absolute top-4 right-4 flex flex-col gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm z-10">
+        {/* Color Mode Toggle */}
+        <div className="flex flex-col gap-1 mb-1 pb-1 border-b border-slate-200 dark:border-slate-700">
+          <button
+            onClick={() => setColorMode("category")}
+            className={`w-8 h-8 flex items-center justify-center rounded transition-colors ${
+              colorMode === "category"
+                ? "bg-primary text-white shadow-sm"
+                : "bg-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            }`}
+            title="Color by Category"
+          >
+            <span className="material-icons text-lg">category</span>
+          </button>
+          <button
+            onClick={() => setColorMode("tier")}
+            className={`w-8 h-8 flex items-center justify-center rounded transition-colors ${
+              colorMode === "tier"
+                ? "bg-primary text-white shadow-sm"
+                : "bg-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            }`}
+            title="Color by Tier"
+          >
+            <span className="material-icons text-lg">layers</span>
+          </button>
+        </div>
+
         <button
           onClick={() => {
             if (zoomBehaviorRef.current) {
