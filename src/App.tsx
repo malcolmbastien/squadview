@@ -1,23 +1,20 @@
-import { useEffect, useState, useRef, useCallback } from "react";
-import { NetworkView } from "@/components/NetworkView";
-import { ArchitectView } from "@/components/ArchitectView";
-import { CardDrawer } from "@/components/CardDrawer";
-import { ErrorBoundary } from "@/components/ErrorBoundary/ErrorBoundary";
-import { useCardStore } from "@/stores/cardStore";
-import { useThemeStore } from "@/stores/themeStore";
-import {
-  Category,
-  CardType,
-  ConnectionType,
-  ConnectionStrength,
-} from "@/types";
-import { DEFAULT_TIERS } from "@/constants";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { ArchitectView } from "./components/ArchitectView/ArchitectView";
+import { NetworkView } from "./components/NetworkView/NetworkView";
+import { CardDrawer } from "./components/CardDrawer/CardDrawer";
+import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary";
+import { useCardStore } from "./stores/cardStore";
+import { useThemeStore } from "./stores/themeStore";
+import { DEFAULT_TIERS } from "./constants";
+import { 
+  Category, 
+  CardType
+} from "./types";
 
 type ViewMode = "architect" | "network";
 
 function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("architect");
-  const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<{
     id: string;
@@ -27,26 +24,24 @@ function App() {
     tierId: string;
     category: Category;
   } | null>(null);
+
+  const { cards, addCard, addConnection, getCard, clear } = useCardStore();
+  const { isDarkMode, toggleDarkMode } = useThemeStore();
   const initializedRef = useRef(false);
 
-  const { isDarkMode, toggleDarkMode } = useThemeStore();
+  const [dimensions, setDimensions] = useState({
+    width: typeof window !== "undefined" ? window.innerWidth : 1200,
+    height: typeof window !== "undefined" ? window.innerHeight : 800,
+  });
 
-  const addCard = useCardStore((state) => state.addCard);
-  const addConnection = useCardStore((state) => state.addConnection);
-  const clear = useCardStore((state) => state.clear);
-  const cards = useCardStore((state) => state.cards);
-  const getCard = useCardStore((state) => state.getCard);
-
-  // Handle window resize
   useEffect(() => {
     const updateDimensions = () => {
       setDimensions({
-        width: window.innerWidth - 48,
-        height: window.innerHeight - 120,
+        width: window.innerWidth,
+        height: window.innerHeight,
       });
     };
 
-    updateDimensions();
     window.addEventListener("resize", updateDimensions);
     return () => window.removeEventListener("resize", updateDimensions);
   }, []);
@@ -59,8 +54,17 @@ function App() {
     // Clear existing data and create sample data
     clear();
 
-    // Create sample cards for each tier
-    const strategicTeam = addCard({
+    // --- STRATEGIC TIER ---
+    const bizStrategy = addCard({
+      tierId: DEFAULT_TIERS[0].id,
+      category: Category.SOURCES_OF_DEMAND,
+      type: CardType.DEMAND,
+      title: "Business Strategy",
+      description: "New market opportunities",
+      metadata: { demandType: "MARKET" },
+    });
+
+    const execTeam = addCard({
       tierId: DEFAULT_TIERS[0].id,
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
@@ -69,7 +73,7 @@ function App() {
       metadata: { members: ["CEO", "CPO", "CTO"], teamType: "STREAM_ALIGNED" },
     });
 
-    const strategicRitual = addCard({
+    const quarterlyPlanning = addCard({
       tierId: DEFAULT_TIERS[0].id,
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
@@ -78,64 +82,172 @@ function App() {
       metadata: { frequency: "QUARTERLY", attendees: ["CEO", "CPO", "CTO"] },
     });
 
-    const portfolioTeam1 = addCard({
+    const strategyBoard = addCard({
+      tierId: DEFAULT_TIERS[0].id,
+      category: Category.DELIVERY_BOARDS,
+      type: CardType.WORK,
+      title: "Strategy Board",
+      metadata: {},
+    });
+
+    const strategicObjectives = addCard({
+      tierId: DEFAULT_TIERS[0].id,
+      category: Category.WORK_ITEMS,
+      type: CardType.WORK_ITEM,
+      title: "Strategic Objectives",
+      metadata: {},
+    });
+
+    // --- PORTFOLIO TIER ---
+    const okrsPortfolio = addCard({
+      tierId: DEFAULT_TIERS[1].id,
+      category: Category.SOURCES_OF_DEMAND,
+      type: CardType.DEMAND,
+      title: "OKRS",
+      metadata: {},
+    });
+
+    const regulatory = addCard({
+      tierId: DEFAULT_TIERS[1].id,
+      category: Category.SOURCES_OF_DEMAND,
+      type: CardType.DEMAND,
+      title: "Regulatory",
+      metadata: {},
+    });
+
+    const bizTeam = addCard({
       tierId: DEFAULT_TIERS[1].id,
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
-      title: "Product Team Alpha",
-      description: "Primary product development team",
-      metadata: {
-        members: ["PM", "Lead Dev", "Designer"],
-        teamType: "STREAM_ALIGNED",
-      },
+      title: "Business Team",
+      metadata: {},
     });
 
-    const portfolioTeam2 = addCard({
+    const platformTeam = addCard({
       tierId: DEFAULT_TIERS[1].id,
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "Platform Team",
       description: "Infrastructure and platform team",
-      metadata: {
-        members: ["Platform Lead", "SRE", "DevOps"],
-        teamType: "PLATFORM",
-      },
+      metadata: { members: ["Platform Lead", "SRE", "Devops"], teamType: "PLATFORM" },
     });
 
-    const team1 = addCard({
+    const bizUpdate = addCard({
+      tierId: DEFAULT_TIERS[1].id,
+      category: Category.RITUALS_MEETINGS,
+      type: CardType.RITUAL,
+      title: "Business Update",
+      metadata: { frequency: "MONTHLY" },
+    });
+
+    const portfolioReview = addCard({
+      tierId: DEFAULT_TIERS[1].id,
+      category: Category.RITUALS_MEETINGS,
+      type: CardType.RITUAL,
+      title: "Portfolio Review",
+      metadata: { frequency: "WEEKLY" },
+    });
+
+    const portfolioBoard = addCard({
+      tierId: DEFAULT_TIERS[1].id,
+      category: Category.DELIVERY_BOARDS,
+      type: CardType.WORK,
+      title: "Portfolio Board",
+      metadata: {},
+    });
+
+    const programs = addCard({
+      tierId: DEFAULT_TIERS[1].id,
+      category: Category.WORK_ITEMS,
+      type: CardType.WORK_ITEM,
+      title: "Programs",
+      metadata: {},
+    });
+
+    // --- TEAM TIER ---
+    const customerFeedback = addCard({
       tierId: DEFAULT_TIERS[2].id,
-      category: Category.TEAMS_UNITS,
-      type: CardType.TEAM,
-      title: "Frontend Squad",
-      description: "UI/UX implementation team",
-      metadata: {
-        members: ["FE Lead", "FE Dev 1", "FE Dev 2"],
-        teamType: "STREAM_ALIGNED",
-      },
-    });
-
-    const team2 = addCard({
-      tierId: DEFAULT_TIERS[2].id,
-      category: Category.TEAMS_UNITS,
-      type: CardType.TEAM,
-      title: "Backend Squad",
-      description: "API and services team",
-      metadata: {
-        members: ["BE Lead", "BE Dev 1", "BE Dev 2"],
-        teamType: "STREAM_ALIGNED",
-      },
-    });
-
-    const demand1 = addCard({
-      tierId: DEFAULT_TIERS[0].id,
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
-      title: "Market Expansion",
-      description: "New market opportunities",
-      metadata: { demandType: "MARKET", originTier: DEFAULT_TIERS[0].id },
+      title: "Customer Feedback",
+      metadata: {},
     });
 
-    const work1 = addCard({
+    const okrsTeam = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.SOURCES_OF_DEMAND,
+      type: CardType.DEMAND,
+      title: "OKRS",
+      metadata: {},
+    });
+
+    const productRoadmap = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.SOURCES_OF_DEMAND,
+      type: CardType.DEMAND,
+      title: "Product Roadmap",
+      metadata: {},
+    });
+
+    const penetrationTeam = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.TEAMS_UNITS,
+      type: CardType.TEAM,
+      title: "Penetration Team",
+      description: "API and services team",
+      metadata: { members: ["BE Lead", "BE Dev 1", "BE Dev 2"], teamType: "COMPLICATED_SUBSYSTEM" },
+    });
+
+    const servicesTeam = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.TEAMS_UNITS,
+      type: CardType.TEAM,
+      title: "Services Team",
+      description: "UI/UX implementation team",
+      metadata: { members: ["FE Lead", "FE Dev 1", "FE Dev 2"], teamType: "STREAM_ALIGNED" },
+    });
+
+    const backlogReview = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.RITUALS_MEETINGS,
+      type: CardType.RITUAL,
+      title: "Backlog Review",
+      metadata: { frequency: "MONTHLY" },
+    });
+
+    const customerDemo = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.RITUALS_MEETINGS,
+      type: CardType.RITUAL,
+      title: "Customer Demo",
+      metadata: { frequency: "WEEKLY" },
+    });
+
+    const dailyStandup = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.RITUALS_MEETINGS,
+      type: CardType.RITUAL,
+      title: "Daily Standup",
+      metadata: { frequency: "DAILY" },
+    });
+
+    const gemba = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.RITUALS_MEETINGS,
+      type: CardType.RITUAL,
+      title: "Gemba",
+      metadata: { frequency: "WEEKLY" },
+    });
+
+    const sprintPlanning = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.RITUALS_MEETINGS,
+      type: CardType.RITUAL,
+      title: "Sprint Planning",
+      metadata: { frequency: "BI_WEEKLY" },
+    });
+
+    const sprintBoard = addCard({
       tierId: DEFAULT_TIERS[2].id,
       category: Category.DELIVERY_BOARDS,
       type: CardType.WORK,
@@ -144,82 +256,91 @@ function App() {
       metadata: {},
     });
 
-    const work2 = addCard({
-      tierId: DEFAULT_TIERS[1].id,
+    const bugFixes = addCard({
+      tierId: DEFAULT_TIERS[2].id,
       category: Category.WORK_ITEMS,
       type: CardType.WORK_ITEM,
-      title: "Mobile App Redesign",
-      description: "Complete redesign of mobile application for Q2",
+      title: "Bug Fixes",
       metadata: {},
     });
 
-    // Create connections
-    addConnection(
-      strategicTeam.id,
-      strategicRitual.id,
-      ConnectionType.HOSTS,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      strategicTeam.id,
-      portfolioTeam1.id,
-      ConnectionType.MANAGES,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      strategicTeam.id,
-      portfolioTeam2.id,
-      ConnectionType.MANAGES,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      portfolioTeam1.id,
-      team1.id,
-      ConnectionType.MANAGES,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      portfolioTeam1.id,
-      team2.id,
-      ConnectionType.MANAGES,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      portfolioTeam2.id,
-      team2.id,
-      ConnectionType.INFORMS,
-      ConnectionStrength.WEAK,
-    );
-    addConnection(
-      team1.id,
-      team2.id,
-      ConnectionType.DEPENDS_ON,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      demand1.id,
-      strategicTeam.id,
-      ConnectionType.INFORMS,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      team1.id,
-      work1.id,
-      ConnectionType.MANAGES,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      portfolioTeam1.id,
-      work2.id,
-      ConnectionType.MANAGES,
-      ConnectionStrength.STRONG,
-    );
-    addConnection(
-      work2.id,
-      work1.id,
-      ConnectionType.INFORMS,
-      ConnectionStrength.WEAK,
-    );
+    const features = addCard({
+      tierId: DEFAULT_TIERS[2].id,
+      category: Category.WORK_ITEMS,
+      type: CardType.WORK_ITEM,
+      title: "Features",
+      metadata: {},
+    });
+
+    // --- CONNECTIONS ---
+
+    // Strategic Connections
+    addConnection(bizStrategy.id, execTeam.id);
+    addConnection(bizStrategy.id, strategicObjectives.id);
+    addConnection(execTeam.id, quarterlyPlanning.id);
+    addConnection(execTeam.id, platformTeam.id);
+    addConnection(execTeam.id, bizStrategy.id);
+    addConnection(execTeam.id, okrsPortfolio.id);
+    addConnection(quarterlyPlanning.id, execTeam.id);
+    addConnection(quarterlyPlanning.id, strategyBoard.id);
+    addConnection(strategyBoard.id, quarterlyPlanning.id);
+    addConnection(strategyBoard.id, programs.id);
+    addConnection(strategyBoard.id, strategicObjectives.id);
+    addConnection(strategicObjectives.id, strategyBoard.id);
+    addConnection(strategicObjectives.id, bizStrategy.id);
+
+    // Portfolio Connections
+    addConnection(okrsPortfolio.id, platformTeam.id);
+    addConnection(okrsPortfolio.id, execTeam.id);
+    addConnection(regulatory.id, platformTeam.id);
+    addConnection(bizTeam.id, bizUpdate.id);
+    addConnection(bizTeam.id, gemba.id);
+    addConnection(platformTeam.id, execTeam.id);
+    addConnection(platformTeam.id, portfolioReview.id);
+    addConnection(platformTeam.id, regulatory.id);
+    addConnection(platformTeam.id, okrsPortfolio.id);
+    addConnection(platformTeam.id, okrsTeam.id);
+    addConnection(bizUpdate.id, servicesTeam.id);
+    addConnection(bizUpdate.id, bizTeam.id);
+    addConnection(portfolioReview.id, portfolioBoard.id);
+    addConnection(portfolioReview.id, platformTeam.id);
+    addConnection(portfolioBoard.id, portfolioReview.id);
+    addConnection(portfolioBoard.id, programs.id);
+    addConnection(portfolioBoard.id, features.id);
+    addConnection(programs.id, portfolioBoard.id);
+    addConnection(programs.id, strategyBoard.id);
+
+    // Team Connections
+    addConnection(customerFeedback.id, bugFixes.id);
+    addConnection(customerFeedback.id, features.id);
+    addConnection(okrsTeam.id, features.id);
+    addConnection(okrsTeam.id, platformTeam.id);
+    addConnection(productRoadmap.id, features.id);
+    addConnection(penetrationTeam.id, servicesTeam.id);
+    addConnection(servicesTeam.id, penetrationTeam.id);
+    addConnection(servicesTeam.id, sprintBoard.id);
+    addConnection(servicesTeam.id, backlogReview.id);
+    addConnection(servicesTeam.id, customerDemo.id);
+    addConnection(servicesTeam.id, dailyStandup.id);
+    addConnection(servicesTeam.id, gemba.id);
+    addConnection(servicesTeam.id, sprintPlanning.id);
+    addConnection(backlogReview.id, servicesTeam.id);
+    addConnection(customerDemo.id, servicesTeam.id);
+    addConnection(dailyStandup.id, servicesTeam.id);
+    addConnection(gemba.id, servicesTeam.id);
+    addConnection(gemba.id, bizTeam.id);
+    addConnection(sprintPlanning.id, servicesTeam.id);
+    addConnection(sprintBoard.id, bugFixes.id);
+    addConnection(sprintBoard.id, features.id);
+    addConnection(sprintBoard.id, servicesTeam.id);
+    addConnection(bugFixes.id, sprintBoard.id);
+    addConnection(bugFixes.id, customerFeedback.id);
+    addConnection(features.id, sprintBoard.id);
+    addConnection(features.id, productRoadmap.id);
+    addConnection(features.id, okrsTeam.id);
+    addConnection(features.id, customerFeedback.id);
+    addConnection(features.id, portfolioBoard.id);
+
   }, [addCard, addConnection, clear]);
 
   const handleAddCard = useCallback((tierId: string, category: Category) => {
@@ -257,7 +378,9 @@ function App() {
 
   return (
     <div
-      className={`w-screen h-screen flex flex-col bg-white dark:bg-slate-900 dark-transition ${isDarkMode ? "dark" : ""}`}
+      className={`w-screen h-screen flex flex-col bg-white dark:bg-slate-900 dark-transition ${
+        isDarkMode ? "dark" : ""
+      }`}
     >
       {/* Header with View Toggle */}
       <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-6 py-3 flex items-center justify-between sticky top-0 z-50">
@@ -265,22 +388,24 @@ function App() {
           <div className="flex p-1 bg-slate-100 dark:bg-slate-900 rounded-lg">
             <button
               onClick={() => setViewMode("architect")}
-              className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 ${
+              className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 flex items-center gap-2 ${
                 viewMode === "architect"
                   ? "bg-white dark:bg-slate-700 shadow-sm text-primary"
                   : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
             >
+              <span className="material-icons text-sm">grid_view</span>
               Architectural Overview
             </button>
             <button
               onClick={() => setViewMode("network")}
-              className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 ${
+              className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 flex items-center gap-2 ${
                 viewMode === "network"
                   ? "bg-white dark:bg-slate-700 shadow-sm text-primary"
                   : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
             >
+              <span className="material-icons text-sm">hub</span>
               Dependency Network
             </button>
           </div>
@@ -293,33 +418,44 @@ function App() {
             title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
           >
             {isDarkMode ? (
-              <span className="material-icons text-lg">light_mode</span>
+              <span className="material-icons text-xl text-amber-400">
+                light_mode
+              </span>
             ) : (
-              <span className="material-icons text-lg">dark_mode</span>
+              <span className="material-icons text-xl">dark_mode</span>
             )}
           </button>
+
+          <div className="flex items-center ml-4 border-l border-slate-200 dark:border-slate-700 pl-4">
+            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white font-bold text-xs">
+              JD
+            </div>
+            <div className="ml-2 hidden sm:block text-left">
+              <div className="text-xs font-bold text-slate-900 dark:text-white leading-none">
+                John Doe
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                Portfolio Manager
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 overflow-hidden bg-white dark:bg-slate-900 dark-transition">
+      {/* Main Content Area */}
+      <main className="flex-1 overflow-hidden relative">
         {viewMode === "architect" ? (
-          <ArchitectView
-            onAddCard={handleAddCard}
-            onEditCard={handleEditCard}
-          />
+          <ArchitectView onAddCard={handleAddCard} onEditCard={handleEditCard} />
         ) : (
-          <div className="p-4 h-full">
-            <NetworkView
-              width={dimensions.width}
-              height={dimensions.height}
-              onNodeClick={handleEditCard}
-            />
-          </div>
+          <NetworkView
+            width={dimensions.width}
+            height={dimensions.height - 64}
+            onNodeClick={handleEditCard}
+          />
         )}
       </main>
 
-      {/* Card Drawer */}
+      {/* Property Drawer */}
       <ErrorBoundary>
         <CardDrawer
           isOpen={isModalOpen}
