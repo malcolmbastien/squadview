@@ -12,6 +12,7 @@ import type {
   Category,
   ConnectionType,
   ConnectionStrength,
+  ConnectionDirection,
 } from '@/types';
 
 // Enable MapSet plugin for Immer to support Map/Set operations
@@ -42,9 +43,12 @@ interface CardActions {
   addConnection: (
     sourceCardId: string,
     targetCardId: string,
+    direction?: ConnectionDirection,
     type?: ConnectionType,
-    strength?: ConnectionStrength
-  ) => { success: true; connections: Connection[] } | { success: false; error: string };
+    strength?: ConnectionStrength,
+    description?: string
+  ) => { success: true; connection: Connection } | { success: false; error: string };
+  updateConnection: (id: string, updates: Partial<Pick<Connection, 'type' | 'strength' | 'description' | 'direction'>>) => void;
   removeConnection: (connectionId: string) => void;
   getConnections: (cardId: string) => Connection[];
 
@@ -169,8 +173,8 @@ export const useCardStore = create<CardStore>()(
       get().persist();
     },
 
-    // Connection operations with bidirectional logic
-    addConnection: (sourceCardId, targetCardId, type?: ConnectionType, strength?: ConnectionStrength) => {
+    // Connection operations
+    addConnection: (sourceCardId, targetCardId, direction = 'BIDIRECTIONAL', type, strength, description) => {
       // Validation: No self-loops
       if (sourceCardId === targetCardId) {
         return { success: false, error: 'Cannot create connection to self' };
@@ -183,10 +187,13 @@ export const useCardStore = create<CardStore>()(
         return { success: false, error: 'Source or target card not found' };
       }
 
-      // Check if connection already exists
+      // Check if connection already exists in any direction
       let existingConnection: Connection | null = null;
       get().connections.forEach((conn) => {
-        if (conn.sourceCardId === sourceCardId && conn.targetCardId === targetCardId) {
+        if (
+          (conn.sourceCardId === sourceCardId && conn.targetCardId === targetCardId) ||
+          (conn.sourceCardId === targetCardId && conn.targetCardId === sourceCardId)
+        ) {
           existingConnection = conn;
         }
       });
@@ -196,56 +203,40 @@ export const useCardStore = create<CardStore>()(
       }
 
       const now = new Date();
-      const connections: Connection[] = [];
+      const connection: Connection = {
+        id: generateId(),
+        sourceCardId,
+        targetCardId,
+        direction,
+        type,
+        strength,
+        description,
+        createdAt: now,
+      };
 
       set((state) => {
-        // Create forward connection (A → B)
-        const forwardConnection: Connection = {
-          id: generateId(),
-          sourceCardId,
-          targetCardId,
-          type,
-          strength,
-          createdAt: now,
-        };
-        state.connections.set(forwardConnection.id, forwardConnection);
-        connections.push(forwardConnection);
-
-        // Create inverse connection (B → A)
-        const inverseConnection: Connection = {
-          id: generateId(),
-          sourceCardId: targetCardId,
-          targetCardId: sourceCardId,
-          type,
-          strength,
-          createdAt: now,
-        };
-        state.connections.set(inverseConnection.id, inverseConnection);
-        connections.push(inverseConnection);
+        state.connections.set(connection.id, connection);
       });
 
       get().persist();
 
-      return { success: true, connections };
+      return { success: true, connection };
+    },
+
+    updateConnection: (id, updates) => {
+      set((state) => {
+        const connection = state.connections.get(id);
+        if (connection) {
+          Object.assign(connection, updates);
+        }
+      });
+
+      get().persist();
     },
 
     removeConnection: (connectionId) => {
-      const connection = get().connections.get(connectionId);
-      if (!connection) return;
-
       set((state) => {
-        // Remove the connection
         state.connections.delete(connectionId);
-
-        // Also remove the inverse connection
-        state.connections.forEach((conn) => {
-          if (
-            conn.sourceCardId === connection.targetCardId &&
-            conn.targetCardId === connection.sourceCardId
-          ) {
-            state.connections.delete(conn.id);
-          }
-        });
       });
 
       get().persist();
@@ -254,7 +245,7 @@ export const useCardStore = create<CardStore>()(
     getConnections: (cardId) => {
       const connections: Connection[] = [];
       get().connections.forEach((conn) => {
-        if (conn.sourceCardId === cardId) {
+        if (conn.sourceCardId === cardId || conn.targetCardId === cardId) {
           connections.push(conn);
         }
       });

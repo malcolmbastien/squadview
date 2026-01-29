@@ -66,7 +66,7 @@ describe('CardStore', () => {
         card2.id
       );
 
-      expect(useCardStore.getState().connections.size).toBe(2);
+      expect(useCardStore.getState().connections.size).toBe(1);
 
       useCardStore.getState().deleteCard(card1.id);
 
@@ -99,8 +99,8 @@ describe('CardStore', () => {
     });
   });
 
-  describe('Bidirectional Connection Logic', () => {
-    it('should create bidirectional connections', () => {
+  describe('Connection Logic', () => {
+    it('should create single connection between cards', () => {
       const card1 = useCardStore.getState().addCard({
         tierId: DEFAULT_TIERS[0].id,
         category: Category.TEAMS_UNITS,
@@ -127,17 +127,19 @@ describe('CardStore', () => {
       expect(result.success).toBe(true);
       if (!result.success) return;
 
-      expect(useCardStore.getState().connections.size).toBe(2);
+      expect(useCardStore.getState().connections.size).toBe(1);
 
-      // Check forward connection
+      // Check connections from card1 perspective
       const connections1 = useCardStore.getState().getConnections(card1.id);
       expect(connections1.length).toBe(1);
       expect(connections1[0].targetCardId).toBe(card2.id);
 
-      // Check inverse connection
+      // Check connections from card2 perspective
       const connections2 = useCardStore.getState().getConnections(card2.id);
       expect(connections2.length).toBe(1);
-      expect(connections2[0].targetCardId).toBe(card1.id);
+      // In the single model, targetCardId remains the one passed to addConnection
+      // but getConnections finds it because it checks both source and target.
+      expect(connections2[0].sourceCardId).toBe(card1.id);
     });
 
     it('should prevent self-loops', () => {
@@ -160,7 +162,7 @@ describe('CardStore', () => {
       expect(result.error).toBe('Cannot create connection to self');
     });
 
-    it('should prevent duplicate connections', () => {
+    it('should prevent duplicate connections in either order', () => {
       const card1 = useCardStore.getState().addCard({
         tierId: DEFAULT_TIERS[0].id,
         category: Category.TEAMS_UNITS,
@@ -184,17 +186,24 @@ describe('CardStore', () => {
         card2.id
       );
 
-      const result = useCardStore.getState().addConnection(
+      // Try adding same direction
+      const result1 = useCardStore.getState().addConnection(
         card1.id,
         card2.id
       );
+      expect(result1.success).toBe(false);
 
-      expect(result.success).toBe(false);
-      if (result.success) return;
-      expect(result.error).toBe('Connection already exists');
+      // Try adding inverse direction
+      const result2 = useCardStore.getState().addConnection(
+        card2.id,
+        card1.id
+      );
+      expect(result2.success).toBe(false);
+      
+      expect(useCardStore.getState().connections.size).toBe(1);
     });
 
-    it('should remove both directions of a connection', () => {
+    it('should remove a connection', () => {
       const card1 = useCardStore.getState().addCard({
         tierId: DEFAULT_TIERS[0].id,
         category: Category.TEAMS_UNITS,
@@ -220,11 +229,10 @@ describe('CardStore', () => {
 
       if (!result.success) return;
 
-      const connectionId = result.connections[0].id;
+      const connectionId = result.connection.id;
       useCardStore.getState().removeConnection(connectionId);
 
       expect(useCardStore.getState().connections.size).toBe(0);
     });
-
   });
 });

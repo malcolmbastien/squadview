@@ -5,7 +5,7 @@ import {
   FREQUENCY_LABELS,
   DEMAND_TYPE_LABELS,
 } from "@/constants";
-import { Category, CardType, TeamType, Frequency, DemandType } from "@/types";
+import { Category, CardType, TeamType, Frequency, DemandType, ConnectionDirection } from "@/types";
 import type { Card, Connection } from "@/types";
 
 // Get category color class for card border
@@ -196,17 +196,50 @@ function DemandMetadata({ metadata }: { metadata: Card["metadata"] }) {
 }
 
 // Connection item component
-function ConnectionItem({ targetCard }: { targetCard: Card | undefined }) {
+function ConnectionItem({ 
+  targetCard,
+  description,
+  direction,
+  isSourcePerspective,
+}: { 
+  targetCard: Card | undefined;
+  description?: string;
+  direction?: ConnectionDirection;
+  isSourcePerspective?: boolean;
+}) {
   if (!targetCard) return null;
-
+  
   const bgClass = getCategoryBgClass(targetCard.category);
 
+  const getDirectionIcon = () => {
+    if (!direction) return null;
+    switch (direction) {
+      case "BIDIRECTIONAL": return "swap_horiz";
+      case "SOURCE_TO_TARGET": return isSourcePerspective ? "east" : "west";
+      case "TARGET_TO_SOURCE": return isSourcePerspective ? "west" : "east";
+      case "NEUTRAL": return "remove";
+      default: return null;
+    }
+  };
+
+  const icon = getDirectionIcon();
+  
   return (
-    <div className="flex items-center gap-1.5">
-      <span className={`w-1.5 h-1.5 rounded-full ${bgClass}`} />
-      <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 tracking-tight">
-        {targetCard.title}
-      </span>
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1.5">
+        <span className={`w-1.5 h-1.5 rounded-full ${bgClass}`} />
+        <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-tight">
+          {targetCard.title}
+        </span>
+        {icon && (
+          <span className="material-icons text-[10px] text-slate-400">{icon}</span>
+        )}
+      </div>
+      {description && (
+        <div className="pl-3 text-[9px] text-slate-400 dark:text-slate-500 italic leading-none">
+          {description}
+        </div>
+      )}
     </div>
   );
 }
@@ -217,13 +250,10 @@ function DependencyPaths({ cardId }: { cardId: string }) {
   const getCard = useCardStore((state) => state.getCard);
 
   // Use useMemo to create stable array reference
-  // Only show outgoing connections (where card is source) to avoid duplicates
   const connections = useMemo(() => {
     const result: Connection[] = [];
     connectionsMap.forEach((conn) => {
-      // Only show connections where this card is the source
-      // This avoids showing bidirectional connections twice
-      if (conn.sourceCardId === cardId) {
+      if (conn.sourceCardId === cardId || conn.targetCardId === cardId) {
         result.push(conn);
       }
     });
@@ -238,12 +268,26 @@ function DependencyPaths({ cardId }: { cardId: string }) {
         Dependency Paths
       </div>
       <div className="flex flex-col gap-1.5">
-        {connections.slice(0, 5).map((connection) => (
-          <ConnectionItem
-            key={connection.id}
-            targetCard={getCard(connection.targetCardId)}
-          />
-        ))}
+        {connections.slice(0, 5).map((connection) => {
+          const targetId = connection.sourceCardId === cardId 
+            ? connection.targetCardId 
+            : connection.sourceCardId;
+          const isSource = connection.sourceCardId === cardId;
+          const dir = connection.direction;
+          
+          // Only show description if it makes sense from this perspective
+          // Actually, since there's only one description, we show it always.
+          
+          return (
+            <ConnectionItem
+              key={connection.id}
+              targetCard={getCard(targetId)}
+              description={connection.description}
+              direction={dir}
+              isSourcePerspective={isSource}
+            />
+          );
+        })}
         {connections.length > 5 && (
           <div className="text-[9px] text-slate-400 dark:text-slate-500 italic px-3">
             +{connections.length - 5} more

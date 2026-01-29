@@ -275,71 +275,43 @@ function App() {
     // --- CONNECTIONS ---
 
     // Strategic Connections
-    addConnection(bizStrategy.id, execTeam.id);
-    addConnection(bizStrategy.id, strategicObjectives.id);
-    addConnection(execTeam.id, quarterlyPlanning.id);
-    addConnection(execTeam.id, platformTeam.id);
-    addConnection(execTeam.id, bizStrategy.id);
-    addConnection(execTeam.id, okrsPortfolio.id);
-    addConnection(quarterlyPlanning.id, execTeam.id);
-    addConnection(quarterlyPlanning.id, strategyBoard.id);
-    addConnection(strategyBoard.id, quarterlyPlanning.id);
-    addConnection(strategyBoard.id, programs.id);
-    addConnection(strategyBoard.id, strategicObjectives.id);
-    addConnection(strategicObjectives.id, strategyBoard.id);
-    addConnection(strategicObjectives.id, bizStrategy.id);
+    addConnection(bizStrategy.id, execTeam.id, "TARGET_TO_SOURCE", undefined, undefined, "Sourced from");
+    addConnection(bizStrategy.id, strategicObjectives.id, "SOURCE_TO_TARGET", undefined, undefined, "Defines");
+    addConnection(execTeam.id, quarterlyPlanning.id, "BIDIRECTIONAL", undefined, undefined, "Participates in");
+    addConnection(execTeam.id, platformTeam.id, "SOURCE_TO_TARGET", undefined, undefined, "Sponsors");
+    addConnection(execTeam.id, okrsPortfolio.id, "SOURCE_TO_TARGET", undefined, undefined, "Owns");
+    addConnection(quarterlyPlanning.id, strategyBoard.id, "SOURCE_TO_TARGET", undefined, undefined, "Updates");
+    addConnection(strategyBoard.id, programs.id, "SOURCE_TO_TARGET", undefined, undefined, "Tracks");
+    addConnection(strategyBoard.id, strategicObjectives.id, "SOURCE_TO_TARGET", undefined, undefined, "Visualizes");
 
     // Portfolio Connections
-    addConnection(okrsPortfolio.id, platformTeam.id);
-    addConnection(okrsPortfolio.id, execTeam.id);
-    addConnection(regulatory.id, platformTeam.id);
-    addConnection(bizTeam.id, bizUpdate.id);
-    addConnection(bizTeam.id, gemba.id);
-    addConnection(platformTeam.id, execTeam.id);
-    addConnection(platformTeam.id, portfolioReview.id);
-    addConnection(platformTeam.id, regulatory.id);
-    addConnection(platformTeam.id, okrsPortfolio.id);
-    addConnection(platformTeam.id, okrsTeam.id);
-    addConnection(bizUpdate.id, servicesTeam.id);
-    addConnection(bizUpdate.id, bizTeam.id);
-    addConnection(portfolioReview.id, portfolioBoard.id);
-    addConnection(portfolioReview.id, platformTeam.id);
-    addConnection(portfolioBoard.id, portfolioReview.id);
-    addConnection(portfolioBoard.id, programs.id);
-    addConnection(portfolioBoard.id, features.id);
-    addConnection(programs.id, portfolioBoard.id);
-    addConnection(programs.id, strategyBoard.id);
+    addConnection(okrsPortfolio.id, platformTeam.id, "SOURCE_TO_TARGET", undefined, undefined, "Guides");
+    addConnection(regulatory.id, platformTeam.id, "SOURCE_TO_TARGET", undefined, undefined, "Governs");
+    addConnection(bizTeam.id, bizUpdate.id, "BIDIRECTIONAL", undefined, undefined, "Presents at");
+    addConnection(platformTeam.id, portfolioReview.id, "BIDIRECTIONAL", undefined, undefined, "Reviews at");
+    addConnection(platformTeam.id, okrsTeam.id, "SOURCE_TO_TARGET", undefined, undefined, "Enables");
+    addConnection(bizUpdate.id, servicesTeam.id, "SOURCE_TO_TARGET", undefined, undefined, "Informs");
+    addConnection(portfolioReview.id, portfolioBoard.id, "SOURCE_TO_TARGET", undefined, undefined, "Syncs with");
+    addConnection(portfolioBoard.id, programs.id, "SOURCE_TO_TARGET", undefined, undefined, "Visualizes");
+    addConnection(portfolioBoard.id, features.id, "SOURCE_TO_TARGET", undefined, undefined, "Tracks");
+    addConnection(programs.id, strategyBoard.id, "TARGET_TO_SOURCE", undefined, undefined, "Rolls up to");
 
     // Team Connections
-    addConnection(customerFeedback.id, bugFixes.id);
-    addConnection(customerFeedback.id, features.id);
-    addConnection(okrsTeam.id, features.id);
-    addConnection(okrsTeam.id, platformTeam.id);
-    addConnection(productRoadmap.id, features.id);
-    addConnection(penetrationTeam.id, servicesTeam.id);
-    addConnection(servicesTeam.id, penetrationTeam.id);
-    addConnection(servicesTeam.id, sprintBoard.id);
-    addConnection(servicesTeam.id, backlogReview.id);
-    addConnection(servicesTeam.id, customerDemo.id);
-    addConnection(servicesTeam.id, dailyStandup.id);
-    addConnection(servicesTeam.id, gemba.id);
-    addConnection(servicesTeam.id, sprintPlanning.id);
-    addConnection(backlogReview.id, servicesTeam.id);
-    addConnection(customerDemo.id, servicesTeam.id);
-    addConnection(dailyStandup.id, servicesTeam.id);
-    addConnection(gemba.id, servicesTeam.id);
-    addConnection(gemba.id, bizTeam.id);
-    addConnection(sprintPlanning.id, servicesTeam.id);
-    addConnection(sprintBoard.id, bugFixes.id);
-    addConnection(sprintBoard.id, features.id);
-    addConnection(sprintBoard.id, servicesTeam.id);
-    addConnection(bugFixes.id, sprintBoard.id);
-    addConnection(bugFixes.id, customerFeedback.id);
-    addConnection(features.id, sprintBoard.id);
-    addConnection(features.id, productRoadmap.id);
-    addConnection(features.id, okrsTeam.id);
-    addConnection(features.id, customerFeedback.id);
-    addConnection(features.id, portfolioBoard.id);
+    addConnection(customerFeedback.id, bugFixes.id, "SOURCE_TO_TARGET", undefined, undefined, "Identifies");
+    addConnection(customerFeedback.id, features.id, "SOURCE_TO_TARGET", undefined, undefined, "Requests");
+    addConnection(okrsTeam.id, features.id, "SOURCE_TO_TARGET", undefined, undefined, "Drives");
+    addConnection(productRoadmap.id, features.id, "SOURCE_TO_TARGET", undefined, undefined, "Contains");
+    addConnection(penetrationTeam.id, servicesTeam.id, "NEUTRAL", undefined, undefined, "Collaborates with");
+    addConnection(servicesTeam.id, sprintBoard.id, "SOURCE_TO_TARGET", undefined, undefined, "Updates");
+    addConnection(servicesTeam.id, backlogReview.id, "BIDIRECTIONAL", undefined, undefined, "Attends");
+    addConnection(servicesTeam.id, customerDemo.id, "BIDIRECTIONAL", undefined, undefined, "Presents");
+    addConnection(servicesTeam.id, dailyStandup.id, "BIDIRECTIONAL", undefined, undefined, "Syncs");
+    addConnection(servicesTeam.id, gemba.id, "BIDIRECTIONAL", undefined, undefined, "Participates");
+    addConnection(servicesTeam.id, sprintPlanning.id, "BIDIRECTIONAL", undefined, undefined, "Plans at");
+    addConnection(gemba.id, bizTeam.id, "SOURCE_TO_TARGET", undefined, undefined, "Connects to");
+    addConnection(sprintBoard.id, bugFixes.id, "SOURCE_TO_TARGET", undefined, undefined, "Tracks");
+    addConnection(sprintBoard.id, features.id, "SOURCE_TO_TARGET", undefined, undefined, "Tracks");
+    addConnection(features.id, portfolioBoard.id, "TARGET_TO_SOURCE", undefined, undefined, "Rolls up to");
 
   }, [addCard, addConnection, clear]);
 

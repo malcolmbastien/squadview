@@ -138,12 +138,23 @@ export interface Card {
   updatedAt: Date;
 }
 
-// Connection (Bidirectional Relationship)
+// Connection Direction
+export const ConnectionDirection = {
+  SOURCE_TO_TARGET: 'SOURCE_TO_TARGET', // A -> B
+  TARGET_TO_SOURCE: 'TARGET_TO_SOURCE', // A <- B
+  BIDIRECTIONAL: 'BIDIRECTIONAL',       // A <-> B
+  NEUTRAL: 'NEUTRAL',                   // A - B
+} as const;
+export type ConnectionDirection = typeof ConnectionDirection[keyof typeof ConnectionDirection];
+
+// Connection (Primary Relationship)
 export interface Connection {
   id: string;
   sourceCardId: string;
   targetCardId: string;
+  direction: ConnectionDirection;
   type?: ConnectionType;
+  description?: string;
   strength?: ConnectionStrength;
   createdAt: Date;
 }

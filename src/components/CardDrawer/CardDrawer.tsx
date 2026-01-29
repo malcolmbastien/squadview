@@ -19,6 +19,7 @@ import {
   TeamType,
   DemandType,
   Category,
+  ConnectionDirection,
 } from "@/types";
 import type { Card, Connection } from "@/types";
 
@@ -81,36 +82,97 @@ function getCardTypeFromTab(tab: LinkTab): CardType {
 
 // Active Link Item Component
 function ActiveLinkItem({
+  cardId,
   connection,
   targetCard,
   onRemove,
+  onUpdate,
 }: {
+  cardId: string;
   connection: Connection;
   targetCard: Card | undefined;
   onRemove: (connectionId: string) => void;
+  onUpdate: (connectionId: string, updates: Partial<Connection>) => void;
 }) {
   if (!targetCard) return null;
 
   const tierColor = getTierColor(targetCard.tierId);
 
+  // Determine direction from the perspective of current card (cardId)
+  const isSource = connection.sourceCardId === cardId;
+  const currentDirection = connection.direction;
+
+  const getDirectionIcon = () => {
+    switch (currentDirection) {
+      case "BIDIRECTIONAL":
+        return "swap_horiz";
+      case "NEUTRAL":
+        return "remove";
+      case "SOURCE_TO_TARGET":
+        return isSource ? "east" : "west";
+      case "TARGET_TO_SOURCE":
+        return isSource ? "west" : "east";
+      default:
+        return "remove";
+    }
+  };
+
+  const cycleDirection = () => {
+    const directions: ConnectionDirection[] = [
+      "SOURCE_TO_TARGET",
+      "TARGET_TO_SOURCE",
+      "BIDIRECTIONAL",
+      "NEUTRAL",
+    ];
+    const currentIndex = directions.indexOf(currentDirection);
+    const nextDirection = directions[(currentIndex + 1) % directions.length];
+    onUpdate(connection.id, { direction: nextDirection });
+  };
+
   return (
-    <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg mb-2 border border-transparent dark:border-slate-700/50">
-      <div
-        className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-        style={{ background: tierColor }}
-      />
-      <div className="flex-1 min-w-0">
-        <div className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
-          {targetCard.title}
+    <div className="group flex flex-col gap-2 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg mb-2 border border-slate-100 dark:border-slate-700/50 transition-all hover:bg-slate-100 dark:hover:bg-slate-800">
+      <div className="flex items-center gap-3">
+        <div
+          className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+          style={{ background: tierColor }}
+        />
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
+            {targetCard.title}
+          </div>
         </div>
+
+        <button
+          onClick={cycleDirection}
+          className="p-1 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-500 hover:text-primary transition-colors flex items-center"
+          title="Change direction"
+        >
+          <span className="material-icons text-sm">{getDirectionIcon()}</span>
+        </button>
+
+        <button
+          onClick={() => onRemove(connection.id)}
+          className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 dark:text-slate-500 dark:hover:text-red-400 transition-all p-1"
+          title="Remove connection"
+        >
+          <span className="material-icons text-lg">close</span>
+        </button>
       </div>
-      <button
-        onClick={() => onRemove(connection.id)}
-        className="text-slate-400 hover:text-red-500 dark:text-slate-500 dark:hover:text-red-400 transition-colors p-1"
-        title="Remove connection"
-      >
-        <span className="material-icons text-lg">close</span>
-      </button>
+
+      <div className="flex items-center gap-2 pl-5">
+        <span className="material-icons text-[14px] text-slate-400">
+          subdirectory_arrow_right
+        </span>
+        <input
+          type="text"
+          value={connection.description || ""}
+          onChange={(e) =>
+            onUpdate(connection.id, { description: e.target.value })
+          }
+          placeholder="Describe relationship..."
+          className="flex-1 bg-transparent border-none p-0 text-sm font-medium text-slate-500 dark:text-slate-400 placeholder-slate-300 focus:outline-none focus:ring-0 italic"
+        />
+      </div>
     </div>
   );
 }
@@ -244,6 +306,7 @@ export function CardDrawer({
   const getConnections = useCardStore((state) => state.getConnections);
   const removeConnection = useCardStore((state) => state.removeConnection);
   const addConnection = useCardStore((state) => state.addConnection);
+  const updateConnection = useCardStore((state) => state.updateConnection);
   const cards = useCardStore((state) => state.cards);
   const connections = useCardStore((state) => state.connections);
   const getCard = useCardStore((state) => state.getCard);
@@ -293,7 +356,11 @@ export function CardDrawer({
   // Depends on connections Map to update when connections change
   const availableCards = useMemo(() => {
     if (!card) return [];
-    const connectedIds = new Set(currentConnections.map((c) => c.targetCardId));
+    const connectedIds = new Set(
+      currentConnections.map((c) =>
+        c.sourceCardId === card.id ? c.targetCardId : c.sourceCardId,
+      ),
+    );
     const available: Card[] = [];
     cards.forEach((c) => {
       if (
@@ -421,11 +488,19 @@ export function CardDrawer({
     [removeConnection],
   );
 
+  // Handle update connection
+  const handleUpdateConnection = useCallback(
+    (connectionId: string, updates: Partial<Connection>) => {
+      updateConnection(connectionId, updates);
+    },
+    [updateConnection],
+  );
+
   // Handle link card
   const handleLinkCard = useCallback(
     (targetCardId: string) => {
       if (!card) return;
-      addConnection(card.id, targetCardId);
+      addConnection(card.id, targetCardId, "BIDIRECTIONAL");
     },
     [card, addConnection],
   );
@@ -663,9 +738,15 @@ export function CardDrawer({
                   {currentConnections.map((connection) => (
                     <ActiveLinkItem
                       key={connection.id}
+                      cardId={card.id}
                       connection={connection}
-                      targetCard={getCard(connection.targetCardId)}
+                      targetCard={getCard(
+                        connection.sourceCardId === card.id
+                          ? connection.targetCardId
+                          : connection.sourceCardId,
+                      )}
                       onRemove={handleRemoveConnection}
+                      onUpdate={handleUpdateConnection}
                     />
                   ))}
                 </div>

@@ -1,0 +1,10 @@
+{
+  "id": "24",
+  "title": "Reintroduce Link Descriptions and Directionality",
+  "description": "Add the ability for users to optionally describe a connection between two cards and define its direction. This involves updating the data model, store logic, and property drawer UI.",
+  "status": "in-progress",
+  "priority": "high",
+  "dependencies": [],
+  "details": "1. Update Connection interface in types/index.ts to include description?: string.\n2. Update addConnection action in cardStore.ts to support description.\n3. Enhance CardDrawer UI to list active connections and allow editing their descriptions.\n4. Update bidirectional connection logic to ensure descriptions are handled correctly (potentially separate descriptions for each direction or a shared one).",
+  "subtasks": []
+}

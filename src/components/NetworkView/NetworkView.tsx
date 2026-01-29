@@ -10,7 +10,12 @@ import {
   DEMAND_TYPE_LABELS,
   TIER_COLORS,
 } from "@/constants";
-import { CardType, Category, GovernanceTier } from "@/types";
+import {
+  CardType,
+  Category,
+  GovernanceTier,
+  ConnectionDirection,
+} from "@/types";
 import type { Card } from "@/types";
 
 interface NodeDatum extends d3.SimulationNodeDatum {
@@ -23,8 +28,13 @@ interface NodeDatum extends d3.SimulationNodeDatum {
 }
 
 interface LinkDatum extends d3.SimulationLinkDatum<NodeDatum> {
+  id: string;
   source: string | NodeDatum;
   target: string | NodeDatum;
+  description?: string;
+  direction: ConnectionDirection;
+  sourceId: string;
+  targetId: string;
 }
 
 interface NetworkViewProps {
@@ -132,6 +142,48 @@ export function NetworkView({
 
       svg.call(zoom);
       zoomBehaviorRef.current = zoom;
+
+      // Define arrowhead markers
+      const defs = svg.append("defs");
+
+      const createMarker = (id: string, color: string) => {
+        defs
+          .append("marker")
+          .attr("id", id)
+          .attr("viewBox", "0 -5 10 10")
+          .attr("refX", 10) // Tip of the arrow at node boundary
+          .attr("refY", 0)
+          .attr("markerWidth", 6)
+          .attr("markerHeight", 6)
+          .attr("orient", "auto")
+          .append("path")
+          .attr("d", "M0,-5L10,0L0,5")
+          .attr("fill", color);
+      };
+
+      createMarker("arrowhead-light", COLORS.light.linkStroke);
+      createMarker("arrowhead-dark", COLORS.dark.linkStroke);
+      createMarker("arrowhead-highlight", "#3b82f6");
+
+      // Define start markers (pointing backwards)
+      const createStartMarker = (id: string, color: string) => {
+        defs
+          .append("marker")
+          .attr("id", id)
+          .attr("viewBox", "0 -5 10 10")
+          .attr("refX", 0) // Tip of the arrow at node boundary (at start)
+          .attr("refY", 0)
+          .attr("markerWidth", 6)
+          .attr("markerHeight", 6)
+          .attr("orient", "auto")
+          .append("path")
+          .attr("d", "M10,-5L0,0L10,5") // Flipped path
+          .attr("fill", color);
+      };
+
+      createStartMarker("arrowhead-light-start", COLORS.light.linkStroke);
+      createStartMarker("arrowhead-dark-start", COLORS.dark.linkStroke);
+      createStartMarker("arrowhead-highlight-start", "#3b82f6");
     }
 
     if (!simulationRef.current) {
@@ -153,8 +205,8 @@ export function NetworkView({
             .radius((d) => d.radius + 30)
             .iterations(2), // Extra padding prevents overlap
         )
-        .alphaDecay(0.03) // Key change: Higher = settles faster (stops moving sooner)
-        .velocityDecay(0.9); // Key change: Lower friction = moves fluidly into place, then stops
+        .alphaDecay(0.02) // Key change: Higher = settles faster (stops moving sooner)
+        .velocityDecay(0.86); // Key change: Lower friction = moves fluidly into place, then stops
     }
   }, [width, height]);
 
@@ -225,12 +277,15 @@ export function NetworkView({
 
     nodesRef.current = nodesData;
 
-    const linksData: LinkDatum[] = connections
-      .filter((conn) => conn.sourceCardId < conn.targetCardId)
-      .map((conn) => ({
-        source: conn.sourceCardId,
-        target: conn.targetCardId,
-      }));
+    const linksData: LinkDatum[] = connections.map((conn) => ({
+      id: conn.id,
+      source: conn.sourceCardId,
+      target: conn.targetCardId,
+      sourceId: conn.sourceCardId,
+      targetId: conn.targetCardId,
+      description: conn.description,
+      direction: conn.direction,
+    }));
 
     simulation.nodes(nodesData);
     const linkForce =
@@ -319,6 +374,92 @@ export function NetworkView({
         const isConnected =
           sourceId === hoveredNodeId || targetId === hoveredNodeId;
         return isConnected ? 2 : 1;
+      })
+      .attr("marker-end", (d) => {
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        const highlight = hoveredNodeId && isConnected;
+
+        if (
+          d.direction === "SOURCE_TO_TARGET" ||
+          d.direction === "BIDIRECTIONAL"
+        ) {
+          return highlight
+            ? "url(#arrowhead-highlight)"
+            : isDarkMode
+              ? "url(#arrowhead-dark)"
+              : "url(#arrowhead-light)";
+        }
+        return null;
+      })
+      .attr("marker-start", (d) => {
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        const highlight = hoveredNodeId && isConnected;
+
+        if (
+          d.direction === "TARGET_TO_SOURCE" ||
+          d.direction === "BIDIRECTIONAL"
+        ) {
+          // Special marker for start to ensure orientation points outwards
+          return highlight
+            ? "url(#arrowhead-highlight-start)"
+            : isDarkMode
+              ? "url(#arrowhead-dark-start)"
+              : "url(#arrowhead-light-start)";
+        }
+        return null;
+      });
+
+    let labelGroup = g.select<SVGGElement>("g.link-labels");
+    if (labelGroup.empty())
+      labelGroup = g.append("g").attr("class", "link-labels");
+
+    const label = labelGroup.selectAll<SVGTextElement, LinkDatum>("text").data(
+      linksData.filter((d) => d.description),
+      (d) => `${d.sourceId}-${d.targetId}`,
+    );
+
+    label.exit().remove();
+    const labelEnter = label
+      .enter()
+      .append("text")
+      .attr("text-anchor", "middle")
+      .attr("dy", -5)
+      .attr("font-size", "7px")
+      .attr("font-weight", "600")
+      .style("pointer-events", "none")
+      .style("user-select", "none")
+      .style("text-transform", "uppercase")
+      .style("letter-spacing", "0.05em")
+      .attr("fill", themeColors.labelFill)
+      .attr("stroke", themeColors.background) // Halo effect
+      .attr("stroke-width", 2)
+      .attr("paint-order", "stroke")
+      .style("transition", "opacity 0.3s ease, fill 0.3s ease");
+
+    const labelMerged = labelEnter
+      .merge(label)
+      .text((d) => d.description || "")
+      .attr("fill", (d) => {
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        return hoveredNodeId && isConnected ? "#3b82f6" : themeColors.labelFill;
+      })
+      .attr("stroke", themeColors.background)
+      .style("opacity", (d) => {
+        if (!hoveredNodeId) return 0.6;
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        return sourceId === hoveredNodeId || targetId === hoveredNodeId
+          ? 1
+          : 0.1;
       });
 
     let nodeGroup = g.select<SVGGElement>("g.nodes");
@@ -462,10 +603,54 @@ export function NetworkView({
 
     simulation.on("tick", () => {
       linkMerged
-        .attr("x1", (d) => (d.source as NodeDatum).x ?? 0)
-        .attr("y1", (d) => (d.source as NodeDatum).y ?? 0)
-        .attr("x2", (d) => (d.target as NodeDatum).x ?? 0)
-        .attr("y2", (d) => (d.target as NodeDatum).y ?? 0);
+        .attr("x1", (d) => {
+          const s = d.source as NodeDatum;
+          const t = d.target as NodeDatum;
+          const dx = t.x! - s.x!;
+          const dy = t.y! - s.y!;
+          const l = Math.sqrt(dx * dx + dy * dy);
+          if (l === 0) return s.x!;
+          return s.x! + (dx / l) * s.radius;
+        })
+        .attr("y1", (d) => {
+          const s = d.source as NodeDatum;
+          const t = d.target as NodeDatum;
+          const dx = t.x! - s.x!;
+          const dy = t.y! - s.y!;
+          const l = Math.sqrt(dx * dx + dy * dy);
+          if (l === 0) return s.y!;
+          return s.y! + (dy / l) * s.radius;
+        })
+        .attr("x2", (d) => {
+          const s = d.source as NodeDatum;
+          const t = d.target as NodeDatum;
+          const dx = t.x! - s.x!;
+          const dy = t.y! - s.y!;
+          const l = Math.sqrt(dx * dx + dy * dy);
+          if (l === 0) return t.x!;
+          return t.x! - (dx / l) * t.radius;
+        })
+        .attr("y2", (d) => {
+          const s = d.source as NodeDatum;
+          const t = d.target as NodeDatum;
+          const dx = t.x! - s.x!;
+          const dy = t.y! - s.y!;
+          const l = Math.sqrt(dx * dx + dy * dy);
+          if (l === 0) return t.y!;
+          return t.y! - (dy / l) * t.radius;
+        });
+
+      labelMerged
+        .attr("x", (d) => {
+          const s = d.source as NodeDatum;
+          const t = d.target as NodeDatum;
+          return (s.x! + t.x!) / 2;
+        })
+        .attr("y", (d) => {
+          const s = d.source as NodeDatum;
+          const t = d.target as NodeDatum;
+          return (s.y! + t.y!) / 2;
+        });
 
       nodeMerged.attr("transform", (d) => `translate(${d.x ?? 0},${d.y ?? 0})`);
     });
