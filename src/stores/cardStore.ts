@@ -6,6 +6,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { enableMapSet } from 'immer';
+import { SAMPLE_DATA } from '@/constants/sampleData';
 import type {
   Card,
   Connection,
@@ -56,6 +57,7 @@ interface CardActions {
   persist: () => void;
   hydrate: () => void;
   clear: () => void;
+  resetToDefault: () => void;
 }
 
 // Combined store type
@@ -273,13 +275,73 @@ export const useCardStore = create<CardStore>()(
           });
         } catch (error) {
           console.error('Failed to hydrate store:', error);
+          // If hydration fails, reset to default
+          get().resetToDefault();
         }
+      } else {
+        // If no stored data, initialize with default
+        get().resetToDefault();
       }
     },
 
     clear: () => {
       set(initialState);
       localStorage.removeItem(STORAGE_KEY);
+    },
+
+    resetToDefault: () => {
+      // Clear existing data first
+      set((state) => {
+        state.cards = new Map();
+        state.connections = new Map();
+      });
+
+      // Add sample cards
+      const titleToId = new Map<string, string>();
+      
+      SAMPLE_DATA.cards.forEach((cardData) => {
+        const id = generateId();
+        const now = new Date();
+        const card: Card = {
+          ...cardData,
+          id,
+          createdAt: now,
+          updatedAt: now,
+        };
+        
+        set((state) => {
+          state.cards.set(id, card);
+        });
+        
+        titleToId.set(card.title, id);
+      });
+
+      // Add sample connections
+      SAMPLE_DATA.connections.forEach((connData) => {
+        const sourceId = titleToId.get(connData.sourceTitle);
+        const targetId = titleToId.get(connData.targetTitle);
+
+        if (sourceId && targetId) {
+          const id = generateId();
+          const connection: Connection = {
+            id,
+            sourceCardId: sourceId,
+            targetCardId: targetId,
+            direction: connData.direction,
+            type: connData.type,
+            strength: connData.strength,
+            description: connData.description,
+            createdAt: new Date(),
+          };
+          
+          set((state) => {
+            state.connections.set(id, connection);
+          });
+        }
+      });
+
+      // Persist the default data
+      get().persist();
     },
   }))
 );

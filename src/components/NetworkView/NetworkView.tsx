@@ -194,9 +194,9 @@ export function NetworkView({
           d3
             .forceLink<NodeDatum, LinkDatum>()
             .id((d) => d.id)
-            .distance(18), // Keeps connections readable
+            .distance(40), // Keeps connections readable
         )
-        .force("charge", d3.forceManyBody().strength(-3000)) // Strong enough to spread them, but not explode
+        .force("charge", d3.forceManyBody().strength(-1500)) // Strong enough to spread them, but not explode
         .force("center", d3.forceCenter(width / 2, height / 2))
         .force(
           "collision",
@@ -206,7 +206,7 @@ export function NetworkView({
             .iterations(2), // Extra padding prevents overlap
         )
         .alphaDecay(0.02) // Key change: Higher = settles faster (stops moving sooner)
-        .velocityDecay(0.86); // Key change: Lower friction = moves fluidly into place, then stops
+        .velocityDecay(0.8); // Key change: Lower friction = moves fluidly into place, then stops
     }
   }, [width, height]);
 
@@ -317,7 +317,7 @@ export function NetworkView({
       console.log(
         "NetworkView: Running initial layout pre-calculation (300 ticks)...",
       );
-      const initialTicks = 700;
+      const initialTicks = 400;
       for (let i = 0; i < initialTicks; ++i) {
         simulation.tick();
       }
