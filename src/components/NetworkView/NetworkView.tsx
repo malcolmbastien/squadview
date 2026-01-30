@@ -108,6 +108,7 @@ export function NetworkView({
   );
   const nodesRef = useRef<NodeDatum[]>([]);
   const isDraggingRef = useRef(false);
+  const draggedNodeRef = useRef<NodeDatum | null>(null);
   const prevDataRef = useRef({ nodeCount: 0, linkCount: 0 });
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(
     null,
@@ -158,6 +159,34 @@ export function NetworkView({
 
   const setNodePosition = useNetworkStore((state) => state.setNodePosition);
   const setNodePositions = useNetworkStore((state) => state.setNodePositions);
+
+  // Safety net: cleanup drag state if it gets stuck (drag breaks)
+  useEffect(() => {
+    const handlePointerUp = () => {
+      // If we're still marked as dragging but pointer is up, clean up
+      if (isDraggingRef.current && draggedNodeRef.current) {
+        const node = draggedNodeRef.current;
+        const sim = simulationRef.current;
+        isDraggingRef.current = false;
+        draggedNodeRef.current = null;
+        if (sim) sim.alphaTarget(0);
+        node.fx = undefined;
+        node.fy = undefined;
+        setHoveredNodeId(null);
+        if (node.x !== undefined && node.y !== undefined) {
+          setNodePosition(node.id, { x: node.x, y: node.y });
+        }
+      }
+    };
+
+    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("pointercancel", handlePointerUp);
+
+    return () => {
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("pointercancel", handlePointerUp);
+    };
+  }, [setNodePosition]);
 
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
@@ -876,14 +905,24 @@ export function NetworkView({
       .style("cursor", "pointer")
       .style("transition", "opacity 0.3s ease");
 
+    // Add larger transparent hit area first (for better drag UX)
     nodeEnter
       .append("circle")
+      .attr("class", "hit-area")
+      .attr("r", (d) => d.radius + 15) // 15px larger than visible node
+      .attr("fill", "transparent")
+      .style("cursor", "pointer");
+
+    nodeEnter
+      .append("circle")
+      .attr("class", "visible")
       .attr("stroke-width", 2.5)
       .style("filter", "drop-shadow(0 2px 4px rgba(0,0,0,0.1))")
       .style(
         "transition",
         "stroke 0.3s ease, stroke-width 0.3s ease, fill 0.3s ease",
-      );
+      )
+      .style("pointer-events", "none"); // Let hit-area handle events
 
     // Add icon inside node
     nodeEnter
@@ -981,37 +1020,123 @@ export function NetworkView({
       .call(
         d3
           .drag<SVGGElement, NodeDatum>()
-          .filter(() => !connectionModeRef.current) // Only allow drag when NOT in connection mode
+          .filter((event) => {
+            // Only allow drag when NOT in connection mode
+            if (connectionModeRef.current) return false;
+            // Must be left mouse button (button === 0)
+            return event.button === 0;
+          })
           .on("start", (event, d) => {
             isDraggingRef.current = true;
+            draggedNodeRef.current = d;
             setHoveredNodeId(d.id); // Lock highlight to dragged node
-            // Smaller burst of energy on drag start
+            // Prevent text selection and other default behaviors
+            event.sourceEvent.preventDefault();
+            event.sourceEvent.stopPropagation();
+            // Keep simulation warm during drag (prevents cooling but lets other nodes move)
+            simulation.alphaTarget(0.1);
             if (!event.active) simulation.alpha(0.1).restart();
-            d.fx = d.x;
-            d.fy = d.y;
             setTooltip(null); // Hide tooltip while dragging
           })
           .on("drag", (event, d) => {
-            d.fx = event.x;
-            d.fy = event.y;
+            d.x = event.x;
+            d.y = event.y;
+            // Manually update visual position (bypass simulation tick)
+            nodeMerged.attr("transform", (node) =>
+              node.id === d.id ? `translate(${d.x ?? 0},${d.y ?? 0})` : `translate(${node.x ?? 0},${node.y ?? 0})`
+            );
+            // Update connected links
+            linkMerged
+              .attr("x1", (l) => {
+                const s = l.source as NodeDatum;
+                const t = l.target as NodeDatum;
+                const isSource = s.id === d.id;
+                const sx = isSource ? d.x! : s.x!;
+                const sy = isSource ? d.y! : s.y!;
+                const tx = t.id === d.id ? d.x! : t.x!;
+                const ty = t.id === d.id ? d.y! : t.y!;
+                const dx = tx - sx;
+                const dy = ty - sy;
+                const length = Math.sqrt(dx * dx + dy * dy);
+                if (length === 0) return sx;
+                return sx + (dx / length) * s.radius;
+              })
+              .attr("y1", (l) => {
+                const s = l.source as NodeDatum;
+                const t = l.target as NodeDatum;
+                const isSource = s.id === d.id;
+                const sx = isSource ? d.x! : s.x!;
+                const sy = isSource ? d.y! : s.y!;
+                const tx = t.id === d.id ? d.x! : t.x!;
+                const ty = t.id === d.id ? d.y! : t.y!;
+                const dx = tx - sx;
+                const dy = ty - sy;
+                const length = Math.sqrt(dx * dx + dy * dy);
+                if (length === 0) return sy;
+                return sy + (dy / length) * s.radius;
+              })
+              .attr("x2", (l) => {
+                const s = l.source as NodeDatum;
+                const t = l.target as NodeDatum;
+                const isTarget = t.id === d.id;
+                const sx = s.id === d.id ? d.x! : s.x!;
+                const sy = s.id === d.id ? d.y! : s.y!;
+                const tx = isTarget ? d.x! : t.x!;
+                const ty = isTarget ? d.y! : t.y!;
+                const dx = tx - sx;
+                const dy = ty - sy;
+                const length = Math.sqrt(dx * dx + dy * dy);
+                if (length === 0) return tx;
+                return tx - (dx / length) * t.radius;
+              })
+              .attr("y2", (l) => {
+                const s = l.source as NodeDatum;
+                const t = l.target as NodeDatum;
+                const isTarget = t.id === d.id;
+                const sx = s.id === d.id ? d.x! : s.x!;
+                const sy = s.id === d.id ? d.y! : s.y!;
+                const tx = isTarget ? d.x! : t.x!;
+                const ty = isTarget ? d.y! : t.y!;
+                const dx = tx - sx;
+                const dy = ty - sy;
+                const length = Math.sqrt(dx * dx + dy * dy);
+                if (length === 0) return ty;
+                return ty - (dy / length) * t.radius;
+              });
+            // Update link labels
+            labelMerged
+              .attr("x", (l) => {
+                const s = l.source as NodeDatum;
+                const t = l.target as NodeDatum;
+                const sx = s.id === d.id ? d.x! : s.x!;
+                const tx = t.id === d.id ? d.x! : t.x!;
+                return (sx + tx) / 2;
+              })
+              .attr("y", (l) => {
+                const s = l.source as NodeDatum;
+                const t = l.target as NodeDatum;
+                const sy = s.id === d.id ? d.y! : s.y!;
+                const ty = t.id === d.id ? d.y! : t.y!;
+                return (sy + ty) / 2;
+              });
+            // Prevent panning while dragging
+            event.sourceEvent.stopPropagation();
           })
-          .on("end", (event, d) => {
+          .on("end", (_event, d) => {
             isDraggingRef.current = false;
-            // Immediate cool down on release
-            if (!event.active) simulation.alphaTarget(0);
-            d.fx = undefined;
-            d.fy = undefined;
-            setHoveredNodeId(null);
-
+            draggedNodeRef.current = null;
+            // Allow simulation to cool down naturally
+            simulation.alphaTarget(0);
             // Persist position
             if (d.x !== undefined && d.y !== undefined) {
               setNodePosition(d.id, { x: d.x, y: d.y });
             }
+            setHoveredNodeId(null);
           }),
       );
 
     nodeMerged
-      .select("circle")
+      .select("circle.visible")
       .attr("r", (d) => d.radius)
       .attr("fill", (d) => {
         if (colorMode === "group") {
@@ -1021,6 +1146,11 @@ export function NetworkView({
         }
         return CATEGORY_COLORS[d.category]?.primary || "#94a3b8";
       });
+
+    // Update hit-area radius to match
+    nodeMerged
+      .select("circle.hit-area")
+      .attr("r", (d) => d.radius + 15);
 
     nodeMerged
       .select(".material-icons")
@@ -1201,7 +1331,7 @@ export function NetworkView({
       .style("cursor", connectionMode ? "crosshair" : "pointer");
 
     nodes
-      .select("circle")
+      .select("circle.visible")
       .attr("stroke", (d) => {
         if (hoveredNodeId === d.id) return isDarkMode ? "#fff" : "#000";
         return themeColors.nodeStroke;
