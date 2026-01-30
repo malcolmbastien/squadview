@@ -3,6 +3,7 @@ import * as d3 from "d3";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
+import { useNetworkStore } from "@/stores/networkStore";
 import {
   CATEGORY_COLORS,
   CATEGORY_LABELS,
@@ -10,11 +11,7 @@ import {
   FREQUENCY_LABELS,
   DEMAND_TYPE_LABELS,
 } from "@/constants";
-import {
-  CardType,
-  Category,
-  ConnectionDirection,
-} from "@/types";
+import { CardType, Category, ConnectionDirection } from "@/types";
 import type { Card, Group } from "@/types";
 
 interface NodeDatum extends d3.SimulationNodeDatum {
@@ -112,9 +109,19 @@ export function NetworkView({
   const nodesRef = useRef<NodeDatum[]>([]);
   const isDraggingRef = useRef(false);
   const prevDataRef = useRef({ nodeCount: 0, linkCount: 0 });
+  const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(
+    null,
+  );
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>("category");
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+
+  const isUnmountingRef = useRef(false);
+  useEffect(() => {
+    return () => {
+      isUnmountingRef.current = true;
+    };
+  }, []);
   const [connectionMode, setConnectionMode] = useState(false);
   const connectionModeRef = useRef(connectionMode);
 
@@ -145,10 +152,14 @@ export function NetworkView({
   const addConnection = useCardStore((state) => state.addConnection);
   const isDarkMode = useThemeStore((state) => state.isDarkMode);
   const isDarkModeRef = useRef(isDarkMode);
-
   useEffect(() => {
     isDarkModeRef.current = isDarkMode;
   }, [isDarkMode]);
+
+  const setNodePosition = useNetworkStore((state) => state.setNodePosition);
+  const setNodePositions = useNetworkStore((state) => state.setNodePositions);
+
+  const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
   const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
   const connections = useMemo(
@@ -156,131 +167,100 @@ export function NetworkView({
     [connectionsMap],
   );
 
-  const zoomBehaviorRef = useRef<d3.ZoomBehavior<
-    SVGSVGElement,
-    unknown
-  > | null>(null);
+  const connectedNodeIds = useMemo(() => {
+    if (!hoveredNodeId) return new Set<string>();
+    const set = new Set<string>([hoveredNodeId]);
+    connections.forEach((conn) => {
+      if (conn.sourceCardId === hoveredNodeId) set.add(conn.targetCardId);
+      if (conn.targetCardId === hoveredNodeId) set.add(conn.sourceCardId);
+    });
+    return set;
+  }, [hoveredNodeId, connections]);
 
-  // Get current theme colors
-  const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
+  // Save all positions on unmount to persist state when switching views
+  useEffect(() => {
+    return () => {
+      if (!isUnmountingRef.current) return;
+      const positions: Record<string, { x: number; y: number }> = {};
+      nodesRef.current.forEach((node) => {
+        if (node.x !== undefined && node.y !== undefined) {
+          positions[node.id] = { x: node.x, y: node.y };
+        }
+      });
+      if (Object.keys(positions).length > 0) {
+        setNodePositions(positions);
+      }
+    };
+  }, [setNodePositions]);
 
   useEffect(() => {
-    if (!svgRef.current) return;
-    const svg = d3.select(svgRef.current);
+    if (!svgRef.current || !containerRef.current) return;
 
-    if (!containerRef.current) {
-      const g = svg.append("g").attr("class", "network-container");
-      containerRef.current = g.node() as SVGGElement;
-
-      const zoom = d3
-        .zoom<SVGSVGElement, unknown>()
-        .scaleExtent([0.1, 4])
-        .on("zoom", (event) => {
-          g.attr("transform", event.transform);
-        });
-
-      svg.call(zoom);
-      zoomBehaviorRef.current = zoom;
-
-      // Define arrowhead markers
-      const defs = svg.append("defs");
-
-      const createMarker = (id: string, color: string) => {
-        defs
-          .append("marker")
-          .attr("id", id)
-          .attr("viewBox", "0 -5 10 10")
-          .attr("refX", 10) // Tip of the arrow at node boundary
-          .attr("refY", 0)
-          .attr("markerWidth", 8) // Larger to match bolder lines
-          .attr("markerHeight", 8)
-          .attr("orient", "auto")
-          .append("path")
-          .attr("d", "M0,-5L10,0L0,5")
-          .attr("fill", color);
-      };
-
-      createMarker("arrowhead-light", COLORS.light.linkStroke);
-      createMarker("arrowhead-dark", COLORS.dark.linkStroke);
-      createMarker("arrowhead-highlight", "#3b82f6");
-
-      // Define start markers (pointing backwards)
-      const createStartMarker = (id: string, color: string) => {
-        defs
-          .append("marker")
-          .attr("id", id)
-          .attr("viewBox", "0 -5 10 10")
-          .attr("refX", 0) // Tip of the arrow at node boundary (at start)
-          .attr("refY", 0)
-          .attr("markerWidth", 8) // Larger to match bolder lines
-          .attr("markerHeight", 8)
-          .attr("orient", "auto")
-          .append("path")
-          .attr("d", "M10,-5L0,0L10,5") // Flipped path
-          .attr("fill", color);
-      };
-
-      createStartMarker("arrowhead-light-start", COLORS.light.linkStroke);
-      createStartMarker("arrowhead-dark-start", COLORS.dark.linkStroke);
-      createStartMarker("arrowhead-highlight-start", "#3b82f6");
-    }
-
+    // Initialize simulation if not already done
     if (!simulationRef.current) {
       simulationRef.current = d3
-        .forceSimulation<NodeDatum>()
+        .forceSimulation<NodeDatum, LinkDatum>()
         .force(
           "link",
           d3
             .forceLink<NodeDatum, LinkDatum>()
             .id((d) => d.id)
-            .distance(120), // Keeps connections readable
+            .distance(220),
         )
-        .force("charge", d3.forceManyBody().strength(-1500)) // Strong enough to spread them, but not explode
+        .force("charge", d3.forceManyBody().strength(-3500))
         .force("center", d3.forceCenter(width / 2, height / 2))
         .force(
           "collision",
-          d3
-            .forceCollide<NodeDatum>()
-            .radius((d) => d.radius + 30)
-            .iterations(2), // Extra padding prevents overlap
+          d3.forceCollide().radius((d) => (d as NodeDatum).radius + 80).iterations(3),
         )
         .force(
           "tierY",
           d3
             .forceY<NodeDatum>((d) => {
               if (!showTierGroups) return height / 2;
-              
-              // Get groups hierarchy to find root group index
+
+              // Get groups hierarchy to find root group index and sibling order
               const groupsMap = useGroupStore.getState().groups;
               const allGroups = Array.from(groupsMap.values());
               const rootGroups = allGroups
-                .filter(g => !g.parentId)
+                .filter((g) => !g.parentId)
                 .sort((a, b) => a.order - b.order);
-              
-              // Find the root ancestor of this node's group
-              let currentGroupId = d.groupId;
-              let rootGroupId = currentGroupId;
+
+              // Find the root ancestor and vertical order offset
+              let currentId: string | undefined = d.groupId;
+              let rootGroupId = currentId;
+              let hierarchyOffset = 0;
               const visited = new Set<string>();
-              
-              while (currentGroupId && !visited.has(currentGroupId)) {
-                visited.add(currentGroupId);
-                const group = groupsMap.get(currentGroupId);
+
+              while (currentId && !visited.has(currentId)) {
+                visited.add(currentId);
+                const group = groupsMap.get(currentId);
                 if (!group) break;
+
+                // Accumulate order to influence vertical stacking within the hierarchy
+                hierarchyOffset += group.order * 50;
                 if (!group.parentId) {
-                  rootGroupId = currentGroupId;
+                  rootGroupId = currentId;
                   break;
                 }
-                currentGroupId = group.parentId;
+                currentId = group.parentId;
               }
 
-              const groupIndex = rootGroups.findIndex(g => g.id === rootGroupId);
+              const groupIndex = rootGroups.findIndex(
+                (g) => g.id === rootGroupId,
+              );
               if (groupIndex === -1) return height / 2;
-              
+
               // Space root groups vertically
               const gapSize = 100;
               const availableHeight = height - gapSize * 2;
-              const bandHeight = availableHeight / Math.max(1, rootGroups.length);
-              return gapSize + bandHeight * groupIndex + bandHeight / 2;
+              const bandHeight =
+                availableHeight / Math.max(1, rootGroups.length);
+
+              const rootY = gapSize + bandHeight * groupIndex + bandHeight / 2;
+
+              // Add offset for sub-groups to prevent them from all pulling to the same root center
+              return rootY + hierarchyOffset;
             })
             .strength(showTierGroups ? 0.5 : 0),
         )
@@ -294,34 +274,35 @@ export function NetworkView({
             })
             .strength(showTierGroups ? 0.05 : 0),
         )
-        .alphaDecay(0.02) // Key change: Higher = settles faster (stops moving sooner)
-        .velocityDecay(0.8); // Key change: Lower friction = moves fluidly into place, then stops
+        .alphaDecay(0.04)
+        .velocityDecay(0.6);
+
+      // Initialize zoom
+      const zoom = d3
+        .zoom<SVGSVGElement, unknown>()
+        .scaleExtent([0.1, 4])
+        .on("zoom", (event) => {
+          d3.select(containerRef.current).attr("transform", event.transform);
+        });
+
+      d3.select(svgRef.current).call(zoom);
+      zoomBehaviorRef.current = zoom;
     }
-  }, [width, height, showTierGroups]);
-
-  const connectedNodeIds = useMemo(() => {
-    const set = new Set<string>();
-    if (!hoveredNodeId) return set;
-    set.add(hoveredNodeId);
-    connections.forEach((conn) => {
-      if (conn.sourceCardId === hoveredNodeId) set.add(conn.targetCardId);
-      if (conn.targetCardId === hoveredNodeId) set.add(conn.sourceCardId);
-    });
-    return set;
-  }, [hoveredNodeId, connections]);
-
-  useEffect(() => {
-    if (!containerRef.current || !simulationRef.current) return;
 
     const g = d3.select(containerRef.current);
     const simulation = simulationRef.current;
 
+    // Update center force with current dimensions
+    simulation.force("center", d3.forceCenter(width / 2, height / 2));
+
     const existingNodesById = new Map(nodesRef.current.map((d) => [d.id, d]));
     const newlyPositioned = new Map<string, { x: number; y: number }>();
+    const currentStoredPositions = useNetworkStore.getState().nodePositions;
 
     // Reuse existing objects if possible to keep simulation and drag state stable
     const nodesData: NodeDatum[] = cards.map((card, index) => {
       const existing = existingNodesById.get(card.id);
+      const stored = currentStoredPositions[card.id];
 
       if (existing) {
         // Update data properties but keep simulation properties (x, y, vx, vy, fx, fy)
@@ -331,40 +312,42 @@ export function NetworkView({
       }
 
       // New node: determine position
-      let x: number | undefined;
-      let y: number | undefined;
+      let x = stored?.x;
+      let y = stored?.y;
 
-      // Smart Positioning: Find neighbors that already have positions
-      const neighbors = getConnections(card.id);
-      const positionedNeighbors = neighbors
-        .map((conn) => {
-          const targetId =
-            conn.sourceCardId === card.id
-              ? conn.targetCardId
-              : conn.sourceCardId;
-          return (
-            existingNodesById.get(targetId) || newlyPositioned.get(targetId)
-          );
-        })
-        .filter((n) => n && n.x !== undefined && n.y !== undefined);
+      if (x === undefined || y === undefined) {
+        // Smart Positioning: Find neighbors that already have positions
+        const neighbors = getConnections(card.id);
+        const positionedNeighbors = neighbors
+          .map((conn) => {
+            const targetId =
+              conn.sourceCardId === card.id
+                ? conn.targetCardId
+                : conn.sourceCardId;
+            return (
+              existingNodesById.get(targetId) || newlyPositioned.get(targetId)
+            );
+          })
+          .filter((n) => n && n.x !== undefined && n.y !== undefined);
 
-      if (positionedNeighbors.length > 0) {
-        // Place at the average position of neighbors + small deterministic jitter
-        const avgX =
-          positionedNeighbors.reduce((sum, n) => sum + (n!.x ?? 0), 0) /
-          positionedNeighbors.length;
-        const avgY =
-          positionedNeighbors.reduce((sum, n) => sum + (n!.y ?? 0), 0) /
-          positionedNeighbors.length;
-        // Use deterministic jitter based on card ID to ensure consistent initialization
-        x = avgX + getDeterministicRandom(card.id, 1) * 40;
-        y = avgY + getDeterministicRandom(card.id, 2) * 40;
-      } else {
-        // Fallback: Circle around center
-        const angle = (index / cards.length) * 2 * Math.PI;
-        const radius = 50;
-        x = width / 2 + Math.cos(angle) * radius;
-        y = height / 2 + Math.sin(angle) * radius;
+        if (positionedNeighbors.length > 0) {
+          // Place at the average position of neighbors + small deterministic jitter
+          const avgX =
+            positionedNeighbors.reduce((sum, n) => sum + (n!.x ?? 0), 0) /
+            positionedNeighbors.length;
+          const avgY =
+            positionedNeighbors.reduce((sum, n) => sum + (n!.y ?? 0), 0) /
+            positionedNeighbors.length;
+          // Use deterministic jitter based on card ID to ensure consistent initialization
+          x = avgX + getDeterministicRandom(card.id, 1) * 40;
+          y = avgY + getDeterministicRandom(card.id, 2) * 40;
+        } else {
+          // Fallback: Circle around center
+          const angle = (index / cards.length) * 2 * Math.PI;
+          const radius = 50;
+          x = width / 2 + Math.cos(angle) * radius;
+          y = height / 2 + Math.sin(angle) * radius;
+        }
       }
 
       // Record position for subsequent nodes in this batch
@@ -395,19 +378,18 @@ export function NetworkView({
       simulation.force<d3.ForceLink<NodeDatum, LinkDatum>>("link");
     if (linkForce) linkForce.links(linksData);
 
-    const hasExistingPositions = nodesData.some(
-      (d) => d.x !== undefined && d.vx !== undefined,
-    );
+    const isNewBatch = nodesData.some((d) => !existingNodesById.has(d.id));
 
     const dataChanged =
       nodesData.length !== prevDataRef.current.nodeCount ||
       linksData.length !== prevDataRef.current.linkCount;
 
-    // Alpha target restart only on significant changes
-    if (!hasExistingPositions || dataChanged) {
-      simulation.alpha(0.3).restart();
+    // Restart simulation with appropriate energy
+    if (isNewBatch || dataChanged) {
+      simulation.alpha(1).restart();
     } else {
-      simulation.alphaTarget(0).restart();
+      // Moderate nudge if they already have positions to ensure expansion forces apply
+      simulation.alpha(0.5).restart();
     }
 
     prevDataRef.current = {
@@ -419,7 +401,9 @@ export function NetworkView({
     if (showTierGroups) {
       let tierGroupContainer = g.select<SVGGElement>("g.tier-groups");
       if (tierGroupContainer.empty()) {
-        tierGroupContainer = g.insert("g", "g.links").attr("class", "tier-groups");
+        tierGroupContainer = g
+          .insert("g", "g.links")
+          .attr("class", "tier-groups");
       }
 
       // Group nodes by tier
@@ -437,7 +421,10 @@ export function NetworkView({
         level: number;
       }
 
-      const buildTree = (parentId: string | undefined, level: number): GroupNode[] => {
+      const buildTree = (
+        parentId: string | undefined,
+        level: number,
+      ): GroupNode[] => {
         return allGroups
           .filter((g) => g.parentId === parentId)
           .sort((a, b) => a.order - b.order)
@@ -452,7 +439,9 @@ export function NetworkView({
       const groupTree = buildTree(undefined, 0);
 
       // Flatten tree for D3 data binding (parents first, then children)
-      const flattenTree = (nodes: GroupNode[]): Array<{
+      const flattenTree = (
+        nodes: GroupNode[],
+      ): Array<{
         groupId: string;
         name: string;
         color: string;
@@ -460,27 +449,41 @@ export function NetworkView({
         level: number;
         parentId: string | undefined;
         childrenIds: string[];
+        allDescendantGroupIds: string[];
+        order: number;
       }> => {
-        return nodes.reduce((acc, node) => {
-          acc.push({
-            groupId: node.id,
-            name: node.group.name,
-            color: node.group.color,
-            nodes: nodesByGroup.get(node.id) || [],
-            level: node.level,
-            parentId: node.group.parentId,
-            childrenIds: node.children.map((c) => c.id),
-          });
-          return [...acc, ...flattenTree(node.children)];
-        }, [] as Array<{
-          groupId: string;
-          name: string;
-          color: string;
-          nodes: NodeDatum[];
-          level: number;
-          parentId: string | undefined;
-          childrenIds: string[];
-        }>);
+        return nodes.reduce(
+          (acc, node) => {
+            const flattenedChildren = flattenTree(node.children);
+            const allDescendantGroupIds = [
+              ...flattenedChildren.map((c) => c.groupId),
+            ];
+
+            acc.push({
+              groupId: node.id,
+              name: node.group.name,
+              color: node.group.color,
+              nodes: nodesByGroup.get(node.id) || [],
+              level: node.level,
+              parentId: node.group.parentId,
+              childrenIds: node.children.map((c) => c.id),
+              allDescendantGroupIds,
+              order: node.group.order,
+            });
+            return [...acc, ...flattenedChildren];
+          },
+          [] as Array<{
+            groupId: string;
+            name: string;
+            color: string;
+            nodes: NodeDatum[];
+            level: number;
+            parentId: string | undefined;
+            childrenIds: string[];
+            allDescendantGroupIds: string[];
+            order: number;
+          }>,
+        );
       };
 
       const groupVisualizations = flattenTree(groupTree);
@@ -517,13 +520,63 @@ export function NetworkView({
       const groupElementsMerged = groupElementsEnter.merge(groupElements);
 
       // Store bounding boxes for overlap detection
-      const groupBounds = new Map<string, { minY: number; maxY: number; minX: number; maxX: number }>();
+      const groupBounds = new Map<
+        string,
+        { minY: number; maxY: number; minX: number; maxX: number }
+      >();
       // Track which groups are currently being "invaded" by a parent node for visual feedback
       const invadedGroups = new Set<string>();
 
       // Update positions on tick
       simulation.on("tick.tierGroups", () => {
         invadedGroups.clear();
+
+        // 0. Pre-pass: Group Cohesion - Pull nodes towards their group's mean position
+        // This prevents groups from becoming abnormally large
+        const groupCentroids = new Map<string, { x: number; y: number }>();
+        const groupNodeCounts = new Map<string, number>();
+
+        // Calculate centroids
+        nodesData.forEach((n) => {
+          if (n.x === undefined || n.y === undefined) return;
+          const current = groupCentroids.get(n.groupId) || { x: 0, y: 0 };
+          const count = groupNodeCounts.get(n.groupId) || 0;
+          groupCentroids.set(n.groupId, {
+            x: current.x + n.x,
+            y: current.y + n.y,
+          });
+          groupNodeCounts.set(n.groupId, count + 1);
+        });
+
+        groupCentroids.forEach((sum, groupId) => {
+          const count = groupNodeCounts.get(groupId)!;
+          groupCentroids.set(groupId, { x: sum.x / count, y: sum.y / count });
+        });
+
+        // Apply cohesion force
+        nodesData.forEach((n) => {
+          if (n.x === undefined || n.y === undefined || n.fx) return; // Don't pull if dragging
+          const centroid = groupCentroids.get(n.groupId);
+          if (centroid) {
+            const cohesionStrength = 0.04; // Reduced from 0.15 to allow nodes to expand within their groups
+            n.vx = (n.vx || 0) + (centroid.x - n.x) * cohesionStrength;
+            n.vy = (n.vy || 0) + (centroid.y - n.y) * cohesionStrength;
+          }
+        });
+
+        // 0.1. Boundary force - keep nodes within the view
+        nodesData.forEach((n) => {
+          if (n.x === undefined || n.y === undefined || n.fx) return;
+          const margin = 50;
+          const k = 0.1;
+          if (n.x < margin) n.vx = (n.vx || 0) + (margin - n.x) * k;
+          if (n.x > width - margin)
+            n.vx = (n.vx || 0) + (width - margin - n.x) * k;
+          if (n.y < margin) n.vy = (n.vy || 0) + (margin - n.y) * k;
+          if (n.y > height - margin)
+            n.vy = (n.vy || 0) + (height - margin - n.y) * k;
+        });
+
         // First pass: calculate "own" bounding boxes (nodes only)
         groupVisualizations.forEach((d) => {
           if (d.nodes.length === 0) {
@@ -531,11 +584,15 @@ export function NetworkView({
             return;
           }
 
-          const padding = 60;
-          const minX = (d3.min(d.nodes, (n) => n.x) as unknown as number) - padding;
-          const maxX = (d3.max(d.nodes, (n) => n.x) as unknown as number) + padding;
-          const minY = (d3.min(d.nodes, (n) => n.y) as unknown as number) - padding;
-          const maxY = (d3.max(d.nodes, (n) => n.y) as unknown as number) + padding;
+          const padding = 100; // Increased from 60 to accommodate more expanded nodes
+          const minX =
+            (d3.min(d.nodes, (n) => n.x) as unknown as number) - padding;
+          const maxX =
+            (d3.max(d.nodes, (n) => n.x) as unknown as number) + padding;
+          const minY =
+            (d3.min(d.nodes, (n) => n.y) as unknown as number) - padding;
+          const maxY =
+            (d3.max(d.nodes, (n) => n.y) as unknown as number) + padding;
 
           groupBounds.set(d.groupId, { minY, maxY, minX, maxX });
         });
@@ -547,8 +604,18 @@ export function NetworkView({
             const childBounds = groupBounds.get(d.groupId)!;
             const parentBounds = groupBounds.get(d.parentId);
             if (parentBounds && childBounds.maxY !== 0) {
-              const p = parentBounds as { minY: number; maxY: number; minX: number; maxX: number };
-              const c = childBounds as { minY: number; maxY: number; minX: number; maxX: number };
+              const p = parentBounds as {
+                minY: number;
+                maxY: number;
+                minX: number;
+                maxX: number;
+              };
+              const c = childBounds as {
+                minY: number;
+                maxY: number;
+                minX: number;
+                maxX: number;
+              };
 
               if (p.maxY === 0) {
                 p.minY = c.minY - 40;
@@ -570,7 +637,9 @@ export function NetworkView({
           if (groupVis.childrenIds.length === 0) return;
 
           // Find nodes belonging specifically to this parent group
-          const parentSpecificNodes = nodesData.filter((n) => n.groupId === groupVis.groupId);
+          const parentSpecificNodes = nodesData.filter(
+            (n) => n.groupId === groupVis.groupId,
+          );
           if (parentSpecificNodes.length === 0) return;
 
           // For each child group, push parent nodes out of its boundary
@@ -601,17 +670,18 @@ export function NetworkView({
 
                 // Calculate distances to edges (including margin)
                 const dxMin = n.x - (childBounds.minX - margin);
-                const dxMax = (childBounds.maxX + margin) - n.x;
+                const dxMax = childBounds.maxX + margin - n.x;
                 const dyMin = n.y - (childBounds.minY - margin);
-                const dyMax = (childBounds.maxY + margin) - n.y;
+                const dyMax = childBounds.maxY + margin - n.y;
 
                 const minDist = Math.min(dxMin, dxMax, dyMin, dyMax);
 
                 // Push to the nearest edge with much higher strength
-                // If it's being dragged (n.fx is a number), we use a slightly lower strength 
+                // If it's being dragged (n.fx is a number), we use a slightly lower strength
                 // to allow some "overlap" visual feedback, but still push hard.
-                const pushStrength = (n.fx !== null && n.fx !== undefined) ? 0.3 : 0.8;
-                
+                const pushStrength =
+                  n.fx !== null && n.fx !== undefined ? 0.3 : 0.8;
+
                 if (minDist === dxMin) {
                   n.x -= dxMin * pushStrength;
                   if (n.vx !== undefined) n.vx -= dxMin * 0.1;
@@ -630,39 +700,62 @@ export function NetworkView({
           });
         });
 
-        // Fourth pass: resolve overlaps between root groups
-        const rootGroups = groupVisualizations.filter((g) => !g.parentId);
+        // Fourth pass: Push sibling groups apart vertically to prevent overlap
+        const groupsByParent = d3.group(groupVisualizations, (g) => g.parentId);
         const minGap = 40;
 
-        for (let i = 0; i < rootGroups.length - 1; i++) {
-          const current = rootGroups[i];
-          const next = rootGroups[i + 1];
+        groupsByParent.forEach((siblings) => {
+          if (siblings.length < 2) return;
 
-          const curB = groupBounds.get(current.groupId);
-          const nexB = groupBounds.get(next.groupId);
+          // Sort siblings by their current vertical position (center Y)
+          const siblingsWithCenters = siblings.map((s) => {
+            const bounds = groupBounds.get(s.groupId);
+            const centerY = bounds ? (bounds.minY + bounds.maxY) / 2 : 0;
+            return { group: s, centerY, bounds };
+          }).sort((a, b) => a.centerY - b.centerY);
 
-          if (!curB || !nexB || curB.maxY === 0 || nexB.maxY === 0) continue;
+          // Push overlapping siblings apart
+          for (let i = 0; i < siblingsWithCenters.length - 1; i++) {
+            const current = siblingsWithCenters[i];
+            const next = siblingsWithCenters[i + 1];
 
-          const overlap = curB.maxY - nexB.minY + minGap;
-          if (overlap > 0) {
-            const push = overlap / 2;
-            // Push all descendant nodes
-            const curIds = [current.groupId, ...current.childrenIds];
-            const nexIds = [next.groupId, ...next.childrenIds];
+            if (!current.bounds || !next.bounds) continue;
 
-            nodesData.forEach((n) => {
-              if (curIds.includes(n.groupId)) {
-                if (n.y !== undefined) n.y -= push * 0.1;
-                if (n.vy !== undefined) n.vy -= push * 0.01;
-              } else if (nexIds.includes(n.groupId)) {
-                if (n.y !== undefined) n.y += push * 0.1;
-                if (n.vy !== undefined) n.vy += push * 0.01;
-              }
-            });
+            // Calculate overlap between these two groups
+            const currentBottom = current.bounds.maxY;
+            const nextTop = next.bounds.minY;
+            const overlap = currentBottom + minGap - nextTop;
+
+            if (overlap > 0) {
+              // Get all node IDs for both groups
+              const currentIds = new Set([
+                current.group.groupId,
+                ...current.group.allDescendantGroupIds,
+              ]);
+              const nextIds = new Set([
+                next.group.groupId,
+                ...next.group.allDescendantGroupIds,
+              ]);
+
+              // Apply both position and velocity adjustments for faster separation
+              const maxPositionPush = Math.min(overlap * 0.3, 5); // Cap position change
+              const velocityStrength = 0.15;
+
+              nodesData.forEach((n) => {
+                if (n.fx !== undefined && n.fx !== null) return; // Don't push dragged nodes
+                if (currentIds.has(n.groupId)) {
+                  if (n.y !== undefined) n.y -= maxPositionPush;
+                  if (n.vy !== undefined) n.vy -= overlap * velocityStrength;
+                } else if (nextIds.has(n.groupId)) {
+                  if (n.y !== undefined) n.y += maxPositionPush;
+                  if (n.vy !== undefined) n.vy += overlap * velocityStrength;
+                }
+              });
+            }
           }
-        }
+        });
 
-        // Fourth pass: render the bounding boxes
+        // Fifth pass: render the bounding boxes
         groupElementsMerged.each(function (d) {
           const group = d3.select(this);
           const rect = group.select("rect.tier-bg");
@@ -686,8 +779,10 @@ export function NetworkView({
             .attr("width", width)
             .attr("height", height)
             .attr("fill", () => {
-              if (isInvaded) return isDarkModeRef.current ? "#ef444430" : "#ef444420";
-              return isDarkModeRef.current ? `${d.color}15` : `${d.color}08`;
+              if (isInvaded)
+                return isDarkModeRef.current ? "#ef444430" : "#ef444420";
+              // Use the group's color with subtle transparency as background
+              return isDarkModeRef.current ? `${d.color}18` : `${d.color}10`;
             })
             .attr("stroke", isInvaded ? "#ef4444" : d.color)
             .attr("stroke-width", () => {
@@ -735,8 +830,7 @@ export function NetworkView({
       .attr("stroke-width", 2) // Bolder default lines
       .style("transition", "stroke-opacity 0.3s ease, stroke-width 0.3s ease");
 
-    const linkMerged = linkEnter
-      .merge(link);
+    const linkMerged = linkEnter.merge(link);
 
     let labelGroup = g.select<SVGGElement>("g.link-labels");
     if (labelGroup.empty())
@@ -891,7 +985,8 @@ export function NetworkView({
           .on("start", (event, d) => {
             isDraggingRef.current = true;
             setHoveredNodeId(d.id); // Lock highlight to dragged node
-            if (!event.active) simulation.alphaTarget(0.01).restart();
+            // Smaller burst of energy on drag start
+            if (!event.active) simulation.alpha(0.1).restart();
             d.fx = d.x;
             d.fy = d.y;
             setTooltip(null); // Hide tooltip while dragging
@@ -902,10 +997,16 @@ export function NetworkView({
           })
           .on("end", (event, d) => {
             isDraggingRef.current = false;
+            // Immediate cool down on release
             if (!event.active) simulation.alphaTarget(0);
             d.fx = undefined;
             d.fy = undefined;
             setHoveredNodeId(null);
+
+            // Persist position
+            if (d.x !== undefined && d.y !== undefined) {
+              setNodePosition(d.id, { x: d.x, y: d.y });
+            }
           }),
       );
 
@@ -995,6 +1096,8 @@ export function NetworkView({
     addConnection,
     colorMode,
     showTierGroups,
+    setNodePositions,
+    setNodePosition,
   ]);
 
   // Secondary useEffect for visual-only updates (opacity, stroke, markers)
@@ -1235,7 +1338,77 @@ export function NetworkView({
           boxSizing: "border-box",
           border: connectionMode ? "3px solid #3b82f6" : "none",
         }}
-      />
+      >
+        <defs>
+          <marker
+            id="arrowhead-light"
+            viewBox="0 -5 10 10"
+            refX={10}
+            refY={0}
+            markerWidth={6}
+            markerHeight={6}
+            orient="auto"
+          >
+            <path d="M0,-5L10,0L0,5" fill={COLORS.light.linkStroke} />
+          </marker>
+          <marker
+            id="arrowhead-dark"
+            viewBox="0 -5 10 10"
+            refX={10}
+            refY={0}
+            markerWidth={6}
+            markerHeight={6}
+            orient="auto"
+          >
+            <path d="M0,-5L10,0L0,5" fill={COLORS.dark.linkStroke} />
+          </marker>
+          <marker
+            id="arrowhead-highlight"
+            viewBox="0 -5 10 10"
+            refX={10}
+            refY={0}
+            markerWidth={6}
+            markerHeight={6}
+            orient="auto"
+          >
+            <path d="M0,-5L10,0L0,5" fill="#3b82f6" />
+          </marker>
+          <marker
+            id="arrowhead-light-start"
+            viewBox="0 -5 10 10"
+            refX={0}
+            refY={0}
+            markerWidth={6}
+            markerHeight={6}
+            orient="auto"
+          >
+            <path d="M10,-5L0,0L10,5" fill={COLORS.light.linkStroke} />
+          </marker>
+          <marker
+            id="arrowhead-dark-start"
+            viewBox="0 -5 10 10"
+            refX={0}
+            refY={0}
+            markerWidth={6}
+            markerHeight={6}
+            orient="auto"
+          >
+            <path d="M10,-5L0,0L10,5" fill={COLORS.dark.linkStroke} />
+          </marker>
+          <marker
+            id="arrowhead-highlight-start"
+            viewBox="0 -5 10 10"
+            refX={0}
+            refY={0}
+            markerWidth={6}
+            markerHeight={6}
+            orient="auto"
+          >
+            <path d="M10,-5L0,0L10,5" fill="#3b82f6" />
+          </marker>
+        </defs>
+        <g ref={containerRef} className="network-container" />
+      </svg>
 
       {/* Connection Mode Banner */}
       {connectionMode && (
