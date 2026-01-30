@@ -3,12 +3,26 @@
  * Based on PRD specifications
  */
 
-// Governance Tier Type
+// Group (User-Defined Groups) - Replaces fixed Governance Tier
+export interface Group {
+  id: string;
+  name: string;
+  color: string; // hex code
+  order: number; // Display order for arrangement
+  parentId?: string; // Optional parent group for hierarchy
+  icon?: string; // Optional icon identifier
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// Legacy: Governance Tier Type (Deprecated - use Groups instead)
+/** @deprecated Use Group interface instead */
 export const GovernanceTier = {
   STRATEGIC: 'STRATEGIC',
   PORTFOLIO: 'PORTFOLIO',
   TEAM: 'TEAM',
 } as const;
+/** @deprecated Use Group interface instead */
 export type GovernanceTier = typeof GovernanceTier[keyof typeof GovernanceTier];
 
 // Category Type
@@ -101,7 +115,8 @@ export const ForceScale = {
 } as const;
 export type ForceScale = typeof ForceScale[keyof typeof ForceScale];
 
-// Tier (Governance Level)
+// Legacy: Tier (Governance Level) - Deprecated, use Group instead
+/** @deprecated Use Group interface instead */
 export interface Tier {
   id: string;
   name: GovernanceTier;
@@ -115,20 +130,20 @@ export interface CardMetadata {
   // TEAM cards
   members?: string[];
   teamType?: TeamType;
-  
+
   // RITUAL cards
   frequency?: Frequency;
   attendees?: string[];
-  
+
   // DEMAND cards
-  originTier?: string;
+  originGroupId?: string; // Renamed from originTier
   demandType?: DemandType;
 }
 
 // Card (Primary Entity)
 export interface Card {
   id: string;
-  tierId: string;
+  groupId: string; // Changed from tierId - references Group
   category: Category;
   type: CardType;
   title: string;
@@ -171,3 +186,16 @@ export interface NetworkMetrics {
 export type Result<T, E = Error> =
   | { success: true; data: T }
   | { success: false; error: E };
+
+// Helper type for group hierarchy
+export interface GroupWithChildren extends Group {
+  children: GroupWithChildren[];
+  level: number; // Nesting level (0 = root, 1 = child, etc.)
+}
+
+// Migration helper type
+export interface TierToGroupMigration {
+  oldTierId: string;
+  newGroupId: string;
+  tierName: GovernanceTier;
+}

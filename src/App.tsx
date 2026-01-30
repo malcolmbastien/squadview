@@ -19,7 +19,7 @@ function App() {
     title: string;
   } | null>(null);
   const [creationContext, setCreationContext] = useState<{
-    tierId: string;
+    groupId: string;
     category: Category;
   } | null>(null);
 
@@ -43,8 +43,8 @@ function App() {
     return () => window.removeEventListener("resize", updateDimensions);
   }, []);
 
-  const handleAddCard = useCallback((tierId: string, category: Category) => {
-    setCreationContext({ tierId, category });
+  const handleAddCard = useCallback((groupId: string, category: Category) => {
+    setCreationContext({ groupId, category });
     setEditingCard(null);
     setIsModalOpen(true);
   }, []);

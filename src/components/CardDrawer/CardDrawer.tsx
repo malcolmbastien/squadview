@@ -6,15 +6,14 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useCardStore } from "@/stores/cardStore";
+import { useGroupStore } from "@/stores/groupStore";
 import {
-  TIER_COLORS,
   FREQUENCY_LABELS,
   TEAM_TYPE_LABELS,
   DEMAND_TYPE_LABELS,
 } from "@/constants";
 import {
   CardType,
-  GovernanceTier,
   Frequency,
   TeamType,
   DemandType,
@@ -27,7 +26,7 @@ interface CardDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   card: Card | null;
-  creationContext?: { tierId: string; category: Category } | null;
+  creationContext?: { groupId: string; category: Category } | null;
 }
 
 interface FormState {
@@ -56,10 +55,10 @@ const initialFormState: FormState = {
   demandType: "",
 };
 
-// Get tier color from tierId
-function getTierColor(tierId: string): string {
-  const tierName = tierId.replace("tier-", "").toUpperCase() as GovernanceTier;
-  return TIER_COLORS[tierName]?.primary || "#999";
+// Get group color from groupId using the group store
+function getGroupColor(groupId: string): string {
+  const group = useGroupStore.getState().groups.get(groupId);
+  return group?.color || "#999";
 }
 
 // Get card type from category tab
@@ -96,7 +95,7 @@ function ActiveLinkItem({
 }) {
   if (!targetCard) return null;
 
-  const tierColor = getTierColor(targetCard.tierId);
+  const groupColor = getGroupColor(targetCard.groupId);
 
   // Determine direction from the perspective of current card (cardId)
   const isSource = connection.sourceCardId === cardId;
@@ -134,7 +133,7 @@ function ActiveLinkItem({
       <div className="flex items-center gap-3">
         <div
           className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-          style={{ background: tierColor }}
+          style={{ background: groupColor }}
         />
         <div className="flex-1 min-w-0">
           <div className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
@@ -185,13 +184,13 @@ function AvailableCardItem({
   card: Card;
   onLink: (cardId: string) => void;
 }) {
-  const tierColor = getTierColor(card.tierId);
+  const groupColor = getGroupColor(card.groupId);
 
   return (
     <div className="flex items-center gap-3 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg mb-2 shadow-sm transition-shadow hover:shadow">
       <div
         className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-        style={{ background: tierColor }}
+        style={{ background: groupColor }}
       />
       <div className="flex-1 min-w-0">
         <div className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
@@ -470,7 +469,7 @@ export function CardDrawer({
       });
     } else if (creationContext) {
       addCard({
-        tierId: creationContext.tierId,
+        groupId: creationContext.groupId,
         category: creationContext.category,
         type,
         title: formState.title || "New Object",

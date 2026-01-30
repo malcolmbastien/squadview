@@ -1,6 +1,5 @@
 import { Category, CardType, ConnectionDirection, ConnectionType, ConnectionStrength } from '@/types';
 import type { Card } from '@/types';
-import { DEFAULT_TIERS } from './index';
 
 export interface SampleData {
   cards: Omit<Card, 'id' | 'createdAt' | 'updatedAt'>[];
@@ -18,7 +17,7 @@ export const SAMPLE_DATA: SampleData = {
   cards: [
     // --- STRATEGIC TIER ---
     {
-      tierId: DEFAULT_TIERS[0].id,
+      groupId: "tier-strategic",
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
       title: "Business Strategy",
@@ -26,7 +25,7 @@ export const SAMPLE_DATA: SampleData = {
       metadata: { demandType: "MARKET" },
     },
     {
-      tierId: DEFAULT_TIERS[0].id,
+      groupId: "tier-strategic",
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "Executive Team",
@@ -34,7 +33,7 @@ export const SAMPLE_DATA: SampleData = {
       metadata: { members: ["CEO", "CPO", "CTO"], teamType: "STREAM_ALIGNED" },
     },
     {
-      tierId: DEFAULT_TIERS[0].id,
+      groupId: "tier-strategic",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Quarterly Planning",
@@ -42,14 +41,14 @@ export const SAMPLE_DATA: SampleData = {
       metadata: { frequency: "QUARTERLY", attendees: ["CEO", "CPO", "CTO"] },
     },
     {
-      tierId: DEFAULT_TIERS[0].id,
+      groupId: "tier-strategic",
       category: Category.DELIVERY_BOARDS,
       type: CardType.WORK,
       title: "Strategy Board",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[0].id,
+      groupId: "tier-strategic",
       category: Category.WORK_ITEMS,
       type: CardType.WORK_ITEM,
       title: "Strategic Objectives",
@@ -57,28 +56,28 @@ export const SAMPLE_DATA: SampleData = {
     },
     // --- PORTFOLIO TIER ---
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
       title: "OKRS",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
       title: "Regulatory",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "Business Team",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "Platform Team",
@@ -86,28 +85,28 @@ export const SAMPLE_DATA: SampleData = {
       metadata: { members: ["Platform Lead", "SRE", "Devops"], teamType: "PLATFORM" },
     },
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Business Update",
       metadata: { frequency: "MONTHLY" },
     },
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Portfolio Review",
       metadata: { frequency: "WEEKLY" },
     },
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.DELIVERY_BOARDS,
       type: CardType.WORK,
       title: "Portfolio Board",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[1].id,
+      groupId: "tier-portfolio",
       category: Category.WORK_ITEMS,
       type: CardType.WORK_ITEM,
       title: "Programs",
@@ -115,28 +114,28 @@ export const SAMPLE_DATA: SampleData = {
     },
     // --- TEAM TIER ---
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
       title: "Customer Feedback",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
       title: "OKRS (Team)",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
       title: "Product Roadmap",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "Penetration Team",
@@ -144,7 +143,7 @@ export const SAMPLE_DATA: SampleData = {
       metadata: { members: ["BE Lead", "BE Dev 1", "BE Dev 2"], teamType: "COMPLICATED_SUBSYSTEM" },
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "Services Team",
@@ -152,42 +151,42 @@ export const SAMPLE_DATA: SampleData = {
       metadata: { members: ["FE Lead", "FE Dev 1", "FE Dev 2"], teamType: "STREAM_ALIGNED" },
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Backlog Review",
       metadata: { frequency: "MONTHLY" },
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Customer Demo",
       metadata: { frequency: "WEEKLY" },
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Daily Standup",
       metadata: { frequency: "DAILY" },
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Gemba",
       metadata: { frequency: "WEEKLY" },
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.RITUALS_MEETINGS,
       type: CardType.RITUAL,
       title: "Sprint Planning",
       metadata: { frequency: "BI_WEEKLY" },
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.DELIVERY_BOARDS,
       type: CardType.WORK,
       title: "Sprint Board",
@@ -195,14 +194,14 @@ export const SAMPLE_DATA: SampleData = {
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.WORK_ITEMS,
       type: CardType.WORK_ITEM,
       title: "Bug Fixes",
       metadata: {},
     },
     {
-      tierId: DEFAULT_TIERS[2].id,
+      groupId: "tier-team",
       category: Category.WORK_ITEMS,
       type: CardType.WORK_ITEM,
       title: "Features",

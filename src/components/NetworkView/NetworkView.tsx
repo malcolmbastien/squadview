@@ -1,6 +1,7 @@
 import { useEffect, useRef, useMemo, useState } from "react";
 import * as d3 from "d3";
 import { useCardStore } from "@/stores/cardStore";
+import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
 import {
   CATEGORY_COLORS,
@@ -8,21 +9,19 @@ import {
   TEAM_TYPE_LABELS,
   FREQUENCY_LABELS,
   DEMAND_TYPE_LABELS,
-  TIER_COLORS,
 } from "@/constants";
 import {
   CardType,
   Category,
-  GovernanceTier,
   ConnectionDirection,
 } from "@/types";
-import type { Card } from "@/types";
+import type { Card, Group } from "@/types";
 
 interface NodeDatum extends d3.SimulationNodeDatum {
   id: string;
   title: string;
   category: Category;
-  tierId: string;
+  groupId: string;
   type: CardType;
   radius: number;
 }
@@ -50,7 +49,7 @@ interface TooltipState {
   y: number;
 }
 
-type ColorMode = "category" | "tier";
+type ColorMode = "category" | "group";
 
 interface ConnectionDragState {
   isDragging: boolean;
@@ -246,15 +245,38 @@ export function NetworkView({
           d3
             .forceY<NodeDatum>((d) => {
               if (!showTierGroups) return height / 2;
-              // Position tiers in vertical bands with strong separation
-              const tierOrder = ["tier-strategic", "tier-portfolio", "tier-team"];
-              const tierIndex = tierOrder.indexOf(d.tierId);
-              if (tierIndex === -1) return height / 2;
-              // Space tiers vertically with larger gaps between bands
-              const gapSize = 100; // Minimum gap between tier bands
+              
+              // Get groups hierarchy to find root group index
+              const groupsMap = useGroupStore.getState().groups;
+              const allGroups = Array.from(groupsMap.values());
+              const rootGroups = allGroups
+                .filter(g => !g.parentId)
+                .sort((a, b) => a.order - b.order);
+              
+              // Find the root ancestor of this node's group
+              let currentGroupId = d.groupId;
+              let rootGroupId = currentGroupId;
+              const visited = new Set<string>();
+              
+              while (currentGroupId && !visited.has(currentGroupId)) {
+                visited.add(currentGroupId);
+                const group = groupsMap.get(currentGroupId);
+                if (!group) break;
+                if (!group.parentId) {
+                  rootGroupId = currentGroupId;
+                  break;
+                }
+                currentGroupId = group.parentId;
+              }
+
+              const groupIndex = rootGroups.findIndex(g => g.id === rootGroupId);
+              if (groupIndex === -1) return height / 2;
+              
+              // Space root groups vertically
+              const gapSize = 100;
               const availableHeight = height - gapSize * 2;
-              const bandHeight = availableHeight / 3;
-              return gapSize + bandHeight * tierIndex + bandHeight / 2;
+              const bandHeight = availableHeight / Math.max(1, rootGroups.length);
+              return gapSize + bandHeight * groupIndex + bandHeight / 2;
             })
             .strength(showTierGroups ? 0.5 : 0),
         )
@@ -404,132 +426,261 @@ export function NetworkView({
       }
 
       // Group nodes by tier
-      const nodesByTier = d3.group(nodesData, (d) => d.tierId);
-      const tierOrder = ["tier-strategic", "tier-portfolio", "tier-team"];
-      
-      const tierGroupsData = tierOrder.map((tierId, index) => {
-        const tierNodes = nodesByTier.get(tierId) || [];
-        const tierName = tierId.replace("tier-", "").toUpperCase() as GovernanceTier;
-        const color = TIER_COLORS[tierName]?.primary || "#94a3b8";
-        
-        return {
-          tierId,
-          name: tierName,
-          color,
-          nodes: tierNodes,
-          index,
-        };
-      });
+      // 1. Group nodes by their group ID
+      const nodesByGroup = d3.group(nodesData, (d) => d.groupId);
 
-      const tierGroups = tierGroupContainer
-        .selectAll<SVGGElement, typeof tierGroupsData[0]>("g.tier-group")
-        .data(tierGroupsData, (d) => d.tierId);
+      // 2. Get all groups from the store and build a hierarchy
+      const groupsMap = useGroupStore.getState().groups;
+      const allGroups = Array.from(groupsMap.values());
 
-      tierGroups.exit().remove();
+      interface GroupNode {
+        id: string;
+        group: Group;
+        children: GroupNode[];
+        level: number;
+      }
 
-      const tierGroupsEnter = tierGroups
+      const buildTree = (parentId: string | undefined, level: number): GroupNode[] => {
+        return allGroups
+          .filter((g) => g.parentId === parentId)
+          .sort((a, b) => a.order - b.order)
+          .map((g) => ({
+            id: g.id,
+            group: g,
+            children: buildTree(g.id, level + 1),
+            level,
+          }));
+      };
+
+      const groupTree = buildTree(undefined, 0);
+
+      // Flatten tree for D3 data binding (parents first, then children)
+      const flattenTree = (nodes: GroupNode[]): Array<{
+        groupId: string;
+        name: string;
+        color: string;
+        nodes: NodeDatum[];
+        level: number;
+        parentId: string | undefined;
+        childrenIds: string[];
+      }> => {
+        return nodes.reduce((acc, node) => {
+          acc.push({
+            groupId: node.id,
+            name: node.group.name,
+            color: node.group.color,
+            nodes: nodesByGroup.get(node.id) || [],
+            level: node.level,
+            parentId: node.group.parentId,
+            childrenIds: node.children.map((c) => c.id),
+          });
+          return [...acc, ...flattenTree(node.children)];
+        }, [] as Array<{
+          groupId: string;
+          name: string;
+          color: string;
+          nodes: NodeDatum[];
+          level: number;
+          parentId: string | undefined;
+          childrenIds: string[];
+        }>);
+      };
+
+      const groupVisualizations = flattenTree(groupTree);
+
+      const groupElements = tierGroupContainer
+        .selectAll<SVGGElement, (typeof groupVisualizations)[0]>("g.tier-group")
+        .data(groupVisualizations, (d) => d.groupId);
+
+      groupElements.exit().remove();
+
+      const groupElementsEnter = groupElements
         .enter()
         .append("g")
         .attr("class", "tier-group");
 
       // Add background rectangle
-      tierGroupsEnter
+      groupElementsEnter
         .append("rect")
         .attr("class", "tier-bg")
         .attr("rx", 16)
         .attr("ry", 16);
 
       // Add tier label
-      tierGroupsEnter
+      groupElementsEnter
         .append("text")
         .attr("class", "tier-label")
-        .attr("text-anchor", "middle")
         .attr("font-size", "11px")
         .attr("font-weight", "900")
-        .attr("fill", (d) => d.color)
         .style("text-transform", "uppercase")
         .style("letter-spacing", "0.15em")
         .style("pointer-events", "none")
         .style("user-select", "none");
 
-      const tierGroupsMerged = tierGroupsEnter.merge(tierGroups);
+      const groupElementsMerged = groupElementsEnter.merge(groupElements);
 
       // Store bounding boxes for overlap detection
-      const tierBounds = new Map<string, { minY: number; maxY: number; minX: number; maxX: number }>();
+      const groupBounds = new Map<string, { minY: number; maxY: number; minX: number; maxX: number }>();
+      // Track which groups are currently being "invaded" by a parent node for visual feedback
+      const invadedGroups = new Set<string>();
 
       // Update positions on tick
       simulation.on("tick.tierGroups", () => {
-        // First pass: calculate all bounding boxes
-        tierGroupsMerged.each(function (d) {
+        invadedGroups.clear();
+        // First pass: calculate "own" bounding boxes (nodes only)
+        groupVisualizations.forEach((d) => {
           if (d.nodes.length === 0) {
-            tierBounds.set(d.tierId, { minY: 0, maxY: 0, minX: 0, maxX: 0 });
+            groupBounds.set(d.groupId, { minY: 0, maxY: 0, minX: 0, maxX: 0 });
             return;
           }
 
           const padding = 60;
-          const minX = d3.min(d.nodes, (n) => n.x!)! - padding;
-          const maxX = d3.max(d.nodes, (n) => n.x!)! + padding;
-          const minY = d3.min(d.nodes, (n) => n.y!)! - padding;
-          const maxY = d3.max(d.nodes, (n) => n.y!)! + padding;
+          const minX = (d3.min(d.nodes, (n) => n.x) as unknown as number) - padding;
+          const maxX = (d3.max(d.nodes, (n) => n.x) as unknown as number) + padding;
+          const minY = (d3.min(d.nodes, (n) => n.y) as unknown as number) - padding;
+          const maxY = (d3.max(d.nodes, (n) => n.y) as unknown as number) + padding;
 
-          tierBounds.set(d.tierId, { minY, maxY, minX, maxX });
+          groupBounds.set(d.groupId, { minY, maxY, minX, maxX });
         });
 
-        // Second pass: resolve overlaps by pushing nodes
-        const tierOrder = ["tier-strategic", "tier-portfolio", "tier-team"];
-        const minGap = 20; // Minimum gap between tier boxes
+        // Second pass: Expand parents to include children (bottom-up)
+        const reversedGroups = [...groupVisualizations].reverse();
+        reversedGroups.forEach((d) => {
+          if (d.parentId) {
+            const childBounds = groupBounds.get(d.groupId)!;
+            const parentBounds = groupBounds.get(d.parentId);
+            if (parentBounds && childBounds.maxY !== 0) {
+              const p = parentBounds as { minY: number; maxY: number; minX: number; maxX: number };
+              const c = childBounds as { minY: number; maxY: number; minX: number; maxX: number };
 
-        for (let i = 0; i < tierOrder.length - 1; i++) {
-          const currentTier = tierOrder[i];
-          const nextTier = tierOrder[i + 1];
-          
-          const currentBounds = tierBounds.get(currentTier);
-          const nextBounds = tierBounds.get(nextTier);
-          
-          if (!currentBounds || !nextBounds) continue;
-          if (currentBounds.maxY === 0 || nextBounds.maxY === 0) continue;
+              if (p.maxY === 0) {
+                p.minY = c.minY - 40;
+                p.maxY = c.maxY + 20;
+                p.minX = c.minX - 20;
+                p.maxX = c.maxX + 20;
+              } else {
+                p.minY = Math.min(p.minY, c.minY - 40);
+                p.maxY = Math.max(p.maxY, c.maxY + 20);
+                p.minX = Math.min(p.minX, c.minX - 20);
+                p.maxX = Math.max(p.maxX, c.maxX + 20);
+              }
+            }
+          }
+        });
 
-          const overlap = currentBounds.maxY - nextBounds.minY + minGap;
-          
-          if (overlap > 0) {
-            // Find nodes in both tiers and push them apart
-            const currentNodes = nodesData.filter((n) => n.tierId === currentTier);
-            const nextNodes = nodesData.filter((n) => n.tierId === nextTier);
-            
-            // Push current tier nodes up and next tier nodes down
-            const pushAmount = overlap / 2;
-            currentNodes.forEach((n) => {
-              if (!n.fx && n.y !== undefined) {
-                n.y -= pushAmount * 0.1; // Gentle push
-                n.vy = (n.vy || 0) - pushAmount * 0.01;
+        // Third pass: Exclusion rule - push parent nodes out of child group areas
+        groupVisualizations.forEach((groupVis) => {
+          if (groupVis.childrenIds.length === 0) return;
+
+          // Find nodes belonging specifically to this parent group
+          const parentSpecificNodes = nodesData.filter((n) => n.groupId === groupVis.groupId);
+          if (parentSpecificNodes.length === 0) return;
+
+          // For each child group, push parent nodes out of its boundary
+          groupVis.childrenIds.forEach((childId) => {
+            const childBounds = groupBounds.get(childId);
+            if (!childBounds || childBounds.maxY === 0) return;
+
+            parentSpecificNodes.forEach((n) => {
+              if (n.x === undefined || n.y === undefined) return;
+
+              // Check if node is inside child boundary (or very close)
+              const nodeRadius = n.radius || 24;
+              const buffer = 15;
+              const margin = nodeRadius + buffer;
+
+              if (
+                n.x > childBounds.minX - margin &&
+                n.x < childBounds.maxX + margin &&
+                n.y > childBounds.minY - margin &&
+                n.y < childBounds.maxY + margin
+              ) {
+                // Node is invading this child group - mark for visual feedback
+                // Only show red alert if THIS SPECIFIC parent node is being actively dragged
+                const isThisNodeDragging = n.fx !== null && n.fx !== undefined;
+                if (isThisNodeDragging) {
+                  invadedGroups.add(childId);
+                }
+
+                // Calculate distances to edges (including margin)
+                const dxMin = n.x - (childBounds.minX - margin);
+                const dxMax = (childBounds.maxX + margin) - n.x;
+                const dyMin = n.y - (childBounds.minY - margin);
+                const dyMax = (childBounds.maxY + margin) - n.y;
+
+                const minDist = Math.min(dxMin, dxMax, dyMin, dyMax);
+
+                // Push to the nearest edge with much higher strength
+                // If it's being dragged (n.fx is a number), we use a slightly lower strength 
+                // to allow some "overlap" visual feedback, but still push hard.
+                const pushStrength = (n.fx !== null && n.fx !== undefined) ? 0.3 : 0.8;
+                
+                if (minDist === dxMin) {
+                  n.x -= dxMin * pushStrength;
+                  if (n.vx !== undefined) n.vx -= dxMin * 0.1;
+                } else if (minDist === dxMax) {
+                  n.x += dxMax * pushStrength;
+                  if (n.vx !== undefined) n.vx += dxMax * 0.1;
+                } else if (minDist === dyMin) {
+                  n.y -= dyMin * pushStrength;
+                  if (n.vy !== undefined) n.vy -= dyMin * 0.1;
+                } else {
+                  n.y += dyMax * pushStrength;
+                  if (n.vy !== undefined) n.vy += dyMax * 0.1;
+                }
               }
             });
-            nextNodes.forEach((n) => {
-              if (!n.fx && n.y !== undefined) {
-                n.y += pushAmount * 0.1; // Gentle push
-                n.vy = (n.vy || 0) + pushAmount * 0.01;
+          });
+        });
+
+        // Fourth pass: resolve overlaps between root groups
+        const rootGroups = groupVisualizations.filter((g) => !g.parentId);
+        const minGap = 40;
+
+        for (let i = 0; i < rootGroups.length - 1; i++) {
+          const current = rootGroups[i];
+          const next = rootGroups[i + 1];
+
+          const curB = groupBounds.get(current.groupId);
+          const nexB = groupBounds.get(next.groupId);
+
+          if (!curB || !nexB || curB.maxY === 0 || nexB.maxY === 0) continue;
+
+          const overlap = curB.maxY - nexB.minY + minGap;
+          if (overlap > 0) {
+            const push = overlap / 2;
+            // Push all descendant nodes
+            const curIds = [current.groupId, ...current.childrenIds];
+            const nexIds = [next.groupId, ...next.childrenIds];
+
+            nodesData.forEach((n) => {
+              if (curIds.includes(n.groupId)) {
+                if (n.y !== undefined) n.y -= push * 0.1;
+                if (n.vy !== undefined) n.vy -= push * 0.01;
+              } else if (nexIds.includes(n.groupId)) {
+                if (n.y !== undefined) n.y += push * 0.1;
+                if (n.vy !== undefined) n.vy += push * 0.01;
               }
             });
           }
         }
 
-        // Third pass: render the bounding boxes
-        tierGroupsMerged.each(function (d) {
+        // Fourth pass: render the bounding boxes
+        groupElementsMerged.each(function (d) {
           const group = d3.select(this);
           const rect = group.select("rect.tier-bg");
           const label = group.select("text.tier-label");
 
-          if (d.nodes.length === 0) {
+          const bounds = groupBounds.get(d.groupId);
+          if (!bounds || bounds.maxY === 0) {
             rect.style("display", "none");
             label.style("display", "none");
             return;
           }
 
-          const bounds = tierBounds.get(d.tierId);
-          if (!bounds) return;
-
           const width = bounds.maxX - bounds.minX;
           const height = bounds.maxY - bounds.minY;
+          const isInvaded = invadedGroups.has(d.groupId);
 
           rect
             .style("display", "block")
@@ -537,17 +688,30 @@ export function NetworkView({
             .attr("y", bounds.minY)
             .attr("width", width)
             .attr("height", height)
-            .attr("fill", isDarkMode ? `${d.color}15` : `${d.color}10`)
-            .attr("stroke", d.color)
-            .attr("stroke-width", 2)
-            .attr("stroke-opacity", 0.4)
-            .attr("stroke-dasharray", "8,4");
+            .attr("fill", () => {
+              if (isInvaded) return isDarkMode ? "#ef444430" : "#ef444420";
+              return isDarkMode ? `${d.color}15` : `${d.color}08`;
+            })
+            .attr("stroke", isInvaded ? "#ef4444" : d.color)
+            .attr("stroke-width", () => {
+              if (isInvaded) return 3;
+              return d.parentId ? 1 : 2;
+            })
+            .attr("stroke-opacity", () => {
+              if (isInvaded) return 0.8;
+              return d.parentId ? 0.3 : 0.5;
+            })
+            .attr("stroke-dasharray", () => {
+              if (isInvaded) return "none";
+              return d.parentId ? "4,4" : "8,4";
+            });
 
           label
             .style("display", "block")
             .text(d.name)
-            .attr("x", bounds.minX + width / 2)
+            .attr("x", bounds.minX + (d.parentId ? 10 : width / 2))
             .attr("y", bounds.minY + 24)
+            .attr("text-anchor", d.parentId ? "start" : "middle")
             .attr("fill", d.color);
         });
       });
@@ -687,31 +851,7 @@ export function NetworkView({
 
     const node = nodeGroup
       .selectAll<SVGGElement, NodeDatum>("g.node")
-      .data(nodesData, (d) => d.id)
-      .on("mousedown", function (event, d) {
-        if (!connectionModeRef.current) return;
-        event.stopPropagation();
-        event.preventDefault();
-
-        const svgRect = svgRef.current?.getBoundingClientRect();
-        if (!svgRect) return;
-
-        const transform = d3.zoomTransform(svgRef.current!);
-        const mouseX =
-          (event.clientX - svgRect.left - transform.x) / transform.k;
-        const mouseY =
-          (event.clientY - svgRect.top - transform.y) / transform.k;
-
-        setConnectionDrag({
-          isDragging: true,
-          sourceNodeId: d.id,
-          sourceX: d.x ?? 0,
-          sourceY: d.y ?? 0,
-          currentX: mouseX,
-          currentY: mouseY,
-          targetNodeId: null,
-        });
-      });
+      .data(nodesData, (d) => d.id);
 
     node.exit().remove();
     const nodeEnter = node
@@ -719,86 +859,7 @@ export function NetworkView({
       .append("g")
       .attr("class", "node")
       .style("cursor", "pointer")
-      .style("transition", "opacity 0.3s ease")
-      .on("click", (event, d) => {
-        event.stopPropagation();
-        // Don't trigger click if in connection mode
-        if (connectionModeRef.current) return;
-        const clickedCard = cardsMap.get(d.id);
-        if (clickedCard && onNodeClick) onNodeClick(clickedCard);
-      })
-      .on("mouseover", (event, d) => {
-        if (isDraggingRef.current) return; // Prevent hover changes while dragging
-        const card = cardsMap.get(d.id);
-        if (card) {
-          setTooltip({
-            card,
-            x: event.clientX,
-            y: event.clientY,
-          });
-          setHoveredNodeId(d.id);
-        }
-      })
-      .on("mousemove", (event) => {
-        if (isDraggingRef.current) return; // Prevent tooltip movement while dragging
-        setTooltip((prev) =>
-          prev ? { ...prev, x: event.clientX, y: event.clientY } : null,
-        );
-      })
-      .on("mouseout", () => {
-        setTooltip(null);
-        if (!isDraggingRef.current) {
-          setHoveredNodeId(null);
-        }
-      })
-      .call(
-        d3
-          .drag<SVGGElement, NodeDatum>()
-          .filter(() => !connectionModeRef.current) // Only allow drag when NOT in connection mode
-          .on("start", (event, d) => {
-            isDraggingRef.current = true;
-            setHoveredNodeId(d.id); // Lock highlight to dragged node
-            if (!event.active) simulation.alphaTarget(0.01).restart();
-            d.fx = d.x;
-            d.fy = d.y;
-            setTooltip(null); // Hide tooltip while dragging
-          })
-          .on("drag", (event, d) => {
-            d.fx = event.x;
-            d.fy = event.y;
-          })
-          .on("end", (event, d) => {
-            isDraggingRef.current = false;
-            if (!event.active) simulation.alphaTarget(0);
-            d.fx = null;
-            d.fy = null;
-            setHoveredNodeId(null);
-          }),
-      )
-      .on("mousedown", function (event, d) {
-        if (!connectionModeRef.current) return;
-        event.stopPropagation();
-        event.preventDefault();
-
-        const svgRect = svgRef.current?.getBoundingClientRect();
-        if (!svgRect) return;
-
-        const transform = d3.zoomTransform(svgRef.current!);
-        const mouseX =
-          (event.clientX - svgRect.left - transform.x) / transform.k;
-        const mouseY =
-          (event.clientY - svgRect.top - transform.y) / transform.k;
-
-        setConnectionDrag({
-          isDragging: true,
-          sourceNodeId: d.id,
-          sourceX: d.x ?? 0,
-          sourceY: d.y ?? 0,
-          currentX: mouseX,
-          currentY: mouseY,
-          targetNodeId: null,
-        });
-      });
+      .style("transition", "opacity 0.3s ease");
 
     nodeEnter
       .append("circle")
@@ -834,8 +895,100 @@ export function NetworkView({
       .style("text-transform", "uppercase")
       .style("transition", "fill 0.3s ease, font-weight 0.3s ease");
 
-    const nodeMerged = nodeEnter
-      .merge(node)
+    const nodeMerged = nodeEnter.merge(node);
+
+    // Apply all behaviors and listeners to the merged selection (both new and existing nodes)
+    nodeMerged
+      .on("click", (event, d) => {
+        event.stopPropagation();
+        // Don't trigger click if in connection mode
+        if (connectionModeRef.current) return;
+        const clickedCard = cardsMap.get(d.id);
+        if (clickedCard && onNodeClick) onNodeClick(clickedCard);
+      })
+      .on("mouseover", (event, d) => {
+        if (isDraggingRef.current) return; // Prevent hover changes while dragging
+        const card = cardsMap.get(d.id);
+        if (card) {
+          setTooltip({
+            card,
+            x: event.clientX,
+            y: event.clientY,
+          });
+          setHoveredNodeId(d.id);
+        }
+      })
+      .on("mousemove", (event) => {
+        if (isDraggingRef.current) return; // Prevent tooltip movement while dragging
+        setTooltip((prev) =>
+          prev ? { ...prev, x: event.clientX, y: event.clientY } : null,
+        );
+      })
+      .on("mouseout", () => {
+        setTooltip(null);
+        if (!isDraggingRef.current) {
+          setHoveredNodeId(null);
+        }
+      })
+      .on("mousedown", function (event, d) {
+        if (!connectionModeRef.current) return;
+        event.stopPropagation();
+        event.preventDefault();
+
+        const svgRect = svgRef.current?.getBoundingClientRect();
+        if (!svgRect) return;
+
+        const transform = d3.zoomTransform(svgRef.current!);
+        const mouseX =
+          (event.clientX - svgRect.left - transform.x) / transform.k;
+        const mouseY =
+          (event.clientY - svgRect.top - transform.y) / transform.k;
+
+        setConnectionDrag({
+          isDragging: true,
+          sourceNodeId: d.id,
+          sourceX: d.x ?? 0,
+          sourceY: d.y ?? 0,
+          currentX: mouseX,
+          currentY: mouseY,
+          targetNodeId: null,
+        });
+      })
+      .on("mouseenter", function (_event, d) {
+        const currentDrag = connectionDragRef.current;
+        if (currentDrag.isDragging && d.id !== currentDrag.sourceNodeId) {
+          setConnectionDrag((prev) => ({ ...prev, targetNodeId: d.id }));
+        }
+      })
+      .on("mouseleave", function () {
+        if (connectionDragRef.current.isDragging) {
+          setConnectionDrag((prev) => ({ ...prev, targetNodeId: null }));
+        }
+      })
+      .call(
+        d3
+          .drag<SVGGElement, NodeDatum>()
+          .filter(() => !connectionModeRef.current) // Only allow drag when NOT in connection mode
+          .on("start", (event, d) => {
+            isDraggingRef.current = true;
+            setHoveredNodeId(d.id); // Lock highlight to dragged node
+            if (!event.active) simulation.alphaTarget(0.01).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+            setTooltip(null); // Hide tooltip while dragging
+          })
+          .on("drag", (event, d) => {
+            d.fx = event.x;
+            d.fy = event.y;
+          })
+          .on("end", (event, d) => {
+            isDraggingRef.current = false;
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+            setHoveredNodeId(null);
+          }),
+      )
       .style("opacity", (d) => {
         if (connectionModeRef.current && !connectionDrag.isDragging) {
           // In connection mode (but not dragging), highlight all nodes
@@ -867,11 +1020,10 @@ export function NetworkView({
       .select("circle")
       .attr("r", (d) => d.radius)
       .attr("fill", (d) => {
-        if (colorMode === "tier") {
-          const tierName = d.tierId
-            .replace("tier-", "")
-            .toUpperCase() as GovernanceTier;
-          return TIER_COLORS[tierName]?.primary || "#94a3b8";
+        if (colorMode === "group") {
+          const groupsMap = useGroupStore.getState().groups;
+          const group = groupsMap.get(d.groupId);
+          return group?.color || "#94a3b8";
         }
         return CATEGORY_COLORS[d.category]?.primary || "#94a3b8";
       })
@@ -1165,7 +1317,7 @@ export function NetworkView({
       <div className="absolute bottom-4 right-4 flex flex-col gap-4 bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-lg pointer-events-none">
         <div>
           <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
-            {colorMode === "category" ? "Categories" : "Governance Tiers"}
+            {colorMode === "category" ? "Categories" : "Groups"}
           </div>
           <div className="space-y-2">
             {colorMode === "category"
@@ -1180,17 +1332,19 @@ export function NetworkView({
                     </span>
                   </div>
                 ))
-              : Object.entries(TIER_COLORS).map(([tier, colors]) => (
-                  <div key={tier} className="flex items-center gap-2">
-                    <div
-                      className="w-3 h-3 rotate-45"
-                      style={{ backgroundColor: colors.primary }}
-                    />
-                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
-                      {tier}
-                    </span>
-                  </div>
-                ))}
+              : Array.from(useGroupStore.getState().groups.values())
+                  .sort((a, b) => a.order - b.order)
+                  .map((group) => (
+                    <div key={group.id} className="flex items-center gap-2">
+                      <div
+                        className="w-3 h-3 rotate-45"
+                        style={{ backgroundColor: group.color }}
+                      />
+                      <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase">
+                        {group.name}
+                      </span>
+                    </div>
+                  ))}
           </div>
         </div>
 
@@ -1259,13 +1413,13 @@ export function NetworkView({
             <span className="material-icons text-lg">category</span>
           </button>
           <button
-            onClick={() => setColorMode("tier")}
+            onClick={() => setColorMode("group")}
             className={`w-8 h-8 flex items-center justify-center rounded transition-colors ${
-              colorMode === "tier"
+              colorMode === "group"
                 ? "bg-primary text-white shadow-sm"
                 : "bg-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
             }`}
-            title="Color by Tier"
+            title="Color by Group"
           >
             <span className="material-icons text-lg">layers</span>
           </button>

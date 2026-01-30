@@ -2,7 +2,7 @@
   "master": {
     "tasks": [
       {
-        "id": 23,
+        "id": "23",
         "title": "Initial Project Setup and Core Data Model Implementation",
         "description": "Establish the foundational structure of the SquadView application. This includes setting up the frontend project using React with TypeScript, integrating Tailwind CSS for styling, and implementing the core data models for Tiers, Cards, and Connections as defined in the PRD.",
         "details": "1. **Initialize Project:** Use `create-vite` to bootstrap a new React project with the TypeScript template (`npm create vite@latest squadview-app -- --template react-ts`).\n2. **Install Dependencies:** \n   - **Styling:** Install and configure Tailwind CSS (`npm install -D tailwindcss postcss autoprefixer; npx tailwindcss init -p`). Include the tier-specific colors (Red/Orange, Purple, Teal/Cyan) in the `tailwind.config.js` theme extensions.\n   - **State Management:** Install Zustand (`npm install zustand`) for global state management of cards and connections.\n   - **Routing:** Install React Router (`npm install react-router-dom`) to handle navigation between the 'Architect' and 'Network' views.\n3. **Define Core Data Models:** Create a `src/models` directory and implement the TypeScript interfaces as specified in PRD Section 6.1.\n   - `Tier.ts`: Defines the `Tier` interface.\n   - `Card.ts`: Defines the `Card` interface and all type-specific metadata interfaces (e.g., `TeamMetadata`, `RitualMetadata`).\n   - `Connection.ts`: Defines the `Connection` interface.\n   ```typescript\n   // Example src/models/Card.ts\n   export interface TeamMetadata {\n     members: string[];\n     team_type: 'STREAM-ALIGNED' | 'ENABLING' | 'PLATFORM' | 'COMPLICATED-SUBSYSTEM';\n   }\n\n   export interface RitualMetadata {\n     frequency: 'DAILY' | 'BI-WEEKLY' | 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'AD-HOC';\n     attendees: string[]; // References to roles or team names\n   }\n\n   // ... and so on for DEMAND and WORK\n\n   export interface Card {\n     id: string;\n     tierId: string;\n     category: 'SOURCES_OF_DEMAND' | 'TEAMS_UNITS' | 'RITUALS_MEETINGS' | 'DELIVERY_BOARDS';\n     type: 'DEMAND' | 'TEAM' | 'RITUAL' | 'WORK';\n     title: string;\n     description?: string;\n     metadata: TeamMetadata | RitualMetadata | any; // Use a union of all metadata types\n     createdAt: Date;\n     updatedAt: Date;\n   }\n   ```\n4. **Create Application Shell:**\n   - In `App.tsx`, set up the main layout including a persistent `HeaderBar` component.\n   - The `HeaderBar` should contain placeholder elements for the view toggles, system status indicator, dark mode toggle, and user profile as per PRD Section 3.1.\n   - Use React Router to define routes for `/architect` (Architect View) and `/network` (Network View), rendering placeholder components for each.",
@@ -11,12 +11,244 @@
         "dependencies": [],
         "status": "pending",
         "subtasks": []
+      },
+      {
+        "id": "24",
+        "title": "Project Initialization and Core Data Model Definition",
+        "description": "Set up a new React project using TypeScript. Define the core data structures for Tiers, Cards, and Connections as specified in the PRD's data model section.",
+        "details": "Use `create-react-app --template typescript` or Vite to initialize the project. Create a `src/types/` directory. Define TypeScript interfaces for `Tier`, `Card`, `Connection`, and all related enums and metadata types as specified in section 6.1 of the PRD. Install base dependencies: `react`, `react-dom`, `typescript`. Also install state management (e.g., `zustand`) and styling libraries (e.g., `tailwindcss`).\n\n```typescript\n// src/types/squadview.ts\n\nexport interface Tier { /* ... from PRD ... */ }\nexport interface Card { /* ... from PRD ... */ }\nexport interface Connection { /* ... from PRD ... */ }\n// ... other related interfaces and enums ...\n```",
+        "testStrategy": "Verify that the project compiles without TypeScript errors. Check that all interfaces and enums correctly match the specifications in PRD section 6.1. Ensure all required dependencies are listed in `package.json`.",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "25",
+        "title": "Backend Setup and Real-time Data Sync",
+        "description": "Configure a real-time backend service like Supabase or Firebase to store and sync organizational data. Establish collections/tables for Cards and Connections.",
+        "details": "Choose between Firebase (Firestore) or Supabase (Postgres with Realtime). \n1. Set up a new project in the chosen service.\n2. Define the schema for 'cards' and 'connections' tables/collections based on the TypeScript interfaces from task 24.\n3. Implement a data service layer in the React app (e.g., `src/services/dataService.ts`).\n4. This service should initialize the connection to the backend and provide functions to subscribe to real-time updates for cards and connections.\n5. Use the provider's SDK (e.g., `firebase` or `@supabase/supabase-js`).\n\n```typescript\n// src/services/dataService.ts\nimport { createClient } from '@supabase/supabase-js';\nconst supabase = createClient(process.env.REACT_APP_SUPABASE_URL, process.env.REACT_APP_SUPABASE_KEY);\n\nexport const subscribeToCards = (callback) => {\n  return supabase\n    .from('cards')\n    .on('*', payload => callback(payload))\n    .subscribe();\n};\n```",
+        "testStrategy": "Create mock data directly in the backend. Verify that the frontend application receives real-time updates when data is added, modified, or deleted in the backend dashboard. Write unit tests for the data service to ensure it connects and handles data correctly.",
+        "priority": "high",
+        "dependencies": [
+          "24"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "26",
+        "title": "Architect View: Static Layout and UI Shell",
+        "description": "Build the main layout for the Architect View, including the header and the 3x4 matrix for Governance Tiers and Categories. This task focuses on the static structure without dynamic data.",
+        "details": "Using Tailwind CSS, create a main component `ArchitectView.tsx`. Implement a CSS Grid or Flexbox layout to create the three rows (Strategic, Portfolio, Team) and four columns (Sources of Demand, Teams/Units, Rituals/Meetings, Delivery Boards). Each of the 12 cells should be a distinct container. Each row header should display the correct colored diamond icon and label. Each column header should have a title and a '+' button.",
+        "testStrategy": "Visually inspect the component to ensure it matches the layout described in the PRD (section 4.1). The layout should be responsive. The '+' buttons should be present but can be non-functional for now. Check that row colors and icons are correct.",
+        "priority": "high",
+        "dependencies": [
+          "24"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "27",
+        "title": "Architect View: Card Component and Data Rendering",
+        "description": "Create a generic `Card` component and populate the Architect View by fetching card data from the backend and rendering each card in its appropriate tier/category slot.",
+        "details": "1. Create a `CardComponent.tsx` that accepts a `card` object as a prop.\n2. The component should render the card's structure: colored left border, header with title and type badge, content area, and an empty footer for dependencies.\n3. In the `ArchitectView` component, use the data service from task 25 to fetch all cards.\n4. Use a state management store (Zustand) to hold the cards.\n5. Group the fetched cards by `tierId` and `category` and map over them to render `CardComponent` instances within the correct grid cells created in task 26.",
+        "testStrategy": "Seed the backend with 5-10 sample cards across different tiers and categories. Verify that all cards render in the correct cells in the Architect View. Check that the card's visual language (tier color, badge color) matches the PRD specifications (section 4.2).",
+        "priority": "high",
+        "dependencies": [
+          "25",
+          "26"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "28",
+        "title": "Architect View: Card Creation and Editing Modals",
+        "description": "Implement the functionality to create and edit cards via modal dialogs, including handling type-specific fields.",
+        "details": "1. Create a reusable `Modal` component.\n2. Create a `CardForm` component that renders form fields for a card. The form should dynamically show/hide fields based on the card `type` (e.g., 'frequency' for RITUAL, 'members' for TEAM).\n3. Wire the '+' buttons in the column headers to open the modal with the `CardForm`, pre-filling the `tier` and `category`.\n4. On form submission, use the data service to create a new card document in the backend.\n5. Clicking on an existing card body should open the same modal, populated with the card's data, for editing. On submission, it should update the document.",
+        "testStrategy": "Test creating a card of each type (DEMAND, TEAM, RITUAL, WORK) and verify it appears correctly. Test editing each field of a card and confirm the changes are persisted and reflected in the UI. Ensure validation rules (e.g., required title) are enforced in the form.",
+        "priority": "medium",
+        "dependencies": [
+          "27"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "29",
+        "title": "Architect View: Connection Creation and Visualization",
+        "description": "Implement the ability to create bidirectional connections between cards and display these connections in the 'Dependency Paths' section of each card.",
+        "details": "1. Add a 'connection handle' UI element to each card on hover.\n2. Implement drag-and-drop logic. On drop, identify the source and target cards.\n3. Create a modal to define the connection `type` and `strength`.\n4. On confirmation, create two `Connection` documents in the backend to enforce bidirectionality (e.g., A 'DEPENDS_ON' B, and B 'REQUIRED_BY' A).\n5. In the `CardComponent`, fetch connections related to the card and render them in the footer's 'Dependency Paths' section as a bulleted list with the connection type and linked card name.",
+        "testStrategy": "Drag from Card A to Card B. Create a 'MANAGES' connection. Verify the connection appears in Card A's footer as 'manages [Card B]' and in Card B's footer as 'managed by [Card A]'. Verify that two corresponding documents are created in the backend 'connections' collection.",
+        "priority": "high",
+        "dependencies": [
+          "28"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "30",
+        "title": "Network View: Basic Force-Directed Graph Rendering",
+        "description": "Set up the Network View component and render all cards and connections from the backend as a basic force-directed graph using a suitable library.",
+        "details": "1. Create a `NetworkView.tsx` component.\n2. Install a graph visualization library, preferably `react-force-graph` which is built on D3.js.\n3. In the component, fetch all cards and connections from the data store.\n4. Transform the data into the format required by the library (typically an object with `nodes` and `links` arrays).\n   - `nodes` array will be derived from the `cards` collection.\n   - `links` array will be derived from the `connections` collection.\n5. Render the `<ForceGraph2D />` or `<ForceGraph3D />` component with this data. The initial render does not need custom styling.",
+        "testStrategy": "Verify that a graph appears with a node for every card and a link for every connection in the database. Nodes should repel each other and links should act as springs. The graph should eventually settle into a stable state.",
+        "priority": "medium",
+        "dependencies": [
+          "25"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "31",
+        "title": "Network View: Visual Encoding and Styling",
+        "description": "Apply the specified visual encoding to the network graph nodes and links, including tier-based colors, dynamic sizing, and link styles.",
+        "details": "Using the `react-force-graph` library's accessor props:\n- `nodeColor`: Implement a function that returns the tier color (Red/Purple/Teal) based on the node's `tierId`.\n- `nodeVal`: Set node size based on the number of connections.\n- `nodeLabel`: Display the card `title`.\n- `linkColor`, `linkWidth`, `linkLineDash`: Style links based on connection `strength` (e.g., width for strength, dash for 'weak').\n- The goal is to match the visual specifications outlined in PRD section 5.2.",
+        "testStrategy": "Inspect the network graph. Verify that nodes representing strategic cards are red, portfolio are purple, and team are teal. Check that nodes with more connections are larger. Confirm link styles vary based on the `strength` property of the connection.",
+        "priority": "medium",
+        "dependencies": [
+          "30"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "32",
+        "title": "Network View: User Interactions and Physics Controls",
+        "description": "Implement pan, zoom, and node dragging interactions in the Network View. Add UI controls for the 'LOOSE'/'TENSE' force scale toggle.",
+        "details": "1. The `react-force-graph` library handles pan, zoom, and node drag by default. Ensure these are enabled and working smoothly.\n2. Implement `onNodeClick` to highlight the selected node and its direct connections.\n3. Add a UI toggle button group for 'LOOSE' and 'TENSE'.\n4. When toggled, update the force simulation parameters. For example, modify the `d3-force` link distance and charge force.\n   - 'LOOSE': Increase link distance, decrease charge strength.\n   - 'TENSE': Decrease link distance, increase charge strength.\n5. Use the component's `d3Force` method to re-apply forces.",
+        "testStrategy": "Confirm that the graph can be panned with a click-drag on the background and zoomed with the mouse wheel. Verify that dragging a node repositions it and the simulation adapts. Test the 'LOOSE'/'TENSE' toggle: 'LOOSE' should result in a more spread-out graph, while 'TENSE' should create tighter clusters.",
+        "priority": "medium",
+        "dependencies": [
+          "31"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "33",
+        "title": "Global UI: Header, View Toggle, and Dark Mode",
+        "description": "Implement the global header bar containing the view toggle tabs ('ARCHITECTURAL OVERVIEW' / 'ORGANIC FORCE NETWORK'), system status, and dark mode switch.",
+        "details": "1. Create a `Header.tsx` component to be displayed in the main `App.tsx` layout.\n2. Use a routing library like `react-router-dom` to manage the two main views.\n3. The header tabs will be `Link` components that switch between the `/architect` and `/network` routes.\n4. Implement the 'SYSTEM LIVE' indicator as a static element for now.\n5. For dark mode, use Tailwind's dark mode utility (`className='dark'`) on the root `<html>` element. Create a context or store to manage the dark mode state and a toggle button with an icon to switch the state.",
+        "testStrategy": "Verify the header is always visible. Clicking the 'ARCHITECTURAL OVERVIEW' tab should render the Architect View. Clicking the 'ORGANIC FORCE NETWORK' tab should render the Network View. Test the dark mode toggle: it should apply dark background colors and light text across the entire application, including both views and all components.",
+        "priority": "medium",
+        "dependencies": [
+          "26",
+          "30"
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": "34",
+        "title": "Refactor: Replace Fixed Tiers with User-Defined Groups",
+        "description": "Refactor the tier functionality to move away from three fixed tiers (strategic, portfolio, team) to user-defined groups with parent-child relationships. Groups can be created, deleted, and rearranged by users. In the Network View, child groups render as sub-groups within their parent.",
+        "details": "1. **Update Type Definitions:**\n   - Create new `Group` interface replacing the fixed `Tier` interface\n   - Add `parentId?: string` field for hierarchical relationships\n   - Add `order: number` field for arrangement control\n   - Update `Card` interface to reference `groupId` instead of `tierId`\n   - Update all existing types and constants\n\n2. **Create Group Management Store:**\n   - Implement `useGroupStore` with Zustand\n   - Add CRUD operations: `addGroup`, `deleteGroup`, `updateGroup`, `reorderGroups`\n   - Add parent management: `setParentGroup`, `removeParentGroup`\n   - Maintain computed property `groupHierarchy` for tree structure\n   - Handle cascade delete (delete children or reparent when deleting a group)\n\n3. **Create Group Management UI Components:**\n   - `GroupManager`: Main component for managing groups\n   - `GroupList`: Display groups with drag-and-drop reordering\n   - `GroupForm`: Create/edit group with name, color, parent selection\n   - `GroupItem`: Individual group row with edit/delete actions\n   - Add group management to the UI (sidebar panel or modal)\n\n4. **Update ArchitectView:**\n   - Replace tier-based columns with group-based columns\n   - Maintain 3-column layout but columns are now dynamic groups\n   - Support drag-and-drop cards between group columns\n   - Update card placement logic to use group hierarchy\n\n5. **Update NetworkView:**\n   - Replace tier bands with group-based positioning\n   - Child groups render as nested sub-groups within parent boundaries\n   - Update non-overlapping logic to handle hierarchical nesting\n   - Visual indication of parent-child relationships (nested borders, indentation)\n   - Update color coding to use group colors instead of tier colors\n\n6. **Migration & Data Integrity:**\n   - Create migration function to convert existing `tierId` to `groupId`\n   - Create default groups matching the old tiers (for backward compatibility)\n   - Update all sample data and initial state\n\n7. **Update Existing Components:**\n   - Update `Card` component to reference groups\n   - Update `CardDrawer` for group selection\n   - Update all places referencing `tierId` or `TIER_COLORS`\n   - Update legend to show groups instead of tiers",
+        "testStrategy": "1. **Unit Tests:** Write tests for the new `useGroupStore` covering CRUD operations, parent-child relationships, and reordering.\n2. **Integration Tests:** Test card movements between groups in both Architect and Network views.\n3. **Visual Tests:** Verify group nesting renders correctly in Network View with no overlaps.\n4. **Migration Tests:** Verify existing data with tierIds correctly migrates to groupIds.\n5. **Type Check:** Run `npm run typecheck` to ensure all type changes are consistent.\n6. **Build:** Run `npm run build` to ensure no compilation errors.",
+        "priority": "high",
+        "dependencies": [],
+        "status": "done",
+        "subtasks": [
+          {
+            "id": 34.1,
+            "title": "Update Type Definitions for Groups",
+            "description": "Create new Group interface with parentId and order fields. Update Card and other related types to use groupId instead of tierId.",
+            "status": "pending",
+            "parentId": "undefined"
+          },
+          {
+            "id": 34.2,
+            "title": "Create Group Management Store",
+            "description": "Implement useGroupStore with Zustand including CRUD operations, parent management, and group hierarchy computation.",
+            "status": "pending",
+            "parentId": "undefined"
+          },
+          {
+            "id": 34.3,
+            "title": "Create Group Management UI Components",
+            "description": "Build GroupManager, GroupList, GroupForm, and GroupItem components for managing groups in the UI.",
+            "status": "done",
+            "parentId": "undefined"
+          },
+          {
+            "id": 34.4,
+            "title": "Update ArchitectView for Groups",
+            "description": "Replace tier-based columns with group-based columns while maintaining the same layout structure.",
+            "status": "pending",
+            "parentId": "undefined"
+          },
+          {
+            "id": 34.5,
+            "title": "Update NetworkView for Hierarchical Groups",
+            "description": "Implement nested sub-group rendering in Network View with parent-child visual relationships and non-overlapping logic.",
+            "status": "done",
+            "parentId": "undefined"
+          },
+          {
+            "id": 34.6,
+            "title": "Data Migration and Backward Compatibility",
+            "description": "Create migration utilities to convert tierIds to groupIds and ensure existing data works with new system.",
+            "status": "pending",
+            "parentId": "undefined"
+          },
+          {
+            "id": 34.7,
+            "title": "Update All Components and Clean Up",
+            "description": "Update all remaining components that reference tiers, update legends, and remove deprecated tier code.",
+            "status": "pending",
+            "parentId": "undefined"
+          }
+        ],
+        "updatedAt": "2026-01-30T17:50:00.134Z"
+      },
+      {
+        "id": 35,
+        "title": "Network View: Nested Child Groups Rendering",
+        "description": "Implement visual nesting in NetworkView where child groups are rendered within their parent group's boundary area, creating a department-team hierarchy visualization.",
+        "details": "Currently, all groups (parent and child) are rendered as separate horizontal bands. This task changes the rendering so that:\n\n1. **Parent Group Boundaries**: Parent groups have larger boundary rectangles that encompass their entire area\n2. **Child Group Nesting**: Child groups are rendered INSIDE their parent's boundary, not as separate rows\n3. **Visual Hierarchy**: Use indentation, nested borders, or different styling to show the parent-child relationship\n4. **Node Positioning**: Child group nodes are positioned within the parent's vertical space\n5. **Force Simulation**: The physics simulation should respect parent boundaries - child nodes stay within parent's area\n6. **Group Labels**: Parent labels appear at the top, child labels are indented or styled differently\n\nImplementation approach:\n- Modify the group visualization data structure to be hierarchical\n- Parent groups calculate boundaries that include all their children\n- Child groups render as sub-regions within parent bounds\n- Update the D3 rendering logic for nested SVG groups\n- Adjust collision detection to respect nested boundaries\n\nExample structure:\n```\n[STRATEGIC - large boundary]\n   [Portfolio Team A - nested boundary]\n      Team 1 nodes\n      Team 2 nodes\n   [Portfolio Team B - nested boundary]\n      Team 3 nodes\n```",
+        "testStrategy": "1. Create a department with 2-3 child teams\n2. Verify child teams render inside parent boundary in NetworkView\n3. Test that nodes can be dragged within parent boundaries\n4. Verify parent and child labels are distinguishable\n5. Test that expanding/collapsing child groups works (if implemented)\n6. Ensure non-overlapping logic still works with nested groups",
+        "priority": "high",
+        "dependencies": [34],
+        "status": "pending",
+        "subtasks": [
+          {
+            "id": 35.1,
+            "title": "Create hierarchical group boundary calculation",
+            "description": "Implement logic to calculate parent boundaries that encompass child groups and their nodes.",
+            "status": "pending"
+          },
+          {
+            "id": 35.2,
+            "title": "Update D3 rendering for nested groups",
+            "description": "Modify the D3 visualization to render child groups as nested SVG elements within parent groups.",
+            "status": "pending"
+          },
+          {
+            "id": 35.3,
+            "title": "Implement visual hierarchy styling",
+            "description": "Add visual indicators (indentation, borders, colors) to distinguish parent vs child groups.",
+            "status": "pending"
+          },
+          {
+            "id": 35.4,
+            "title": "Update force simulation for nested boundaries",
+            "description": "Adjust the physics simulation to keep child nodes within parent group boundaries.",
+            "status": "pending"
+          }
+        ]
       }
     ],
     "metadata": {
-      "created": "2026-01-29T18:53:42.909Z",
-      "updated": "2026-01-29T18:53:42.909Z",
-      "description": "Tasks for master context"
+      "version": "1.0.0",
+      "lastModified": "2026-01-30T18:00:00.000Z",
+      "taskCount": 13,
+      "completedCount": 1,
+      "tags": [
+        "master"
+      ]
     }
   }
 }

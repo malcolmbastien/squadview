@@ -34,11 +34,11 @@ interface CardActions {
   updateCard: (id: string, updates: Partial<Omit<Card, 'id' | 'createdAt'>>) => void;
   deleteCard: (id: string) => void;
   getCard: (id: string) => Card | undefined;
-  getCardsByTier: (tierId: string) => Card[];
-  getCardsByCategory: (tierId: string, category: Category) => Card[];
+  getCardsByGroup: (groupId: string) => Card[];
+  getCardsByCategory: (groupId: string, category: Category) => Card[];
 
   // Card ordering
-  reorderCards: (tierId: string, category: Category, cardIds: string[]) => void;
+  reorderCards: (groupId: string, category: Category, cardIds: string[]) => void;
 
   // Connection operations
   addConnection: (
@@ -140,34 +140,34 @@ export const useCardStore = create<CardStore>()(
       return get().cards.get(id);
     },
 
-    getCardsByTier: (tierId) => {
+    getCardsByGroup: (groupId) => {
       const cards: Card[] = [];
       get().cards.forEach((card) => {
-        if (card.tierId === tierId) {
+        if (card.groupId === groupId) {
           cards.push(card);
         }
       });
       return cards.sort((a, b) => a.title.localeCompare(b.title));
     },
 
-    getCardsByCategory: (tierId, category) => {
+    getCardsByCategory: (groupId, category) => {
       const cards: Card[] = [];
       get().cards.forEach((card) => {
-        if (card.tierId === tierId && card.category === category) {
+        if (card.groupId === groupId && card.category === category) {
           cards.push(card);
         }
       });
       return cards.sort((a, b) => a.title.localeCompare(b.title));
     },
 
-    reorderCards: (tierId, category, cardIds) => {
+    reorderCards: (groupId, category, cardIds) => {
       // Store the order in a separate Map for persistence
       // For now, we just update the updatedAt to trigger re-render
       // In a real implementation, we'd store the order separately
       set((state) => {
         cardIds.forEach((id, index) => {
           const card = state.cards.get(id);
-          if (card && card.tierId === tierId && card.category === category) {
+          if (card && card.groupId === groupId && card.category === category) {
             card.updatedAt = new Date(Date.now() + index);
           }
         });

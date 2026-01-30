@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCardStore } from './cardStore';
 import { Category, CardType } from '@/types';
-import { DEFAULT_TIERS } from '@/constants';
 
 describe('CardStore', () => {
   beforeEach(() => {
@@ -12,7 +11,7 @@ describe('CardStore', () => {
   describe('Card Operations', () => {
     it('should add a card', () => {
       const card = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Test Team',
@@ -28,7 +27,7 @@ describe('CardStore', () => {
 
     it('should update a card', () => {
       const card = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Test Team',
@@ -44,7 +43,7 @@ describe('CardStore', () => {
 
     it('should delete a card and its connections', () => {
       const card1 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -53,7 +52,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
@@ -76,7 +75,7 @@ describe('CardStore', () => {
 
     it('should get cards by tier', () => {
       useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Strategic Team',
@@ -85,7 +84,7 @@ describe('CardStore', () => {
       });
 
       useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[1].id,
+        groupId: "tier-portfolio",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Portfolio Team',
@@ -93,7 +92,7 @@ describe('CardStore', () => {
         metadata: {},
       });
 
-      const strategicCards = useCardStore.getState().getCardsByTier(DEFAULT_TIERS[0].id);
+      const strategicCards = useCardStore.getState().getCardsByGroup("tier-strategic");
       expect(strategicCards.length).toBe(1);
       expect(strategicCards[0].title).toBe('Strategic Team');
     });
@@ -102,7 +101,7 @@ describe('CardStore', () => {
   describe('Connection Logic', () => {
     it('should create single connection between cards', () => {
       const card1 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -111,7 +110,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
@@ -144,7 +143,7 @@ describe('CardStore', () => {
 
     it('should prevent self-loops', () => {
       const card = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team',
@@ -164,7 +163,7 @@ describe('CardStore', () => {
 
     it('should prevent duplicate connections in either order', () => {
       const card1 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -173,7 +172,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
@@ -205,7 +204,7 @@ describe('CardStore', () => {
 
     it('should remove a connection', () => {
       const card1 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -214,7 +213,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        tierId: DEFAULT_TIERS[0].id,
+        groupId: "tier-strategic",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
