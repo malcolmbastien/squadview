@@ -10,22 +10,9 @@ interface GroupListProps {
 export function GroupList({ onEdit, onDelete }: GroupListProps) {
   const { getGroupsInOrder, getChildGroups, reorderGroups } = useGroupStore();
   const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   const sortedGroups = getGroupsInOrder();
   const rootGroups = sortedGroups.filter((g) => !g.parentId);
-
-  const toggleExpand = (id: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
 
   const handleDragStart = (id: string) => {
     setDraggedId(id);
@@ -56,8 +43,8 @@ export function GroupList({ onEdit, onDelete }: GroupListProps) {
 
   const renderGroup = (group: Group, level: number = 0) => {
     const children = getChildGroups(group.id).sort((a, b) => a.order - b.order);
-    const isExpanded = expandedIds.has(group.id);
     const hasChildren = children.length > 0;
+    const isChild = level > 0;
 
     return (
       <div key={group.id} className="group-item">
@@ -66,64 +53,51 @@ export function GroupList({ onEdit, onDelete }: GroupListProps) {
           onDragStart={() => handleDragStart(group.id)}
           onDragEnd={handleDragEnd}
           onDragOver={(e) => handleDragOver(e, group.id)}
-          className={`flex items-center gap-2 p-3 rounded-lg border transition-all cursor-move ${
+          className={`flex items-center gap-2 rounded-lg border transition-all cursor-move ${
             draggedId === group.id
               ? "opacity-50 bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800"
-              : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700"
-          }`}
+              : isChild
+                ? "bg-slate-50 dark:bg-slate-700/50 border-slate-200 dark:border-slate-600 hover:border-blue-300 dark:hover:border-blue-700"
+                : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700"
+          } ${isChild ? "p-2 text-sm" : "p-3"}`}
           style={{ marginLeft: level * 24 }}
         >
-          {/* Expand/collapse button */}
-          <button
-            onClick={() => hasChildren && toggleExpand(group.id)}
-            className={`w-6 h-6 flex items-center justify-center rounded ${
-              hasChildren
-                ? "hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500"
-                : "invisible"
-            }`}
-          >
-            <span
-              className={`material-icons text-lg transition-transform ${
-                isExpanded ? "rotate-90" : ""
-              }`}
-            >
-              chevron_right
-            </span>
-          </button>
+          {/* Indent spacer for child groups */}
+          {isChild && <div className="w-4" />}
 
           {/* Color indicator */}
           <div
-            className="w-4 h-4 rounded-full flex-shrink-0"
+            className={`rounded-full flex-shrink-0 ${isChild ? "w-3 h-3" : "w-4 h-4"}`}
             style={{ backgroundColor: group.color }}
           />
 
           {/* Group name */}
           <div className="flex-1 min-w-0">
-            <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
+            <div className={`font-medium text-slate-900 dark:text-slate-100 truncate ${isChild ? "" : ""}`}>
               {group.name}
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              {hasChildren && (
+            {!isChild && hasChildren && (
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 <span>{children.length} sub-group{children.length !== 1 ? "s" : ""}</span>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Actions */}
           <div className="flex items-center gap-1">
             <button
               onClick={() => onEdit?.(group)}
-              className="p-1.5 text-slate-500 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
+              className={`text-slate-500 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors ${isChild ? "p-1" : "p-1.5"}`}
               title="Edit group"
             >
-              <span className="material-icons text-lg">edit</span>
+              <span className={`material-icons ${isChild ? "text-base" : "text-lg"}`}>edit</span>
             </button>
             <button
               onClick={() => onDelete?.(group)}
-              className="p-1.5 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
+              className={`text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors ${isChild ? "p-1" : "p-1.5"}`}
               title="Delete group"
             >
-              <span className="material-icons text-lg">delete</span>
+              <span className={`material-icons ${isChild ? "text-base" : "text-lg"}`}>delete</span>
             </button>
           </div>
 
@@ -133,9 +107,12 @@ export function GroupList({ onEdit, onDelete }: GroupListProps) {
           </div>
         </div>
 
-        {/* Children */}
-        {isExpanded &&
-          children.map((child) => renderGroup(child, level + 1))}
+        {/* Children - always show */}
+        {hasChildren && (
+          <div className="mt-1">
+            {children.map((child) => renderGroup(child, level + 1))}
+          </div>
+        )}
       </div>
     );
   };
@@ -150,7 +127,7 @@ export function GroupList({ onEdit, onDelete }: GroupListProps) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {rootGroups.map((group) => renderGroup(group))}
     </div>
   );

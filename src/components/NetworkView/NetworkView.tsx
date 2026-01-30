@@ -1,4 +1,4 @@
-import { useEffect, useRef, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import * as d3 from "d3";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
@@ -110,19 +110,73 @@ export function NetworkView({
   const isDraggingRef = useRef(false);
   const draggedNodeRef = useRef<NodeDatum | null>(null);
   const prevDataRef = useRef({ nodeCount: 0, linkCount: 0 });
-  const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(
-    null,
-  );
+  const zoomBehaviorRef = useRef<d3.ZoomBehavior<
+    SVGSVGElement,
+    unknown
+  > | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>("category");
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const isUnmountingRef = useRef(false);
+  const hasFittedViewRef = useRef(false);
   useEffect(() => {
     return () => {
       isUnmountingRef.current = true;
     };
   }, []);
+
+  // Fit view to show all nodes
+  const fitView = useCallback(() => {
+    if (
+      !svgRef.current ||
+      !zoomBehaviorRef.current ||
+      nodesRef.current.length === 0
+    )
+      return;
+
+    const svg = d3.select(svgRef.current);
+    const nodes = nodesRef.current;
+
+    // Calculate bounds of all nodes
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    nodes.forEach((d) => {
+      if (d.x !== undefined && d.y !== undefined) {
+        minX = Math.min(minX, d.x - d.radius);
+        minY = Math.min(minY, d.y - d.radius);
+        maxX = Math.max(maxX, d.x + d.radius);
+        maxY = Math.max(maxY, d.y + d.radius);
+      }
+    });
+
+    if (minX === Infinity) return; // No valid positions yet
+
+    // Add padding (generous padding for breathing room)
+    const padding = 120;
+    minX -= padding;
+    minY -= padding;
+    maxX += padding;
+    maxY += padding;
+
+    // Calculate scale and translation
+    const graphWidth = maxX - minX;
+    const graphHeight = maxY - minY;
+    const scale = Math.min(width / graphWidth, height / graphHeight, 1); // Don't zoom in beyond 100%
+    const translateX = (width - graphWidth * scale) / 2 - minX * scale;
+    const translateY = (height - graphHeight * scale) / 2 - minY * scale;
+
+    // Apply transform
+    const transform = d3.zoomIdentity
+      .translate(translateX, translateY)
+      .scale(scale);
+    svg
+      .transition()
+      .duration(500)
+      .call(zoomBehaviorRef.current.transform, transform);
+  }, [width, height]);
   const [connectionMode, setConnectionMode] = useState(false);
   const connectionModeRef = useRef(connectionMode);
 
@@ -206,6 +260,32 @@ export function NetworkView({
     return set;
   }, [hoveredNodeId, connections]);
 
+  // Fit view on initial load (positions are pre-calculated so we can fit immediately)
+  useEffect(() => {
+    if (!cards.length || hasFittedViewRef.current) return;
+
+    // Try to fit view with retry logic - waits for zoom to be ready
+    const attemptFit = () => {
+      if (isUnmountingRef.current) return;
+
+      // Check if zoom behavior is initialized and nodes have positions
+      if (zoomBehaviorRef.current && nodesRef.current.length > 0) {
+        // Positions are pre-calculated, so we can fit immediately
+        fitView();
+        hasFittedViewRef.current = true;
+        return;
+      }
+
+      // Retry after a short delay if not ready yet
+      setTimeout(attemptFit, 100);
+    };
+
+    // Start immediately since positions are pre-calculated
+    const timer = setTimeout(attemptFit, 100);
+
+    return () => clearTimeout(timer);
+  }, [cards.length, fitView]);
+
   // Save all positions on unmount to persist state when switching views
   useEffect(() => {
     return () => {
@@ -240,7 +320,10 @@ export function NetworkView({
         .force("center", d3.forceCenter(width / 2, height / 2))
         .force(
           "collision",
-          d3.forceCollide().radius((d) => (d as NodeDatum).radius + 80).iterations(3),
+          d3
+            .forceCollide()
+            .radius((d) => (d as NodeDatum).radius + 80)
+            .iterations(3),
         )
         .force(
           "tierY",
@@ -402,6 +485,98 @@ export function NetworkView({
       direction: conn.direction,
     }));
 
+    // Pre-calculate positions: run simulation synchronously to settle nodes before first render
+    const hasNewNodes = nodesData.some((d) => !existingNodesById.has(d.id));
+    if (hasNewNodes && nodesData.length > 0) {
+      // Create a temporary simulation to pre-calculate positions
+      const tempSimulation = d3
+        .forceSimulation<NodeDatum, LinkDatum>(nodesData)
+        .force(
+          "link",
+          d3
+            .forceLink<NodeDatum, LinkDatum>(linksData)
+            .id((d) => d.id)
+            .distance(220),
+        )
+        .force("charge", d3.forceManyBody().strength(-3500))
+        .force("center", d3.forceCenter(width / 2, height / 2))
+        .force(
+          "collision",
+          d3
+            .forceCollide()
+            .radius((d) => (d as NodeDatum).radius + 80)
+            .iterations(3),
+        )
+        .force(
+          "tierY",
+          d3
+            .forceY<NodeDatum>((d) => {
+              if (!showTierGroups) return height / 2;
+              const groupsMap = useGroupStore.getState().groups;
+              const allGroups = Array.from(groupsMap.values());
+              const rootGroups = allGroups
+                .filter((g) => !g.parentId)
+                .sort((a, b) => a.order - b.order);
+              let currentId: string | undefined = d.groupId;
+              let rootGroupId = currentId;
+              let hierarchyOffset = 0;
+              const visited = new Set<string>();
+              while (currentId && !visited.has(currentId)) {
+                visited.add(currentId);
+                const group = groupsMap.get(currentId);
+                if (!group) break;
+                hierarchyOffset += group.order * 50;
+                if (!group.parentId) {
+                  rootGroupId = currentId;
+                  break;
+                }
+                currentId = group.parentId;
+              }
+              const groupIndex = rootGroups.findIndex(
+                (g) => g.id === rootGroupId,
+              );
+              if (groupIndex === -1) return height / 2;
+              const gapSize = 100;
+              const availableHeight = height - gapSize * 2;
+              const bandHeight =
+                availableHeight / Math.max(1, rootGroups.length);
+              const rootY = gapSize + bandHeight * groupIndex + bandHeight / 2;
+              return rootY + hierarchyOffset;
+            })
+            .strength(showTierGroups ? 0.5 : 0),
+        )
+        .force(
+          "tierX",
+          d3
+            .forceX<NodeDatum>(() => {
+              if (!showTierGroups) return width / 2;
+              return width / 2;
+            })
+            .strength(showTierGroups ? 0.05 : 0),
+        )
+        .alphaDecay(0.04)
+        .velocityDecay(0.6)
+        .stop();
+
+      // Run the simulation for 300 iterations to settle positions
+      for (let i = 0; i < 300; i++) {
+        tempSimulation.tick();
+      }
+
+      // Copy the calculated positions back to our nodes and lock them
+      nodesData.forEach((node) => {
+        const tempNode = tempSimulation.nodes().find((n) => n.id === node.id);
+        if (tempNode && tempNode.x !== undefined && tempNode.y !== undefined) {
+          node.x = tempNode.x;
+          node.y = tempNode.y;
+          node.fx = tempNode.x; // Lock position
+          node.fy = tempNode.y; // Lock position
+          node.vx = 0;
+          node.vy = 0;
+        }
+      });
+    }
+
     simulation.nodes(nodesData);
     const linkForce =
       simulation.force<d3.ForceLink<NodeDatum, LinkDatum>>("link");
@@ -415,9 +590,16 @@ export function NetworkView({
 
     // Restart simulation with appropriate energy
     if (isNewBatch || dataChanged) {
-      simulation.alpha(1).restart();
+      if (hasNewNodes && nodesData.length > 0) {
+        // Positions were pre-calculated and locked with fx/fy
+        // Start simulation but positions won't change until we unlock
+        simulation.alpha(0.1).restart();
+      } else {
+        // No pre-calculation needed, start with normal energy
+        simulation.alpha(1).restart();
+      }
     } else {
-      // Moderate nudge if they already have positions to ensure expansion forces apply
+      // Moderate nudge if they already have positions
       simulation.alpha(0.5).restart();
     }
 
@@ -425,6 +607,16 @@ export function NetworkView({
       nodeCount: nodesData.length,
       linkCount: linksData.length,
     };
+
+    // Unlock nodes after initial render (so they can be affected by forces)
+    if (hasNewNodes && nodesData.length > 0) {
+      setTimeout(() => {
+        nodesData.forEach((node) => {
+          node.fx = undefined;
+          node.fy = undefined;
+        });
+      }, 100);
+    }
 
     // Render tier groups (background rectangles)
     if (showTierGroups) {
@@ -737,11 +929,13 @@ export function NetworkView({
           if (siblings.length < 2) return;
 
           // Sort siblings by their current vertical position (center Y)
-          const siblingsWithCenters = siblings.map((s) => {
-            const bounds = groupBounds.get(s.groupId);
-            const centerY = bounds ? (bounds.minY + bounds.maxY) / 2 : 0;
-            return { group: s, centerY, bounds };
-          }).sort((a, b) => a.centerY - b.centerY);
+          const siblingsWithCenters = siblings
+            .map((s) => {
+              const bounds = groupBounds.get(s.groupId);
+              const centerY = bounds ? (bounds.minY + bounds.maxY) / 2 : 0;
+              return { group: s, centerY, bounds };
+            })
+            .sort((a, b) => a.centerY - b.centerY);
 
           // Push overlapping siblings apart
           for (let i = 0; i < siblingsWithCenters.length - 1; i++) {
@@ -1033,6 +1227,9 @@ export function NetworkView({
             // Prevent text selection and other default behaviors
             event.sourceEvent.preventDefault();
             event.sourceEvent.stopPropagation();
+            // Unlock from fixed position so it can be dragged
+            d.fx = undefined;
+            d.fy = undefined;
             // Keep simulation warm during drag (prevents cooling but lets other nodes move)
             simulation.alphaTarget(0.1);
             if (!event.active) simulation.alpha(0.1).restart();
@@ -1043,7 +1240,9 @@ export function NetworkView({
             d.y = event.y;
             // Manually update visual position (bypass simulation tick)
             nodeMerged.attr("transform", (node) =>
-              node.id === d.id ? `translate(${d.x ?? 0},${d.y ?? 0})` : `translate(${node.x ?? 0},${node.y ?? 0})`
+              node.id === d.id
+                ? `translate(${d.x ?? 0},${d.y ?? 0})`
+                : `translate(${node.x ?? 0},${node.y ?? 0})`,
             );
             // Update connected links
             linkMerged
@@ -1148,9 +1347,7 @@ export function NetworkView({
       });
 
     // Update hit-area radius to match
-    nodeMerged
-      .select("circle.hit-area")
-      .attr("r", (d) => d.radius + 15);
+    nodeMerged.select("circle.hit-area").attr("r", (d) => d.radius + 15);
 
     nodeMerged
       .select(".material-icons")
@@ -1774,6 +1971,13 @@ export function NetworkView({
           title="Zoom Out"
         >
           <span className="material-icons text-lg">remove</span>
+        </button>
+        <button
+          onClick={() => fitView()}
+          className="w-8 h-8 flex items-center justify-center bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded hover:bg-slate-50 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 transition-colors"
+          title="Fit to View"
+        >
+          <span className="material-icons text-lg">fit_screen</span>
         </button>
         <button
           onClick={() => {
