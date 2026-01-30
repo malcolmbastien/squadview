@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { ArchitectView } from "./components/ArchitectView/ArchitectView";
-import { NetworkView } from "./components/NetworkView/NetworkView";
+import { NetworkView } from "./components/NetworkView/NetworkView.tsx";
 import { CardDrawer } from "./components/CardDrawer/CardDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary";
 import { useCardStore } from "./stores/cardStore";

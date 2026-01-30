@@ -35,10 +35,8 @@ function getCategoryBgClass(category: Category): string {
 interface CardComponentProps {
   card: Card;
   onEdit?: (card: Card) => void;
-  onConnectStart?: (card: Card, event: React.MouseEvent) => void;
   showConnections?: boolean;
   compact?: boolean;
-  isDragSource?: boolean;
   isDragTarget?: boolean;
 }
 
@@ -316,19 +314,11 @@ function TypeSpecificMetadata({ card }: { card: Card }) {
 export function CardComponent({
   card,
   onEdit,
-  onConnectStart,
   showConnections = true,
   compact = false,
-  isDragSource = false,
   isDragTarget = false,
 }: CardComponentProps) {
   const categoryBorderClass = getCategoryColorClass(card.category);
-
-  const handleConnectStart = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onConnectStart?.(card, e);
-  };
 
   return (
     <div
@@ -339,8 +329,7 @@ export function CardComponent({
       className={`
         flex flex-col
         ${compact ? "p-3" : "p-4"}
-        ${isDragSource ? "ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/20" : ""}
-        ${isDragTarget ? "ring-2 ring-green-500 bg-green-50 dark:bg-green-900/20 scale-105" : ""}
+      ${isDragTarget ? "ring-2 ring-green-500 bg-green-50 dark:bg-green-900/20 scale-105" : ""}
         bg-white dark:bg-slate-800
         rounded-lg
         border border-slate-200 dark:border-slate-700
@@ -353,19 +342,6 @@ export function CardComponent({
         group
       `}
     >
-      {/* Connection Handle */}
-      {onConnectStart && (
-        <div
-          onMouseDown={handleConnectStart}
-          className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-600
-                     flex items-center justify-center cursor-crosshair opacity-0 group-hover:opacity-100
-                     hover:bg-blue-500 hover:text-white dark:hover:bg-blue-500 transition-all z-10"
-          title="Drag to connect"
-        >
-          <span className="material-icons text-xs">call_made</span>
-        </div>
-      )}
-
       {/* Header */}
       <div
         className={`flex items-start justify-between gap-2 ${compact ? "mb-2" : "mb-3"}`}

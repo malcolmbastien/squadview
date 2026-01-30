@@ -51,6 +51,16 @@ interface TooltipState {
 
 type ColorMode = "category" | "tier";
 
+interface ConnectionDragState {
+  isDragging: boolean;
+  sourceNodeId: string | null;
+  sourceX: number;
+  sourceY: number;
+  currentX: number;
+  currentY: number;
+  targetNodeId: string | null;
+}
+
 const TYPE_ICONS: Record<CardType, string> = {
   [CardType.TEAM]: "groups",
   [CardType.RITUAL]: "event",
@@ -105,10 +115,34 @@ export function NetworkView({
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [colorMode, setColorMode] = useState<ColorMode>("category");
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [connectionMode, setConnectionMode] = useState(false);
+  const connectionModeRef = useRef(connectionMode);
+
+  // Keep ref in sync with state so event handlers always have current value
+  useEffect(() => {
+    connectionModeRef.current = connectionMode;
+  }, [connectionMode]);
+
+  const [connectionDrag, setConnectionDrag] = useState<ConnectionDragState>({
+    isDragging: false,
+    sourceNodeId: null,
+    sourceX: 0,
+    sourceY: 0,
+    currentX: 0,
+    currentY: 0,
+    targetNodeId: null,
+  });
+  const connectionDragRef = useRef(connectionDrag);
+
+  // Keep ref in sync with state so event handlers always have current value
+  useEffect(() => {
+    connectionDragRef.current = connectionDrag;
+  }, [connectionDrag]);
 
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
   const getConnections = useCardStore((state) => state.getConnections);
+  const addConnection = useCardStore((state) => state.addConnection);
   const isDarkMode = useThemeStore((state) => state.isDarkMode);
 
   const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
@@ -194,7 +228,7 @@ export function NetworkView({
           d3
             .forceLink<NodeDatum, LinkDatum>()
             .id((d) => d.id)
-            .distance(40), // Keeps connections readable
+            .distance(120), // Keeps connections readable
         )
         .force("charge", d3.forceManyBody().strength(-1500)) // Strong enough to spread them, but not explode
         .force("center", d3.forceCenter(width / 2, height / 2))
@@ -314,9 +348,6 @@ export function NetworkView({
 
     // If this is the initial load, pre-calculate the layout
     if (isInitialRender.current) {
-      console.log(
-        "NetworkView: Running initial layout pre-calculation (300 ticks)...",
-      );
       const initialTicks = 400;
       for (let i = 0; i < initialTicks; ++i) {
         simulation.tick();
@@ -467,10 +498,33 @@ export function NetworkView({
 
     const node = nodeGroup
       .selectAll<SVGGElement, NodeDatum>("g.node")
-      .data(nodesData, (d) => d.id);
+      .data(nodesData, (d) => d.id)
+      .on("mousedown", function (event, d) {
+        if (!connectionModeRef.current) return;
+        event.stopPropagation();
+        event.preventDefault();
+
+        const svgRect = svgRef.current?.getBoundingClientRect();
+        if (!svgRect) return;
+
+        const transform = d3.zoomTransform(svgRef.current!);
+        const mouseX =
+          (event.clientX - svgRect.left - transform.x) / transform.k;
+        const mouseY =
+          (event.clientY - svgRect.top - transform.y) / transform.k;
+
+        setConnectionDrag({
+          isDragging: true,
+          sourceNodeId: d.id,
+          sourceX: d.x ?? 0,
+          sourceY: d.y ?? 0,
+          currentX: mouseX,
+          currentY: mouseY,
+          targetNodeId: null,
+        });
+      });
 
     node.exit().remove();
-
     const nodeEnter = node
       .enter()
       .append("g")
@@ -479,6 +533,8 @@ export function NetworkView({
       .style("transition", "opacity 0.3s ease")
       .on("click", (event, d) => {
         event.stopPropagation();
+        // Don't trigger click if in connection mode
+        if (connectionModeRef.current) return;
         const clickedCard = cardsMap.get(d.id);
         if (clickedCard && onNodeClick) onNodeClick(clickedCard);
       })
@@ -509,6 +565,7 @@ export function NetworkView({
       .call(
         d3
           .drag<SVGGElement, NodeDatum>()
+          .filter(() => !connectionModeRef.current) // Only allow drag when NOT in connection mode
           .on("start", (event, d) => {
             isDraggingRef.current = true;
             setHoveredNodeId(d.id); // Lock highlight to dragged node
@@ -526,11 +583,33 @@ export function NetworkView({
             if (!event.active) simulation.alphaTarget(0);
             d.fx = null;
             d.fy = null;
-            // Clear hover state after drag ends if cursor is no longer over the node
-            // For simplicity, we just clear it; mouseover will pick it up again if needed
             setHoveredNodeId(null);
           }),
-      );
+      )
+      .on("mousedown", function (event, d) {
+        if (!connectionModeRef.current) return;
+        event.stopPropagation();
+        event.preventDefault();
+
+        const svgRect = svgRef.current?.getBoundingClientRect();
+        if (!svgRect) return;
+
+        const transform = d3.zoomTransform(svgRef.current!);
+        const mouseX =
+          (event.clientX - svgRect.left - transform.x) / transform.k;
+        const mouseY =
+          (event.clientY - svgRect.top - transform.y) / transform.k;
+
+        setConnectionDrag({
+          isDragging: true,
+          sourceNodeId: d.id,
+          sourceX: d.x ?? 0,
+          sourceY: d.y ?? 0,
+          currentX: mouseX,
+          currentY: mouseY,
+          targetNodeId: null,
+        });
+      });
 
     nodeEnter
       .append("circle")
@@ -566,10 +645,34 @@ export function NetworkView({
       .style("text-transform", "uppercase")
       .style("transition", "fill 0.3s ease, font-weight 0.3s ease");
 
-    const nodeMerged = nodeEnter.merge(node).style("opacity", (d) => {
-      if (!hoveredNodeId) return 1;
-      return connectedNodeIds.has(d.id) ? 1 : 0.4; // Softened from 0.15
-    });
+    const nodeMerged = nodeEnter
+      .merge(node)
+      .style("opacity", (d) => {
+        if (connectionModeRef.current && !connectionDrag.isDragging) {
+          // In connection mode (but not dragging), highlight all nodes
+          return 1;
+        }
+        if (!hoveredNodeId && !connectionDrag.isDragging) return 1;
+        if (connectionDrag.isDragging) {
+          // During connection drag, highlight potential targets
+          if (d.id === connectionDrag.sourceNodeId) return 1;
+          if (d.id === connectionDrag.targetNodeId) return 0.8;
+          return 0.4;
+        }
+        return connectedNodeIds.has(d.id) ? 1 : 0.4; // Softened from 0.15
+      })
+      .style("cursor", connectionModeRef.current ? "crosshair" : "pointer")
+      .on("mouseenter", function (_event, d) {
+        const currentDrag = connectionDragRef.current;
+        if (currentDrag.isDragging && d.id !== currentDrag.sourceNodeId) {
+          setConnectionDrag((prev) => ({ ...prev, targetNodeId: d.id }));
+        }
+      })
+      .on("mouseleave", function () {
+        if (connectionDragRef.current.isDragging) {
+          setConnectionDrag((prev) => ({ ...prev, targetNodeId: null }));
+        }
+      });
 
     nodeMerged
       .select("circle")
@@ -663,10 +766,66 @@ export function NetworkView({
     onNodeClick,
     isDarkMode,
     getConnections,
+    addConnection,
     themeColors,
     colorMode,
     hoveredNodeId,
+    connectionMode,
+    connectionDrag.isDragging,
+    connectionDrag.sourceNodeId,
+    connectionDrag.targetNodeId,
   ]);
+
+  // Handle connection drag mouse move and up (when not using d3.drag)
+  useEffect(() => {
+    if (!connectionDrag.isDragging) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const svgRect = svgRef.current?.getBoundingClientRect();
+      if (!svgRect) return;
+
+      const transform = d3.zoomTransform(svgRef.current!);
+      const mouseX = (e.clientX - svgRect.left - transform.x) / transform.k;
+      const mouseY = (e.clientY - svgRect.top - transform.y) / transform.k;
+
+      setConnectionDrag((prev) => ({
+        ...prev,
+        currentX: mouseX,
+        currentY: mouseY,
+      }));
+    };
+
+    const handleMouseUp = () => {
+      // Capture connection details from ref (not state) to get latest values
+      const currentDrag = connectionDragRef.current;
+      const sourceId = currentDrag.sourceNodeId;
+      const targetId = currentDrag.targetNodeId;
+
+      // Reset drag state
+      setConnectionDrag({
+        isDragging: false,
+        sourceNodeId: null,
+        sourceX: 0,
+        sourceY: 0,
+        currentX: 0,
+        currentY: 0,
+        targetNodeId: null,
+      });
+
+      // Create connection after state reset (outside of setState updater)
+      if (sourceId && targetId && sourceId !== targetId) {
+        addConnection(sourceId, targetId, "SOURCE_TO_TARGET");
+      }
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [connectionDrag.isDragging, addConnection]);
 
   // Helper to render metadata based on card type
   const renderMetadata = (card: Card) => {
@@ -729,8 +888,50 @@ export function NetworkView({
           background: themeColors.background,
           borderRadius: "12px",
           outline: "none",
+          boxSizing: "border-box",
+          border: connectionMode ? "3px solid #3b82f6" : "none",
         }}
       />
+
+      {/* Connection Mode Banner */}
+      {connectionMode && (
+        <div className="absolute top-0 left-0 right-0 z-40 pointer-events-none">
+          <div className="mx-auto mt-2 w-fit bg-blue-500 text-white px-4 py-2 rounded-full shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="flex items-center gap-2">
+              <span className="material-icons text-lg">add_link</span>
+              <span className="text-sm font-bold uppercase tracking-wide">
+                Connection Mode Active
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Temporary Connection Line Overlay */}
+      {connectionDrag.isDragging && (
+        <svg
+          className="absolute inset-0 pointer-events-none z-50"
+          style={{ width: "100%", height: "100%" }}
+        >
+          <line
+            x1={connectionDrag.sourceX}
+            y1={connectionDrag.sourceY}
+            x2={connectionDrag.currentX}
+            y2={connectionDrag.currentY}
+            stroke="#3b82f6"
+            strokeWidth="2"
+            strokeDasharray="5,5"
+            className="drop-shadow-md"
+          />
+          <circle
+            cx={connectionDrag.sourceX}
+            cy={connectionDrag.sourceY}
+            r="6"
+            fill="#3b82f6"
+            className="drop-shadow-md"
+          />
+        </svg>
+      )}
 
       {/* Tooltip Overlay */}
       {tooltip && (
@@ -877,6 +1078,23 @@ export function NetworkView({
             title="Color by Tier"
           >
             <span className="material-icons text-lg">layers</span>
+          </button>
+        </div>
+
+        {/* Connection Mode Toggle */}
+        <div className="flex flex-col gap-1 mb-1 pb-1 border-b border-slate-200 dark:border-slate-700">
+          <button
+            onClick={() => setConnectionMode(!connectionMode)}
+            className={`w-8 h-8 flex items-center justify-center rounded transition-colors ${
+              connectionMode
+                ? "bg-blue-500 text-white shadow-sm"
+                : "bg-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            }`}
+            title={
+              connectionMode ? "Exit Connection Mode" : "Enable Connection Mode"
+            }
+          >
+            <span className="material-icons text-lg">add_link</span>
           </button>
         </div>
 

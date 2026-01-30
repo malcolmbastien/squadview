@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { 
   DndContext, 
   type DragEndEvent, 
@@ -22,33 +22,17 @@ interface ArchitectViewProps {
   onEditCard?: (card: Card) => void;
 }
 
-interface DragState {
-  isDragging: boolean;
-  sourceCard: Card | null;
-  currentX: number;
-  currentY: number;
-  targetCard: Card | null;
-}
+
 
 // Draggable Card Wrapper
 function DraggableCard({ 
   card, 
   onEdit, 
-  onConnectStart, 
-  showConnections,
-  isDragSource,
-  isDragTarget,
-  onMouseEnter,
-  onMouseLeave
+  showConnections
 }: { 
   card: Card; 
   onEdit?: (card: Card) => void;
-  onConnectStart?: (card: Card, event: React.MouseEvent) => void;
   showConnections: boolean;
-  isDragSource: boolean;
-  isDragTarget: boolean;
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: card.id,
@@ -66,17 +50,12 @@ function DraggableCard({
       {...listeners} 
       {...attributes}
       className={`touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
     >
       <CardComponent
         card={card}
         onEdit={onEdit}
-        onConnectStart={onConnectStart}
         showConnections={showConnections}
         compact={true}
-        isDragSource={isDragSource}
-        isDragTarget={isDragTarget}
       />
     </div>
   );
@@ -131,13 +110,6 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
   const [showConnections, setShowConnections] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<Category | null>(null);
-  const [dragState, setDragState] = useState<DragState>({
-    isDragging: false,
-    sourceCard: null,
-    currentX: 0,
-    currentY: 0,
-    targetCard: null,
-  });
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -147,9 +119,7 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
     })
   );
 
-  const containerRef = useRef<HTMLDivElement>(null);
   const cards = useCardStore((state) => state.cards);
-  const addConnection = useCardStore((state) => state.addConnection);
   const updateCard = useCardStore((state) => state.updateCard);
 
   const getCardsByTierAndCategory = useCallback((tierId: string, category: Category) => {
@@ -216,99 +186,6 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
     setActiveCategory(null);
   };
 
-  // Handle drag start from a card (for connection)
-  const handleConnectStart = useCallback(
-    (card: Card, event: React.MouseEvent) => {
-      setDragState({
-        isDragging: true,
-        sourceCard: card,
-        currentX: event.clientX,
-        currentY: event.clientY,
-        targetCard: null,
-      });
-    },
-    [],
-  );
-
-  // Handle mouse move during drag
-  useEffect(() => {
-    if (!dragState.isDragging) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      setDragState((prev) => ({
-        ...prev,
-        currentX: e.clientX,
-        currentY: e.clientY,
-      }));
-    };
-
-    const handleMouseUp = () => {
-      setDragState((prev) => {
-        // If we have a target card, create the connection
-        if (
-          prev.sourceCard &&
-          prev.targetCard &&
-          prev.sourceCard.id !== prev.targetCard.id
-        ) {
-          addConnection(prev.sourceCard.id, prev.targetCard.id, "SOURCE_TO_TARGET");
-        }
-        return {
-          isDragging: false,
-          sourceCard: null,
-          currentX: 0,
-          currentY: 0,
-          targetCard: null,
-        };
-      });
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [dragState.isDragging, addConnection]);
-
-  // Calculate source position for connector line
-  const getSourcePosition = () => {
-    if (!dragState.sourceCard || !containerRef.current) return null;
-
-    // Find the source card element
-    const sourceElement = document.querySelector(
-      `[data-card-id="${dragState.sourceCard.id}"]`,
-    );
-    if (!sourceElement) return null;
-
-    const rect = sourceElement.getBoundingClientRect();
-    const containerRect = containerRef.current.getBoundingClientRect();
-
-    return {
-      x: rect.right - containerRect.left + containerRef.current.scrollLeft,
-      y:
-        rect.top +
-        rect.height / 2 -
-        containerRect.top +
-        containerRef.current.scrollTop,
-    };
-  };
-
-  // Handle card hover during drag
-  const handleCardMouseEnter = useCallback(
-    (card: Card) => {
-      if (dragState.isDragging && dragState.sourceCard?.id !== card.id) {
-        setDragState((prev) => ({ ...prev, targetCard: card }));
-      }
-    },
-    [dragState.isDragging, dragState.sourceCard],
-  );
-
-  const handleCardMouseLeave = useCallback(() => {
-    setDragState((prev) => ({ ...prev, targetCard: null }));
-  }, []);
-
-  const sourcePos = getSourcePosition();
   const activeCard = activeId ? cards.get(activeId) : null;
 
   return (
@@ -320,43 +197,8 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
       collisionDetection={rectIntersection}
     >
       <div
-        ref={containerRef}
         className="w-full h-full overflow-auto bg-slate-50 dark:bg-slate-900 p-6 relative"
       >
-        {/* Connector Line SVG Overlay */}
-        {dragState.isDragging && sourcePos && (
-          <svg
-            className="absolute inset-0 pointer-events-none z-50 overflow-visible"
-            style={{ width: "100%", height: "100%" }}
-          >
-            <line
-              x1={sourcePos.x}
-              y1={sourcePos.y}
-              x2={
-                dragState.currentX -
-                (containerRef.current?.getBoundingClientRect().left || 0) +
-                (containerRef.current?.scrollLeft || 0)
-              }
-              y2={
-                dragState.currentY -
-                (containerRef.current?.getBoundingClientRect().top || 0) +
-                (containerRef.current?.scrollTop || 0)
-              }
-              stroke="#3b82f6"
-              strokeWidth="2"
-              strokeDasharray="5,5"
-              className="drop-shadow-md"
-            />
-            <circle
-              cx={sourcePos.x}
-              cy={sourcePos.y}
-              r="6"
-              fill="#3b82f6"
-              className="drop-shadow-md"
-            />
-          </svg>
-        )}
-
         {/* Show Connections Toggle */}
         <div className="flex justify-end mb-4">
           <button
@@ -431,12 +273,7 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
                             key={card.id}
                             card={card}
                             onEdit={handleCardClick}
-                            onConnectStart={handleConnectStart}
                             showConnections={showConnections}
-                            isDragSource={dragState.sourceCard?.id === card.id}
-                            isDragTarget={dragState.targetCard?.id === card.id}
-                            onMouseEnter={() => handleCardMouseEnter(card)}
-                            onMouseLeave={handleCardMouseLeave}
                           />
                         ))}
 
