@@ -325,67 +325,6 @@ export function NetworkView({
             .radius((d) => (d as NodeDatum).radius + 80)
             .iterations(3),
         )
-        .force(
-          "tierY",
-          d3
-            .forceY<NodeDatum>((d) => {
-              if (!showTierGroups) return height / 2;
-
-              // Get groups hierarchy to find root group index and sibling order
-              const groupsMap = useGroupStore.getState().groups;
-              const allGroups = Array.from(groupsMap.values());
-              const rootGroups = allGroups
-                .filter((g) => !g.parentId)
-                .sort((a, b) => a.order - b.order);
-
-              // Find the root ancestor and vertical order offset
-              let currentId: string | undefined = d.groupId;
-              let rootGroupId = currentId;
-              let hierarchyOffset = 0;
-              const visited = new Set<string>();
-
-              while (currentId && !visited.has(currentId)) {
-                visited.add(currentId);
-                const group = groupsMap.get(currentId);
-                if (!group) break;
-
-                // Accumulate order to influence vertical stacking within the hierarchy
-                hierarchyOffset += group.order * 50;
-                if (!group.parentId) {
-                  rootGroupId = currentId;
-                  break;
-                }
-                currentId = group.parentId;
-              }
-
-              const groupIndex = rootGroups.findIndex(
-                (g) => g.id === rootGroupId,
-              );
-              if (groupIndex === -1) return height / 2;
-
-              // Space root groups vertically
-              const gapSize = 100;
-              const availableHeight = height - gapSize * 2;
-              const bandHeight =
-                availableHeight / Math.max(1, rootGroups.length);
-
-              const rootY = gapSize + bandHeight * groupIndex + bandHeight / 2;
-
-              // Add offset for sub-groups to prevent them from all pulling to the same root center
-              return rootY + hierarchyOffset;
-            })
-            .strength(showTierGroups ? 0.5 : 0),
-        )
-        .force(
-          "tierX",
-          d3
-            .forceX<NodeDatum>(() => {
-              if (!showTierGroups) return width / 2;
-              // Keep all tiers centered horizontally
-              return width / 2;
-            })
-            .strength(showTierGroups ? 0.05 : 0),
-        )
         .alphaDecay(0.04)
         .velocityDecay(0.6);
 
@@ -598,10 +537,9 @@ export function NetworkView({
         // No pre-calculation needed, start with normal energy
         simulation.alpha(1).restart();
       }
-    } else {
-      // Moderate nudge if they already have positions
-      simulation.alpha(0.5).restart();
     }
+    // Note: We intentionally do NOT restart the simulation when no data changes.
+    // This prevents nodes from moving unexpectedly during hover/click interactions.
 
     prevDataRef.current = {
       nodeCount: nodesData.length,
@@ -740,76 +678,69 @@ export function NetworkView({
 
       const groupElementsMerged = groupElementsEnter.merge(groupElements);
 
-      // Store bounding boxes for overlap detection
-      const groupBounds = new Map<
-        string,
-        { minY: number; maxY: number; minX: number; maxX: number }
-      >();
-      // Track which groups are currently being "invaded" by a parent node for visual feedback
-      const invadedGroups = new Set<string>();
+        // Store bounding boxes for overlap detection
+        const groupBounds = new Map<
+          string,
+          { minY: number; maxY: number; minX: number; maxX: number }
+        >();
+        const physicsGroupBounds = new Map<
+          string,
+          { minY: number; maxY: number; minX: number; maxX: number }
+        >();
+        // Track which groups are currently being "invaded" by a parent node for visual feedback
+        const invadedGroups = new Set<string>();
 
-      // Update positions on tick
-      simulation.on("tick.tierGroups", () => {
-        invadedGroups.clear();
+        // Update positions on tick
+        simulation.on("tick.tierGroups", () => {
+          invadedGroups.clear();
+          const draggedNode = draggedNodeRef.current;
+          // Note: Logic for approach detection moved to later pass using physics bounds
 
-        // Track which group is being dragged into for boundary expansion
-        const draggedNode = draggedNodeRef.current;
-        const targetGroupForExpansion = new Set<string>();
-        
-        if (draggedNode && draggedNode.x !== undefined && draggedNode.y !== undefined) {
-          // Find the dragged node's group visualization to check descendants
-          const draggedGroupVis = groupVisualizations.find(
-            (gv) => gv.groupId === draggedNode.groupId
-          );
-          // Get all descendant IDs of the dragged node's group (if any)
-          const draggedGroupDescendants = new Set(
-            draggedGroupVis?.allDescendantGroupIds || []
-          );
+          // 0. Pre-pass: Group Cohesion - Pull nodes towards their group's mean position
+          // This prevents groups from becoming abnormally large
+          const groupCentroids = new Map<string, { x: number; y: number }>();
+          const groupNodeCounts = new Map<string, number>();
+          const draggedNodeForCohesion = draggedNodeRef.current;
           
-          // Find which group(s) the dragged node is approaching or entering
-          groupVisualizations.forEach((groupVis) => {
-            if (groupVis.groupId === draggedNode.groupId) return; // Skip own group
-            
-            // Calculate the group's current bounds based on its nodes
-            const groupNodes = groupVis.nodes;
-            if (groupNodes.length === 0) return;
-            
-            const padding = 120; // Larger padding for approach detection
-            const minX = (d3.min(groupNodes, (n) => n.x) as unknown as number) - padding;
-            const maxX = (d3.max(groupNodes, (n) => n.x) as unknown as number) + padding;
-            const minY = (d3.min(groupNodes, (n) => n.y) as unknown as number) - padding;
-            const maxY = (d3.max(groupNodes, (n) => n.y) as unknown as number) + padding;
-            
-            // Check if dragged node is near or inside this group's area
-            const nodeRadius = draggedNode.radius || 24;
-            const isApproaching =
-              draggedNode.x! > minX - nodeRadius &&
-              draggedNode.x! < maxX + nodeRadius &&
-              draggedNode.y! > minY - nodeRadius &&
-              draggedNode.y! < maxY + nodeRadius;
-            
-            if (isApproaching) {
-              // Mark as invaded for visual feedback (red border)
-              invadedGroups.add(groupVis.groupId);
-              
-              // Only expand if NOT a child/descendant of the dragged node's group
-              // This prevents oscillation when dragging parents onto children
-              const isChildGroup = draggedGroupDescendants.has(groupVis.groupId);
-              if (!isChildGroup) {
-                targetGroupForExpansion.add(groupVis.groupId);
-              }
-            }
-          });
-        }
+          // Re-calculate targetGroupForExpansion for padding logic
+          const targetGroupForExpansion = new Set<string>();
+          if (draggedNode && draggedNode.x !== undefined && draggedNode.y !== undefined) {
+             const draggedGroupVis = groupVisualizations.find(gv => gv.groupId === draggedNode.groupId);
+             const draggedGroupDescendants = new Set(draggedGroupVis?.allDescendantGroupIds || []);
+             
+             groupVisualizations.forEach((groupVis) => {
+                if (groupVis.groupId === draggedNode.groupId) return;
+                const groupNodes = groupVis.nodes;
+                if (groupNodes.length === 0) return;
+                
+                // Quick bounds check
+                const padding = 120;
+                let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                groupNodes.forEach(n => {
+                   if (n.x === undefined || n.y === undefined) return;
+                   if (n.x < minX) minX = n.x;
+                   if (n.x > maxX) maxX = n.x;
+                   if (n.y < minY) minY = n.y;
+                   if (n.y > maxY) maxY = n.y;
+                });
+                minX -= padding; maxX += padding; minY -= padding; maxY += padding;
+                
+                const nodeRadius = draggedNode.radius || 24;
+                if (draggedNode.x! > minX - nodeRadius && draggedNode.x! < maxX + nodeRadius &&
+                    draggedNode.y! > minY - nodeRadius && draggedNode.y! < maxY + nodeRadius) {
+                       invadedGroups.add(groupVis.groupId);
+                       if (!draggedGroupDescendants.has(groupVis.groupId)) {
+                          targetGroupForExpansion.add(groupVis.groupId);
+                       }
+                }
+             });
+          }
 
-        // 0. Pre-pass: Group Cohesion - Pull nodes towards their group's mean position
-        // This prevents groups from becoming abnormally large
-        const groupCentroids = new Map<string, { x: number; y: number }>();
-        const groupNodeCounts = new Map<string, number>();
-
-        // Calculate centroids
+        // Calculate centroids, excluding the dragged node to prevent runaway expansion
         nodesData.forEach((n) => {
           if (n.x === undefined || n.y === undefined) return;
+          // Skip dragged node in centroid calculation to keep group anchored
+          if (draggedNodeForCohesion && n.id === draggedNodeForCohesion.id) return;
           const current = groupCentroids.get(n.groupId) || { x: 0, y: 0 };
           const count = groupNodeCounts.get(n.groupId) || 0;
           groupCentroids.set(n.groupId, {
@@ -821,15 +752,19 @@ export function NetworkView({
 
         groupCentroids.forEach((sum, groupId) => {
           const count = groupNodeCounts.get(groupId)!;
-          groupCentroids.set(groupId, { x: sum.x / count, y: sum.y / count });
+          if (count > 0) {
+            groupCentroids.set(groupId, { x: sum.x / count, y: sum.y / count });
+          }
         });
 
-        // Apply cohesion force
+        // Apply cohesion force - balanced to keep groups compact but allow following
         nodesData.forEach((n) => {
           if (n.x === undefined || n.y === undefined || n.fx) return; // Don't pull if dragging
           const centroid = groupCentroids.get(n.groupId);
           if (centroid) {
-            const cohesionStrength = 0.04; // Reduced from 0.15 to allow nodes to expand within their groups
+            // Lower cohesion strength to allow link forces (connections) to win
+            // so nodes can follow their dragged neighbors
+            const cohesionStrength = 0.05; 
             n.vx = (n.vx || 0) + (centroid.x - n.x) * cohesionStrength;
             n.vy = (n.vy || 0) + (centroid.y - n.y) * cohesionStrength;
           }
@@ -852,52 +787,82 @@ export function NetworkView({
         groupVisualizations.forEach((d) => {
           if (d.nodes.length === 0) {
             groupBounds.set(d.groupId, { minY: 0, maxY: 0, minX: 0, maxX: 0 });
+            physicsGroupBounds.set(d.groupId, { minY: 0, maxY: 0, minX: 0, maxX: 0 });
             return;
           }
 
           // Check if this group should expand to accommodate dragged node
           const shouldExpand = targetGroupForExpansion.has(d.groupId);
-          const basePadding = shouldExpand ? 160 : 100; // Much larger padding when expanding
+          const basePadding = shouldExpand ? 140 : 60; // Reduced padding
           
-          // If expanding, also include the dragged node's position in bounds calculation
-          let nodesToConsider = d.nodes;
-          if (shouldExpand && draggedNode) {
-            // Create a temporary node datum for the dragged node to include in bounds
-            const draggedNodeDatum = { ...draggedNode, x: draggedNode.x!, y: draggedNode.y! };
-            nodesToConsider = [...d.nodes, draggedNodeDatum as NodeDatum];
+          // 1. Calculate VISUAL bounds (includes dragged node if appropriate)
+          let visualNodes = d.nodes;
+          if (draggedNode && d.groupId !== draggedNode.groupId && shouldExpand) {
+             // If we are expanding a target group, include dragged node in visual bounds
+             visualNodes = [...d.nodes, { ...draggedNode, x: draggedNode.x!, y: draggedNode.y! } as NodeDatum];
+          }
+          // Note: For source group, dragged node is already in d.nodes, so it's included by default. Perfect.
+
+          // 2. Calculate PHYSICS bounds (strictly EXCLUDES dragged node)
+          let physicsNodes = d.nodes;
+          if (draggedNode && d.groupId === draggedNode.groupId) {
+             // Filter OUT the dragged node from its own group for physics calculations
+             physicsNodes = d.nodes.filter(n => n.id !== draggedNode.id);
           }
 
-          const minX =
-            (d3.min(nodesToConsider, (n) => n.x) as unknown as number) - basePadding;
-          const maxX =
-            (d3.max(nodesToConsider, (n) => n.x) as unknown as number) + basePadding;
-          const minY =
-            (d3.min(nodesToConsider, (n) => n.y) as unknown as number) - basePadding;
-          const maxY =
-            (d3.max(nodesToConsider, (n) => n.y) as unknown as number) + basePadding;
+          // Compute Visual Bounds
+          if (visualNodes.length > 0) {
+              const minX = (d3.min(visualNodes, (n) => n.x) as number) - basePadding;
+              const maxX = (d3.max(visualNodes, (n) => n.x) as number) + basePadding;
+              const minY = (d3.min(visualNodes, (n) => n.y) as number) - basePadding;
+              const maxY = (d3.max(visualNodes, (n) => n.y) as number) + basePadding;
+              groupBounds.set(d.groupId, { minY, maxY, minX, maxX });
+          } else {
+              groupBounds.set(d.groupId, { minY: 0, maxY: 0, minX: 0, maxX: 0 });
+          }
 
-          groupBounds.set(d.groupId, { minY, maxY, minX, maxX });
+          // Compute Physics Bounds
+          if (physicsNodes.length > 0) {
+              const minX = (d3.min(physicsNodes, (n) => n.x) as number) - basePadding;
+              const maxX = (d3.max(physicsNodes, (n) => n.x) as number) + basePadding;
+              const minY = (d3.min(physicsNodes, (n) => n.y) as number) - basePadding;
+              const maxY = (d3.max(physicsNodes, (n) => n.y) as number) + basePadding;
+              physicsGroupBounds.set(d.groupId, { minY, maxY, minX, maxX });
+          } else {
+              physicsGroupBounds.set(d.groupId, { minY: 0, maxY: 0, minX: 0, maxX: 0 });
+          }
         });
 
         // Second pass: Expand parents to include children (bottom-up)
         const reversedGroups = [...groupVisualizations].reverse();
         reversedGroups.forEach((d) => {
           if (d.parentId) {
+            // Update Visual Bounds
             const childBounds = groupBounds.get(d.groupId)!;
             const parentBounds = groupBounds.get(d.parentId);
             if (parentBounds && childBounds.maxY !== 0) {
-              const p = parentBounds as {
-                minY: number;
-                maxY: number;
-                minX: number;
-                maxX: number;
-              };
-              const c = childBounds as {
-                minY: number;
-                maxY: number;
-                minX: number;
-                maxX: number;
-              };
+              const p = parentBounds;
+              const c = childBounds;
+
+              if (p.maxY === 0) {
+                p.minY = c.minY - 40;
+                p.maxY = c.maxY + 20;
+                p.minX = c.minX - 20;
+                p.maxX = c.maxX + 20;
+              } else {
+                p.minY = Math.min(p.minY, c.minY - 40);
+                p.maxY = Math.max(p.maxY, c.maxY + 20);
+                p.minX = Math.min(p.minX, c.minX - 20);
+                p.maxX = Math.max(p.maxX, c.maxX + 20);
+              }
+            }
+
+            // Update Physics Bounds
+            const childPhysicsBounds = physicsGroupBounds.get(d.groupId)!;
+            const parentPhysicsBounds = physicsGroupBounds.get(d.parentId);
+            if (parentPhysicsBounds && childPhysicsBounds.maxY !== 0) {
+              const p = parentPhysicsBounds;
+              const c = childPhysicsBounds;
 
               if (p.maxY === 0) {
                 p.minY = c.minY - 40;
@@ -915,73 +880,73 @@ export function NetworkView({
         });
 
         // Third pass: Exclusion rule - push parent nodes out of child group areas
-        groupVisualizations.forEach((groupVis) => {
-          if (groupVis.childrenIds.length === 0) return;
+        // Only apply this during active dragging to prevent violent oscillations
+        // during normal operation. Let tier forces handle natural positioning otherwise.
+        if (isDraggingRef.current && draggedNodeRef.current) {
+          const draggedNode = draggedNodeRef.current;
+          groupVisualizations.forEach((groupVis) => {
+            if (groupVis.childrenIds.length === 0) return;
 
-          // Find nodes belonging specifically to this parent group
-          const parentSpecificNodes = nodesData.filter(
-            (n) => n.groupId === groupVis.groupId,
-          );
-          if (parentSpecificNodes.length === 0) return;
+            // Find nodes belonging specifically to this parent group
+            const parentSpecificNodes = nodesData.filter(
+              (n) => n.groupId === groupVis.groupId,
+            );
+            if (parentSpecificNodes.length === 0) return;
 
-          // For each child group, push parent nodes out of its boundary
-          groupVis.childrenIds.forEach((childId) => {
-            const childBounds = groupBounds.get(childId);
-            if (!childBounds || childBounds.maxY === 0) return;
+            // For each child group, push parent nodes out of its boundary
+            groupVis.childrenIds.forEach((childId) => {
+              const childBounds = physicsGroupBounds.get(childId); // Use physics bounds
+              if (!childBounds || childBounds.maxY === 0) return;
 
-            parentSpecificNodes.forEach((n) => {
-              if (n.x === undefined || n.y === undefined) return;
+              parentSpecificNodes.forEach((n) => {
+                if (n.x === undefined || n.y === undefined) return;
 
-              // Check if node is inside child boundary (or very close)
-              const nodeRadius = n.radius || 24;
-              const buffer = 15;
-              const margin = nodeRadius + buffer;
+                // Check if node is inside child boundary (or very close)
+                const nodeRadius = n.radius || 24;
+                const buffer = 15;
+                const margin = nodeRadius + buffer;
 
-              if (
-                n.x > childBounds.minX - margin &&
-                n.x < childBounds.maxX + margin &&
-                n.y > childBounds.minY - margin &&
-                n.y < childBounds.maxY + margin
-              ) {
-                // Node is invading this child group - mark for visual feedback
-                // Only show red alert if user is actively dragging a node
-                // AND the dragged node is from a different group than the child being invaded
-                const isUserDragging = isDraggingRef.current && n.fx !== null && n.fx !== undefined;
-                if (isUserDragging && n.groupId !== childId) {
-                  invadedGroups.add(childId);
+                if (
+                  n.x > childBounds.minX - margin &&
+                  n.x < childBounds.maxX + margin &&
+                  n.y > childBounds.minY - margin &&
+                  n.y < childBounds.maxY + margin
+                ) {
+                  // Node is invading this child group - mark for visual feedback
+                  // Only show red alert if dragged node is from a different group
+                  if (draggedNode.groupId !== childId) {
+                    invadedGroups.add(childId);
+                  }
+
+                  // Calculate distances to edges (including margin)
+                  const dxMin = n.x - (childBounds.minX - margin);
+                  const dxMax = childBounds.maxX + margin - n.x;
+                  const dyMin = n.y - (childBounds.minY - margin);
+                  const dyMax = childBounds.maxY + margin - n.y;
+
+                  const minDist = Math.min(dxMin, dxMax, dyMin, dyMax);
+
+                  // Gentle push during drag - much lower strength to avoid violence
+                  const pushStrength = 0.15;
+
+                  if (minDist === dxMin) {
+                    n.x -= dxMin * pushStrength;
+                    if (n.vx !== undefined) n.vx -= dxMin * 0.05;
+                  } else if (minDist === dxMax) {
+                    n.x += dxMax * pushStrength;
+                    if (n.vx !== undefined) n.vx += dxMax * 0.05;
+                  } else if (minDist === dyMin) {
+                    n.y -= dyMin * pushStrength;
+                    if (n.vy !== undefined) n.vy -= dyMin * 0.05;
+                  } else {
+                    n.y += dyMax * pushStrength;
+                    if (n.vy !== undefined) n.vy += dyMax * 0.05;
+                  }
                 }
-
-                // Calculate distances to edges (including margin)
-                const dxMin = n.x - (childBounds.minX - margin);
-                const dxMax = childBounds.maxX + margin - n.x;
-                const dyMin = n.y - (childBounds.minY - margin);
-                const dyMax = childBounds.maxY + margin - n.y;
-
-                const minDist = Math.min(dxMin, dxMax, dyMin, dyMax);
-
-                // Push to the nearest edge with much higher strength
-                // If it's being dragged (n.fx is a number), we use a slightly lower strength
-                // to allow some "overlap" visual feedback, but still push hard.
-                const pushStrength =
-                  n.fx !== null && n.fx !== undefined ? 0.3 : 0.8;
-
-                if (minDist === dxMin) {
-                  n.x -= dxMin * pushStrength;
-                  if (n.vx !== undefined) n.vx -= dxMin * 0.1;
-                } else if (minDist === dxMax) {
-                  n.x += dxMax * pushStrength;
-                  if (n.vx !== undefined) n.vx += dxMax * 0.1;
-                } else if (minDist === dyMin) {
-                  n.y -= dyMin * pushStrength;
-                  if (n.vy !== undefined) n.vy -= dyMin * 0.1;
-                } else {
-                  n.y += dyMax * pushStrength;
-                  if (n.vy !== undefined) n.vy += dyMax * 0.1;
-                }
-              }
+              });
             });
           });
-        });
+        }
 
         // Fourth pass: Push sibling groups apart vertically to prevent overlap
         const groupsByParent = d3.group(groupVisualizations, (g) => g.parentId);
@@ -993,7 +958,7 @@ export function NetworkView({
           // Sort siblings by their current vertical position (center Y)
           const siblingsWithCenters = siblings
             .map((s) => {
-              const bounds = groupBounds.get(s.groupId);
+              const bounds = physicsGroupBounds.get(s.groupId); // Use physics bounds
               const centerY = bounds ? (bounds.minY + bounds.maxY) / 2 : 0;
               return { group: s, centerY, bounds };
             })
@@ -1047,7 +1012,7 @@ export function NetworkView({
             (gv) => gv.groupId === draggedNode.groupId
           );
           const draggedGroupBounds = draggedGroupVis 
-            ? groupBounds.get(draggedGroupVis.groupId)
+            ? physicsGroupBounds.get(draggedGroupVis.groupId) // Use physics bounds
             : null;
           
           if (draggedGroupBounds && draggedGroupBounds.maxY !== 0) {
@@ -1058,9 +1023,12 @@ export function NetworkView({
             // Find all non-child groups that are close to the dragged node
             groupVisualizations.forEach((targetGroupVis) => {
               if (targetGroupVis.groupId === draggedNode.groupId) return; // Skip own group
-              if (draggedGroupVis?.allDescendantGroupIds?.includes(targetGroupVis.groupId)) return; // Skip children
+              // Skip if target is a descendant of dragged group (dragging parent over child)
+              if (draggedGroupVis?.allDescendantGroupIds?.includes(targetGroupVis.groupId)) return; 
+              // Skip if dragged group is a descendant of target group (dragging child inside parent)
+              if (targetGroupVis.allDescendantGroupIds?.includes(draggedNode.groupId)) return;
               
-              const targetBounds = groupBounds.get(targetGroupVis.groupId);
+              const targetBounds = physicsGroupBounds.get(targetGroupVis.groupId); // Use physics bounds
               if (!targetBounds || targetBounds.maxY === 0) return;
               
               // Calculate distance between group centers
@@ -1082,7 +1050,7 @@ export function NetworkView({
               ) / 2;
               
               // Minimum distance groups should maintain
-              const minDistance = draggedSize + targetSize + 60; // 60px buffer
+              const minDistance = draggedSize + targetSize + 80; // Increased buffer to start pushing earlier
               
               // If groups are too close (or overlapping), push target away
               if (distance < minDistance && distance > 0) {
@@ -1091,8 +1059,8 @@ export function NetworkView({
                 const pushY = dy / distance;
                 
                 // Calculate how much to push (stronger when closer)
-                const pushAmount = (minDistance - distance) * 0.15;
-                const velocityPush = pushAmount * 0.1;
+                const pushAmount = (minDistance - distance) * 0.4; // Stronger push
+                const velocityPush = pushAmount * 0.3; // Stronger velocity impact
                 
                 // Get all node IDs for the target group
                 const targetIds = new Set([
@@ -1364,110 +1332,43 @@ export function NetworkView({
             // Prevent text selection and other default behaviors
             event.sourceEvent.preventDefault();
             event.sourceEvent.stopPropagation();
-            // Unlock from fixed position so it can be dragged
-            d.fx = undefined;
-            d.fy = undefined;
-            // Keep simulation warm during drag (prevents cooling but lets other nodes move)
-            simulation.alphaTarget(0.1);
+            // Fix the dragged node to mouse position
+            d.fx = d.x;
+            d.fy = d.y;
+            
+            // Keep simulation running at low energy for localized effect
+            simulation.alphaTarget(0.1); // Increased from 0.03 to allow better following
             if (!event.active) simulation.alpha(0.1).restart();
-            setTooltip(null); // Hide tooltip while dragging
+            setTooltip(null);
           })
           .on("drag", (event, d) => {
-            d.x = event.x;
-            d.y = event.y;
-            // Manually update visual position (bypass simulation tick)
-            nodeMerged.attr("transform", (node) =>
-              node.id === d.id
-                ? `translate(${d.x ?? 0},${d.y ?? 0})`
-                : `translate(${node.x ?? 0},${node.y ?? 0})`,
-            );
-            // Update connected links
-            linkMerged
-              .attr("x1", (l) => {
-                const s = l.source as NodeDatum;
-                const t = l.target as NodeDatum;
-                const isSource = s.id === d.id;
-                const sx = isSource ? d.x! : s.x!;
-                const sy = isSource ? d.y! : s.y!;
-                const tx = t.id === d.id ? d.x! : t.x!;
-                const ty = t.id === d.id ? d.y! : t.y!;
-                const dx = tx - sx;
-                const dy = ty - sy;
-                const length = Math.sqrt(dx * dx + dy * dy);
-                if (length === 0) return sx;
-                return sx + (dx / length) * s.radius;
-              })
-              .attr("y1", (l) => {
-                const s = l.source as NodeDatum;
-                const t = l.target as NodeDatum;
-                const isSource = s.id === d.id;
-                const sx = isSource ? d.x! : s.x!;
-                const sy = isSource ? d.y! : s.y!;
-                const tx = t.id === d.id ? d.x! : t.x!;
-                const ty = t.id === d.id ? d.y! : t.y!;
-                const dx = tx - sx;
-                const dy = ty - sy;
-                const length = Math.sqrt(dx * dx + dy * dy);
-                if (length === 0) return sy;
-                return sy + (dy / length) * s.radius;
-              })
-              .attr("x2", (l) => {
-                const s = l.source as NodeDatum;
-                const t = l.target as NodeDatum;
-                const isTarget = t.id === d.id;
-                const sx = s.id === d.id ? d.x! : s.x!;
-                const sy = s.id === d.id ? d.y! : s.y!;
-                const tx = isTarget ? d.x! : t.x!;
-                const ty = isTarget ? d.y! : t.y!;
-                const dx = tx - sx;
-                const dy = ty - sy;
-                const length = Math.sqrt(dx * dx + dy * dy);
-                if (length === 0) return tx;
-                return tx - (dx / length) * t.radius;
-              })
-              .attr("y2", (l) => {
-                const s = l.source as NodeDatum;
-                const t = l.target as NodeDatum;
-                const isTarget = t.id === d.id;
-                const sx = s.id === d.id ? d.x! : s.x!;
-                const sy = s.id === d.id ? d.y! : s.y!;
-                const tx = isTarget ? d.x! : t.x!;
-                const ty = isTarget ? d.y! : t.y!;
-                const dx = tx - sx;
-                const dy = ty - sy;
-                const length = Math.sqrt(dx * dx + dy * dy);
-                if (length === 0) return ty;
-                return ty - (dy / length) * t.radius;
-              });
-            // Update link labels
-            labelMerged
-              .attr("x", (l) => {
-                const s = l.source as NodeDatum;
-                const t = l.target as NodeDatum;
-                const sx = s.id === d.id ? d.x! : s.x!;
-                const tx = t.id === d.id ? d.x! : t.x!;
-                return (sx + tx) / 2;
-              })
-              .attr("y", (l) => {
-                const s = l.source as NodeDatum;
-                const t = l.target as NodeDatum;
-                const sy = s.id === d.id ? d.y! : s.y!;
-                const ty = t.id === d.id ? d.y! : t.y!;
-                return (sy + ty) / 2;
-              });
+            // Update the fixed position (fx/fy) to follow the mouse
+            // This "pins" the node to the cursor while letting forces propagate
+            d.fx = event.x;
+            d.fy = event.y;
             // Prevent panning while dragging
             event.sourceEvent.stopPropagation();
+            // The simulation tick will update all positions naturally
+            // with forces falling off by distance - neighbors move slightly,
+            // distant nodes stay nearly still due to low alpha (0.03)
           })
-          .on("end", (_event, d) => {
+          .on("end", (event, d) => {
             isDraggingRef.current = false;
             draggedNodeRef.current = null;
-            // Allow simulation to cool down naturally
-            simulation.alphaTarget(0);
+            // Release the dragged node from fixed position
+            d.fx = null;
+            d.fy = null;
             // Persist position
             if (d.x !== undefined && d.y !== undefined) {
               setNodePosition(d.id, { x: d.x, y: d.y });
             }
             setHoveredNodeId(null);
+            
+            // Let simulation settle
+            simulation.alphaTarget(0);
+            if (!event.active) {
+              simulation.alpha(0.3).restart(); // Higher restart energy to snap back
+            }
           }),
       );
 
