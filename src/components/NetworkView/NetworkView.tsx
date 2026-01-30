@@ -110,7 +110,6 @@ export function NetworkView({
     null,
   );
   const nodesRef = useRef<NodeDatum[]>([]);
-  const isInitialRender = useRef(true);
   const isDraggingRef = useRef(false);
   const prevDataRef = useRef({ nodeCount: 0, linkCount: 0 });
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
@@ -145,6 +144,11 @@ export function NetworkView({
   const getConnections = useCardStore((state) => state.getConnections);
   const addConnection = useCardStore((state) => state.addConnection);
   const isDarkMode = useThemeStore((state) => state.isDarkMode);
+  const isDarkModeRef = useRef(isDarkMode);
+
+  useEffect(() => {
+    isDarkModeRef.current = isDarkMode;
+  }, [isDarkMode]);
 
   const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
   const connections = useMemo(
@@ -295,6 +299,17 @@ export function NetworkView({
     }
   }, [width, height, showTierGroups]);
 
+  const connectedNodeIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!hoveredNodeId) return set;
+    set.add(hoveredNodeId);
+    connections.forEach((conn) => {
+      if (conn.sourceCardId === hoveredNodeId) set.add(conn.targetCardId);
+      if (conn.targetCardId === hoveredNodeId) set.add(conn.sourceCardId);
+    });
+    return set;
+  }, [hoveredNodeId, connections]);
+
   useEffect(() => {
     if (!containerRef.current || !simulationRef.current) return;
 
@@ -304,45 +319,52 @@ export function NetworkView({
     const existingNodesById = new Map(nodesRef.current.map((d) => [d.id, d]));
     const newlyPositioned = new Map<string, { x: number; y: number }>();
 
+    // Reuse existing objects if possible to keep simulation and drag state stable
     const nodesData: NodeDatum[] = cards.map((card, index) => {
       const existing = existingNodesById.get(card.id);
 
-      let x = existing?.x;
-      let y = existing?.y;
+      if (existing) {
+        // Update data properties but keep simulation properties (x, y, vx, vy, fx, fy)
+        Object.assign(existing, card);
+        existing.radius = 24 + getConnections(card.id).length * 1.5;
+        return existing;
+      }
 
-      if (x === undefined || y === undefined) {
-        // Smart Positioning: Find neighbors that already have positions
-        const neighbors = getConnections(card.id);
-        const positionedNeighbors = neighbors
-          .map((conn) => {
-            const targetId =
-              conn.sourceCardId === card.id
-                ? conn.targetCardId
-                : conn.sourceCardId;
-            return (
-              existingNodesById.get(targetId) || newlyPositioned.get(targetId)
-            );
-          })
-          .filter((n) => n && n.x !== undefined && n.y !== undefined);
+      // New node: determine position
+      let x: number | undefined;
+      let y: number | undefined;
 
-        if (positionedNeighbors.length > 0) {
-          // Place at the average position of neighbors + small deterministic jitter
-          const avgX =
-            positionedNeighbors.reduce((sum, n) => sum + (n!.x ?? 0), 0) /
-            positionedNeighbors.length;
-          const avgY =
-            positionedNeighbors.reduce((sum, n) => sum + (n!.y ?? 0), 0) /
-            positionedNeighbors.length;
-          // Use deterministic jitter based on card ID to ensure consistent initialization
-          x = avgX + getDeterministicRandom(card.id, 1) * 40;
-          y = avgY + getDeterministicRandom(card.id, 2) * 40;
-        } else {
-          // Fallback: Circle around center
-          const angle = (index / cards.length) * 2 * Math.PI;
-          const radius = 50;
-          x = width / 2 + Math.cos(angle) * radius;
-          y = height / 2 + Math.sin(angle) * radius;
-        }
+      // Smart Positioning: Find neighbors that already have positions
+      const neighbors = getConnections(card.id);
+      const positionedNeighbors = neighbors
+        .map((conn) => {
+          const targetId =
+            conn.sourceCardId === card.id
+              ? conn.targetCardId
+              : conn.sourceCardId;
+          return (
+            existingNodesById.get(targetId) || newlyPositioned.get(targetId)
+          );
+        })
+        .filter((n) => n && n.x !== undefined && n.y !== undefined);
+
+      if (positionedNeighbors.length > 0) {
+        // Place at the average position of neighbors + small deterministic jitter
+        const avgX =
+          positionedNeighbors.reduce((sum, n) => sum + (n!.x ?? 0), 0) /
+          positionedNeighbors.length;
+        const avgY =
+          positionedNeighbors.reduce((sum, n) => sum + (n!.y ?? 0), 0) /
+          positionedNeighbors.length;
+        // Use deterministic jitter based on card ID to ensure consistent initialization
+        x = avgX + getDeterministicRandom(card.id, 1) * 40;
+        y = avgY + getDeterministicRandom(card.id, 2) * 40;
+      } else {
+        // Fallback: Circle around center
+        const angle = (index / cards.length) * 2 * Math.PI;
+        const radius = 50;
+        x = width / 2 + Math.cos(angle) * radius;
+        y = height / 2 + Math.sin(angle) * radius;
       }
 
       // Record position for subsequent nodes in this batch
@@ -353,10 +375,6 @@ export function NetworkView({
         radius: 24 + getConnections(card.id).length * 1.5,
         x,
         y,
-        vx: existing?.vx,
-        vy: existing?.vy,
-        fx: existing?.fx,
-        fy: existing?.fy,
       } as NodeDatum;
     });
 
@@ -385,38 +403,17 @@ export function NetworkView({
       nodesData.length !== prevDataRef.current.nodeCount ||
       linksData.length !== prevDataRef.current.linkCount;
 
-    // Set of connected node IDs for highlighting
-    const connectedNodeIds = new Set<string>();
-    if (hoveredNodeId) {
-      connectedNodeIds.add(hoveredNodeId);
-      linksData.forEach((l) => {
-        const sourceId = typeof l.source === "string" ? l.source : l.source.id;
-        const targetId = typeof l.target === "string" ? l.target : l.target.id;
-        if (sourceId === hoveredNodeId) connectedNodeIds.add(targetId);
-        if (targetId === hoveredNodeId) connectedNodeIds.add(sourceId);
-      });
+    // Alpha target restart only on significant changes
+    if (!hasExistingPositions || dataChanged) {
+      simulation.alpha(0.3).restart();
+    } else {
+      simulation.alphaTarget(0).restart();
     }
 
-    // If this is the initial load, pre-calculate the layout
-    if (isInitialRender.current) {
-      const initialTicks = 400;
-      for (let i = 0; i < initialTicks; ++i) {
-        simulation.tick();
-      }
-      isInitialRender.current = false;
-    }
-
-    // Restart the simulation
-    if (dataChanged || !hasExistingPositions) {
-      // If we just pre-calculated (initial load), we use a lower alpha (0.05)
-      // so it settles gently. Otherwise, use standard alpha.
-      simulation.alpha(hasExistingPositions ? 0.05 : 1).restart();
-
-      prevDataRef.current = {
-        nodeCount: nodesData.length,
-        linkCount: linksData.length,
-      };
-    }
+    prevDataRef.current = {
+      nodeCount: nodesData.length,
+      linkCount: linksData.length,
+    };
 
     // Render tier groups (background rectangles)
     if (showTierGroups) {
@@ -689,8 +686,8 @@ export function NetworkView({
             .attr("width", width)
             .attr("height", height)
             .attr("fill", () => {
-              if (isInvaded) return isDarkMode ? "#ef444430" : "#ef444420";
-              return isDarkMode ? `${d.color}15` : `${d.color}08`;
+              if (isInvaded) return isDarkModeRef.current ? "#ef444430" : "#ef444420";
+              return isDarkModeRef.current ? `${d.color}15` : `${d.color}08`;
             })
             .attr("stroke", isInvaded ? "#ef4444" : d.color)
             .attr("stroke-width", () => {
@@ -735,69 +732,11 @@ export function NetworkView({
     const linkEnter = link
       .enter()
       .append("line")
-      .attr("stroke", themeColors.linkStroke)
-      .attr("stroke-opacity", themeColors.linkOpacity + 0.2) // Increased base opacity
       .attr("stroke-width", 2) // Bolder default lines
       .style("transition", "stroke-opacity 0.3s ease, stroke-width 0.3s ease");
 
     const linkMerged = linkEnter
-      .merge(link)
-      .attr("stroke", themeColors.linkStroke)
-      .attr("stroke-opacity", (d) => {
-        if (!hoveredNodeId) return themeColors.linkOpacity + 0.2;
-        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
-        const targetId = typeof d.target === "string" ? d.target : d.target.id;
-        const isConnected =
-          sourceId === hoveredNodeId || targetId === hoveredNodeId;
-        return isConnected ? 0.9 : 0.25;
-      })
-      .attr("stroke-width", (d) => {
-        if (!hoveredNodeId) return 2;
-        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
-        const targetId = typeof d.target === "string" ? d.target : d.target.id;
-        const isConnected =
-          sourceId === hoveredNodeId || targetId === hoveredNodeId;
-        return isConnected ? 4 : 2; // Stronger highlight
-      })
-      .attr("marker-end", (d) => {
-        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
-        const targetId = typeof d.target === "string" ? d.target : d.target.id;
-        const isConnected =
-          sourceId === hoveredNodeId || targetId === hoveredNodeId;
-        const highlight = hoveredNodeId && isConnected;
-
-        if (
-          d.direction === "SOURCE_TO_TARGET" ||
-          d.direction === "BIDIRECTIONAL"
-        ) {
-          return highlight
-            ? "url(#arrowhead-highlight)"
-            : isDarkMode
-              ? "url(#arrowhead-dark)"
-              : "url(#arrowhead-light)";
-        }
-        return null;
-      })
-      .attr("marker-start", (d) => {
-        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
-        const targetId = typeof d.target === "string" ? d.target : d.target.id;
-        const isConnected =
-          sourceId === hoveredNodeId || targetId === hoveredNodeId;
-        const highlight = hoveredNodeId && isConnected;
-
-        if (
-          d.direction === "TARGET_TO_SOURCE" ||
-          d.direction === "BIDIRECTIONAL"
-        ) {
-          // Special marker for start to ensure orientation points outwards
-          return highlight
-            ? "url(#arrowhead-highlight-start)"
-            : isDarkMode
-              ? "url(#arrowhead-dark-start)"
-              : "url(#arrowhead-light-start)";
-        }
-        return null;
-      });
+      .merge(link);
 
     let labelGroup = g.select<SVGGElement>("g.link-labels");
     if (labelGroup.empty())
@@ -820,31 +759,13 @@ export function NetworkView({
       .style("user-select", "none")
       .style("text-transform", "uppercase")
       .style("letter-spacing", "0.05em")
-      .attr("fill", themeColors.labelFill)
-      .attr("stroke", themeColors.background) // Halo effect
       .attr("stroke-width", 2)
       .attr("paint-order", "stroke")
       .style("transition", "opacity 0.3s ease, fill 0.3s ease");
 
     const labelMerged = labelEnter
       .merge(label)
-      .text((d) => d.description || "")
-      .attr("fill", (d) => {
-        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
-        const targetId = typeof d.target === "string" ? d.target : d.target.id;
-        const isConnected =
-          sourceId === hoveredNodeId || targetId === hoveredNodeId;
-        return hoveredNodeId && isConnected ? "#3b82f6" : themeColors.labelFill;
-      })
-      .attr("stroke", themeColors.background)
-      .style("opacity", (d) => {
-        if (!hoveredNodeId) return 0.6;
-        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
-        const targetId = typeof d.target === "string" ? d.target : d.target.id;
-        return sourceId === hoveredNodeId || targetId === hoveredNodeId
-          ? 1
-          : 0.1;
-      });
+      .text((d) => d.description || "");
 
     let nodeGroup = g.select<SVGGElement>("g.nodes");
     if (nodeGroup.empty()) nodeGroup = g.append("g").attr("class", "nodes");
@@ -863,7 +784,6 @@ export function NetworkView({
 
     nodeEnter
       .append("circle")
-      .attr("stroke", themeColors.nodeStroke)
       .attr("stroke-width", 2.5)
       .style("filter", "drop-shadow(0 2px 4px rgba(0,0,0,0.1))")
       .style(
@@ -888,7 +808,6 @@ export function NetworkView({
       .attr("text-anchor", "middle")
       .attr("font-size", "9px")
       .attr("font-weight", "800")
-      .attr("fill", themeColors.labelFill)
       .style("pointer-events", "none")
       .style("user-select", "none")
       .style("letter-spacing", "0.05em")
@@ -984,37 +903,11 @@ export function NetworkView({
           .on("end", (event, d) => {
             isDraggingRef.current = false;
             if (!event.active) simulation.alphaTarget(0);
-            d.fx = null;
-            d.fy = null;
+            d.fx = undefined;
+            d.fy = undefined;
             setHoveredNodeId(null);
           }),
-      )
-      .style("opacity", (d) => {
-        if (connectionModeRef.current && !connectionDrag.isDragging) {
-          // In connection mode (but not dragging), highlight all nodes
-          return 1;
-        }
-        if (!hoveredNodeId && !connectionDrag.isDragging) return 1;
-        if (connectionDrag.isDragging) {
-          // During connection drag, highlight potential targets
-          if (d.id === connectionDrag.sourceNodeId) return 1;
-          if (d.id === connectionDrag.targetNodeId) return 0.8;
-          return 0.4;
-        }
-        return connectedNodeIds.has(d.id) ? 1 : 0.4; // Softened from 0.15
-      })
-      .style("cursor", connectionModeRef.current ? "crosshair" : "pointer")
-      .on("mouseenter", function (_event, d) {
-        const currentDrag = connectionDragRef.current;
-        if (currentDrag.isDragging && d.id !== currentDrag.sourceNodeId) {
-          setConnectionDrag((prev) => ({ ...prev, targetNodeId: d.id }));
-        }
-      })
-      .on("mouseleave", function () {
-        if (connectionDragRef.current.isDragging) {
-          setConnectionDrag((prev) => ({ ...prev, targetNodeId: null }));
-        }
-      });
+      );
 
     nodeMerged
       .select("circle")
@@ -1026,12 +919,7 @@ export function NetworkView({
           return group?.color || "#94a3b8";
         }
         return CATEGORY_COLORS[d.category]?.primary || "#94a3b8";
-      })
-      .attr("stroke", (d) => {
-        if (hoveredNodeId === d.id) return isDarkMode ? "#fff" : "#000";
-        return themeColors.nodeStroke;
-      })
-      .attr("stroke-width", (d) => (hoveredNodeId === d.id ? 4 : 2.5));
+      });
 
     nodeMerged
       .select(".material-icons")
@@ -1041,9 +929,7 @@ export function NetworkView({
     nodeMerged
       .select(".label")
       .text((d) => d.title)
-      .attr("dy", (d) => d.radius + 14)
-      .attr("fill", themeColors.labelFill)
-      .style("font-weight", (d) => (hoveredNodeId === d.id ? "900" : "800"));
+      .attr("dy", (d) => d.radius + 14);
 
     simulation.on("tick", () => {
       linkMerged
@@ -1105,17 +991,133 @@ export function NetworkView({
     height,
     cardsMap,
     onNodeClick,
-    isDarkMode,
     getConnections,
     addConnection,
-    themeColors,
     colorMode,
-    hoveredNodeId,
-    connectionMode,
-    connectionDrag.isDragging,
-    connectionDrag.sourceNodeId,
-    connectionDrag.targetNodeId,
     showTierGroups,
+  ]);
+
+  // Secondary useEffect for visual-only updates (opacity, stroke, markers)
+  // This runs when hover or connection state changes, without resetting the simulation
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const g = d3.select(containerRef.current);
+
+    // Update Links
+    const links = g.selectAll<SVGLineElement, LinkDatum>("g.links line");
+    links
+      .attr("stroke", themeColors.linkStroke)
+      .attr("stroke-opacity", (d) => {
+        if (!hoveredNodeId) return themeColors.linkOpacity + 0.2;
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        return isConnected ? 0.9 : 0.25;
+      })
+      .attr("stroke-width", (d) => {
+        if (!hoveredNodeId) return 2;
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        return isConnected ? 4 : 2;
+      })
+      .attr("marker-end", (d) => {
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        const highlight = hoveredNodeId && isConnected;
+
+        if (
+          d.direction === "SOURCE_TO_TARGET" ||
+          d.direction === "BIDIRECTIONAL"
+        ) {
+          return highlight
+            ? "url(#arrowhead-highlight)"
+            : isDarkMode
+              ? "url(#arrowhead-dark)"
+              : "url(#arrowhead-light)";
+        }
+        return null;
+      })
+      .attr("marker-start", (d) => {
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        const highlight = hoveredNodeId && isConnected;
+
+        if (
+          d.direction === "TARGET_TO_SOURCE" ||
+          d.direction === "BIDIRECTIONAL"
+        ) {
+          return highlight
+            ? "url(#arrowhead-highlight-start)"
+            : isDarkMode
+              ? "url(#arrowhead-dark-start)"
+              : "url(#arrowhead-light-start)";
+        }
+        return null;
+      });
+
+    // Update Link Labels
+    const labels = g.selectAll<SVGTextElement, LinkDatum>("g.link-labels text");
+    labels
+      .attr("fill", (d) => {
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        const isConnected =
+          sourceId === hoveredNodeId || targetId === hoveredNodeId;
+        return hoveredNodeId && isConnected ? "#3b82f6" : themeColors.labelFill;
+      })
+      .attr("stroke", themeColors.background)
+      .style("opacity", (d) => {
+        if (!hoveredNodeId) return 0.6;
+        const sourceId = typeof d.source === "string" ? d.source : d.source.id;
+        const targetId = typeof d.target === "string" ? d.target : d.target.id;
+        return sourceId === hoveredNodeId || targetId === hoveredNodeId
+          ? 1
+          : 0.1;
+      });
+
+    // Update Nodes
+    const nodes = g.selectAll<SVGGElement, NodeDatum>("g.nodes g.node");
+    nodes
+      .style("opacity", (d) => {
+        if (connectionMode && !connectionDrag.isDragging) return 1;
+        if (!hoveredNodeId && !connectionDrag.isDragging) return 1;
+        if (connectionDrag.isDragging) {
+          if (d.id === connectionDrag.sourceNodeId) return 1;
+          if (d.id === connectionDrag.targetNodeId) return 0.8;
+          return 0.4;
+        }
+        return connectedNodeIds.has(d.id) ? 1 : 0.4;
+      })
+      .style("cursor", connectionMode ? "crosshair" : "pointer");
+
+    nodes
+      .select("circle")
+      .attr("stroke", (d) => {
+        if (hoveredNodeId === d.id) return isDarkMode ? "#fff" : "#000";
+        return themeColors.nodeStroke;
+      })
+      .attr("stroke-width", (d) => (hoveredNodeId === d.id ? 4 : 2.5));
+
+    nodes
+      .select(".label")
+      .attr("fill", themeColors.labelFill)
+      .style("font-weight", (d) => (hoveredNodeId === d.id ? "900" : "800"));
+  }, [
+    hoveredNodeId,
+    connectedNodeIds,
+    connectionDrag,
+    connectionMode,
+    isDarkMode,
+    themeColors,
+    cards,
+    connections,
   ]);
 
   // Handle connection drag mouse move and up (when not using d3.drag)
