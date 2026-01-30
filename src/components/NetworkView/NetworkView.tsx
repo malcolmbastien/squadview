@@ -883,9 +883,10 @@ export function NetworkView({
                 n.y < childBounds.maxY + margin
               ) {
                 // Node is invading this child group - mark for visual feedback
-                // Only show red alert if THIS SPECIFIC parent node is being actively dragged
-                const isThisNodeDragging = n.fx !== null && n.fx !== undefined;
-                if (isThisNodeDragging) {
+                // Only show red alert if user is actively dragging a node
+                // AND the dragged node is from a different group than the child being invaded
+                const isUserDragging = isDraggingRef.current && n.fx !== null && n.fx !== undefined;
+                if (isUserDragging && n.groupId !== childId) {
                   invadedGroups.add(childId);
                 }
 
