@@ -752,6 +752,56 @@ export function NetworkView({
       simulation.on("tick.tierGroups", () => {
         invadedGroups.clear();
 
+        // Track which group is being dragged into for boundary expansion
+        const draggedNode = draggedNodeRef.current;
+        const targetGroupForExpansion = new Set<string>();
+        
+        if (draggedNode && draggedNode.x !== undefined && draggedNode.y !== undefined) {
+          // Find the dragged node's group visualization to check descendants
+          const draggedGroupVis = groupVisualizations.find(
+            (gv) => gv.groupId === draggedNode.groupId
+          );
+          // Get all descendant IDs of the dragged node's group (if any)
+          const draggedGroupDescendants = new Set(
+            draggedGroupVis?.allDescendantGroupIds || []
+          );
+          
+          // Find which group(s) the dragged node is approaching or entering
+          groupVisualizations.forEach((groupVis) => {
+            if (groupVis.groupId === draggedNode.groupId) return; // Skip own group
+            
+            // Calculate the group's current bounds based on its nodes
+            const groupNodes = groupVis.nodes;
+            if (groupNodes.length === 0) return;
+            
+            const padding = 120; // Larger padding for approach detection
+            const minX = (d3.min(groupNodes, (n) => n.x) as unknown as number) - padding;
+            const maxX = (d3.max(groupNodes, (n) => n.x) as unknown as number) + padding;
+            const minY = (d3.min(groupNodes, (n) => n.y) as unknown as number) - padding;
+            const maxY = (d3.max(groupNodes, (n) => n.y) as unknown as number) + padding;
+            
+            // Check if dragged node is near or inside this group's area
+            const nodeRadius = draggedNode.radius || 24;
+            const isApproaching =
+              draggedNode.x! > minX - nodeRadius &&
+              draggedNode.x! < maxX + nodeRadius &&
+              draggedNode.y! > minY - nodeRadius &&
+              draggedNode.y! < maxY + nodeRadius;
+            
+            if (isApproaching) {
+              // Mark as invaded for visual feedback (red border)
+              invadedGroups.add(groupVis.groupId);
+              
+              // Only expand if NOT a child/descendant of the dragged node's group
+              // This prevents oscillation when dragging parents onto children
+              const isChildGroup = draggedGroupDescendants.has(groupVis.groupId);
+              if (!isChildGroup) {
+                targetGroupForExpansion.add(groupVis.groupId);
+              }
+            }
+          });
+        }
+
         // 0. Pre-pass: Group Cohesion - Pull nodes towards their group's mean position
         // This prevents groups from becoming abnormally large
         const groupCentroids = new Map<string, { x: number; y: number }>();
@@ -805,15 +855,26 @@ export function NetworkView({
             return;
           }
 
-          const padding = 100; // Increased from 60 to accommodate more expanded nodes
+          // Check if this group should expand to accommodate dragged node
+          const shouldExpand = targetGroupForExpansion.has(d.groupId);
+          const basePadding = shouldExpand ? 160 : 100; // Much larger padding when expanding
+          
+          // If expanding, also include the dragged node's position in bounds calculation
+          let nodesToConsider = d.nodes;
+          if (shouldExpand && draggedNode) {
+            // Create a temporary node datum for the dragged node to include in bounds
+            const draggedNodeDatum = { ...draggedNode, x: draggedNode.x!, y: draggedNode.y! };
+            nodesToConsider = [...d.nodes, draggedNodeDatum as NodeDatum];
+          }
+
           const minX =
-            (d3.min(d.nodes, (n) => n.x) as unknown as number) - padding;
+            (d3.min(nodesToConsider, (n) => n.x) as unknown as number) - basePadding;
           const maxX =
-            (d3.max(d.nodes, (n) => n.x) as unknown as number) + padding;
+            (d3.max(nodesToConsider, (n) => n.x) as unknown as number) + basePadding;
           const minY =
-            (d3.min(d.nodes, (n) => n.y) as unknown as number) - padding;
+            (d3.min(nodesToConsider, (n) => n.y) as unknown as number) - basePadding;
           const maxY =
-            (d3.max(d.nodes, (n) => n.y) as unknown as number) + padding;
+            (d3.max(nodesToConsider, (n) => n.y) as unknown as number) + basePadding;
 
           groupBounds.set(d.groupId, { minY, maxY, minX, maxX });
         });
@@ -978,6 +1039,81 @@ export function NetworkView({
             }
           }
         });
+
+        // Fifth pass: During drag, push approached groups away from the dragged node's group
+        // This prevents groups from ever overlapping when dragging between them
+        if (draggedNode && draggedNode.x !== undefined && draggedNode.y !== undefined) {
+          const draggedGroupVis = groupVisualizations.find(
+            (gv) => gv.groupId === draggedNode.groupId
+          );
+          const draggedGroupBounds = draggedGroupVis 
+            ? groupBounds.get(draggedGroupVis.groupId)
+            : null;
+          
+          if (draggedGroupBounds && draggedGroupBounds.maxY !== 0) {
+            // Calculate dragged group's center
+            const draggedCenterX = (draggedGroupBounds.minX + draggedGroupBounds.maxX) / 2;
+            const draggedCenterY = (draggedGroupBounds.minY + draggedGroupBounds.maxY) / 2;
+            
+            // Find all non-child groups that are close to the dragged node
+            groupVisualizations.forEach((targetGroupVis) => {
+              if (targetGroupVis.groupId === draggedNode.groupId) return; // Skip own group
+              if (draggedGroupVis?.allDescendantGroupIds?.includes(targetGroupVis.groupId)) return; // Skip children
+              
+              const targetBounds = groupBounds.get(targetGroupVis.groupId);
+              if (!targetBounds || targetBounds.maxY === 0) return;
+              
+              // Calculate distance between group centers
+              const targetCenterX = (targetBounds.minX + targetBounds.maxX) / 2;
+              const targetCenterY = (targetBounds.minY + targetBounds.maxY) / 2;
+              
+              const dx = targetCenterX - draggedCenterX;
+              const dy = targetCenterY - draggedCenterY;
+              const distance = Math.sqrt(dx * dx + dy * dy);
+              
+              // Calculate group "sizes" (approximate radius)
+              const draggedSize = Math.max(
+                draggedGroupBounds.maxX - draggedGroupBounds.minX,
+                draggedGroupBounds.maxY - draggedGroupBounds.minY
+              ) / 2;
+              const targetSize = Math.max(
+                targetBounds.maxX - targetBounds.minX,
+                targetBounds.maxY - targetBounds.minY
+              ) / 2;
+              
+              // Minimum distance groups should maintain
+              const minDistance = draggedSize + targetSize + 60; // 60px buffer
+              
+              // If groups are too close (or overlapping), push target away
+              if (distance < minDistance && distance > 0) {
+                // Calculate push direction (normalized)
+                const pushX = dx / distance;
+                const pushY = dy / distance;
+                
+                // Calculate how much to push (stronger when closer)
+                const pushAmount = (minDistance - distance) * 0.15;
+                const velocityPush = pushAmount * 0.1;
+                
+                // Get all node IDs for the target group
+                const targetIds = new Set([
+                  targetGroupVis.groupId,
+                  ...targetGroupVis.allDescendantGroupIds,
+                ]);
+                
+                // Push target group nodes away
+                nodesData.forEach((n) => {
+                  if (n.fx !== undefined && n.fx !== null) return; // Don't push dragged node
+                  if (targetIds.has(n.groupId)) {
+                    if (n.x !== undefined) n.x += pushX * pushAmount;
+                    if (n.y !== undefined) n.y += pushY * pushAmount;
+                    if (n.vx !== undefined) n.vx += pushX * velocityPush;
+                    if (n.vy !== undefined) n.vy += pushY * velocityPush;
+                  }
+                });
+              }
+            });
+          }
+        }
 
         // Fifth pass: render the bounding boxes
         groupElementsMerged.each(function (d) {
