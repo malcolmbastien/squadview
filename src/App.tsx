@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { ArchitectView } from "./components/ArchitectView/ArchitectView";
 import { NetworkView } from "./components/NetworkView/NetworkView.tsx";
 import { CardDrawer } from "./components/CardDrawer/CardDrawer";
@@ -25,23 +25,6 @@ function App() {
 
   const { cards, getCard, resetToDefault } = useCardStore();
   const { isDarkMode, toggleDarkMode } = useThemeStore();
-
-  const [dimensions, setDimensions] = useState({
-    width: typeof window !== "undefined" ? window.innerWidth : 1200,
-    height: typeof window !== "undefined" ? window.innerHeight : 800,
-  });
-
-  useEffect(() => {
-    const updateDimensions = () => {
-      setDimensions({
-        width: window.innerWidth,
-        height: window.innerHeight,
-      });
-    };
-
-    window.addEventListener("resize", updateDimensions);
-    return () => window.removeEventListener("resize", updateDimensions);
-  }, []);
 
   const handleAddCard = useCallback((groupId: string, category: Category) => {
     setCreationContext({ groupId, category });
@@ -160,8 +143,6 @@ function App() {
           <ArchitectView onAddCard={handleAddCard} onEditCard={handleEditCard} />
         ) : (
           <NetworkView
-            width={dimensions.width}
-            height={dimensions.height - 64}
             onNodeClick={handleEditCard}
           />
         )}

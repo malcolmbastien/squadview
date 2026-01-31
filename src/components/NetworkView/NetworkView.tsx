@@ -1,41 +1,18 @@
-import { useEffect, useRef, useMemo, useState } from "react";
-import * as d3 from "d3";
-import * as cola from "webcola";
+import { useEffect, useRef, useMemo, useCallback, useState } from "react";
+import cytoscape from "cytoscape";
+import cola from "cytoscape-cola";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
-import {
-  CATEGORY_COLORS,
-  TEAM_TYPE_LABELS,
-} from "@/constants";
-import { CardType, Category, ConnectionDirection } from "@/types";
+import { CATEGORY_COLORS, TEAM_TYPE_LABELS } from "@/constants";
+import { CardType } from "@/types";
 import type { Card } from "@/types";
 
-interface NodeDatum extends cola.Node {
-  id: string;
-  title: string;
-  category: Category;
-  groupId: string;
-  type: CardType;
-  radius: number;
-}
-
-interface LinkDatum {
-  source: NodeDatum | number;
-  target: NodeDatum | number;
-  id: string;
-  description?: string;
-  direction: ConnectionDirection;
-  sourceId: string;
-  targetId: string;
-}
+// Register the cola layout extension
+cola(cytoscape);
 
 interface NetworkViewProps {
-  width?: number;
-  height?: number;
   onNodeClick?: (card: Card) => void;
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  showTierGroups?: boolean;
 }
 
 interface TooltipState {
@@ -52,35 +29,42 @@ const TYPE_ICONS: Record<CardType, string> = {
   [CardType.WORK]: "dashboard",
 };
 
+const TYPE_LABELS: Record<CardType, string> = {
+  [CardType.TEAM]: "Team",
+  [CardType.RITUAL]: "Ritual",
+  [CardType.DEMAND]: "Demand",
+  [CardType.WORK_ITEM]: "Work Item",
+  [CardType.WORK]: "Work",
+};
+
 // Colors for light/dark mode
 const COLORS = {
   light: {
     background: "#f8fafc",
-    linkStroke: "#cbd5e1",
-    linkOpacity: 0.4,
+    edgeStroke: "#94a3b8",
+    edgeOpacity: 0.6,
     nodeStroke: "#ffffff",
-    labelFill: "#475569",
+    labelFill: "#334155",
+    parentFill: "#f1f5f9",
+    parentStroke: "#cbd5e1",
   },
   dark: {
     background: "#0f172a",
-    linkStroke: "#475569",
-    linkOpacity: 0.6,
+    edgeStroke: "#475569",
+    edgeOpacity: 0.8,
     nodeStroke: "#1e293b",
-    labelFill: "#cbd5e1",
+    labelFill: "#e2e8f0",
+    parentFill: "#1e293b",
+    parentStroke: "#334155",
   },
 };
 
-export function NetworkView({
-  width = 800,
-  height = 600,
-  onNodeClick,
-}: NetworkViewProps) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const containerRef = useRef<SVGGElement>(null);
-  const layoutRef = useRef<any>(null); // Type 'any' for Cola adaptor
-  const nodesRef = useRef<NodeDatum[]>([]);
-  const zoomRef = useRef<any>(null);
-  
+// cytoscape-cola is registered below - it has no type declarations
+
+export function NetworkView({ onNodeClick }: NetworkViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const cyRef = useRef<cytoscape.Core | null>(null);
+  const layoutRef = useRef<cytoscape.Layouts | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
   const cardsMap = useCardStore((state) => state.cards);
@@ -94,389 +78,450 @@ export function NetworkView({
   const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
   const connections = useMemo(
     () => Array.from(connectionsMap.values()),
-    [connectionsMap]
+    [connectionsMap],
   );
 
-  // Main Effect: Cola Layout
-  useEffect(() => {
-    if (!svgRef.current || !containerRef.current) return;
+  // Build Cytoscape elements (nodes and edges)
+  const elements = useMemo(() => {
+    const nodes: cytoscape.ElementDefinition[] = [];
+    const edges: cytoscape.ElementDefinition[] = [];
 
-    const svg = d3.select(svgRef.current);
-    const container = d3.select(containerRef.current);
+    // Create parent nodes for groups
+    const allGroups = Array.from(groupsMap.values());
 
-    // Initialize Cola if not exists
-    if (!layoutRef.current) {
-      layoutRef.current = cola.d3adaptor(d3)
-        .linkDistance(120)
-        .avoidOverlaps(true)
-        .handleDisconnected(true);
-        
-      // Zoom behavior
-      const zoom = d3.zoom<SVGSVGElement, unknown>()
-        .scaleExtent([0.1, 4])
-        .on("zoom", (event) => {
-          container.attr("transform", event.transform);
+    // First pass: identify which groups are actually used (have cards or child groups)
+    const usedGroupIds = new Set<string>();
+
+    // Mark groups that have cards
+    cards.forEach((card) => {
+      if (card.groupId) {
+        usedGroupIds.add(card.groupId);
+        // Also mark all parent groups as used
+        let currentGroupId = card.groupId;
+        while (currentGroupId) {
+          const group = groupsMap.get(currentGroupId);
+          if (group?.parentId) {
+            usedGroupIds.add(group.parentId);
+            currentGroupId = group.parentId;
+          } else {
+            break;
+          }
+        }
+      }
+    });
+
+    // Mark groups that have child groups
+    allGroups.forEach((group) => {
+      if (group.parentId) {
+        usedGroupIds.add(group.parentId);
+      }
+    });
+
+    // Create compound parent nodes for groups
+    // Sort groups by parentId to ensure parents are created before children
+    const sortedGroups = [...allGroups].sort((a, b) => {
+      if (a.parentId && !b.parentId) return 1;
+      if (!a.parentId && b.parentId) return -1;
+      return 0;
+    });
+
+    sortedGroups.forEach((group) => {
+      // Only create parent nodes for groups that are actually used
+      if (!usedGroupIds.has(group.id)) return;
+
+      nodes.push({
+        data: {
+          id: `group-${group.id}`,
+          label: group.name,
+          color: group.color,
+          // Use 'parent' property for compound nodes in Cytoscape
+          parent: group.parentId ? `group-${group.parentId}` : undefined,
+        },
+        classes: "parent",
+      });
+    });
+
+    // Create child nodes for cards
+    cards.forEach((card) => {
+      const connectionCount = getConnections(card.id).length;
+      const radius = 24 + connectionCount * 1.5;
+
+      nodes.push({
+        data: {
+          id: card.id,
+          label: card.title,
+          type: card.type,
+          category: card.category,
+          color: CATEGORY_COLORS[card.category]?.primary || "#94a3b8",
+          radius: radius,
+          parent: card.groupId ? `group-${card.groupId}` : undefined,
+          cardData: card,
+        },
+        classes: "child",
+      });
+    });
+
+    // Create edges for connections
+    connections.forEach((conn) => {
+      const sourceCard = cardsMap.get(conn.sourceCardId);
+      const targetCard = cardsMap.get(conn.targetCardId);
+
+      if (sourceCard && targetCard) {
+        edges.push({
+          data: {
+            id: conn.id,
+            source: conn.sourceCardId,
+            target: conn.targetCardId,
+            direction: conn.direction,
+            description: conn.description,
+          },
         });
-      
-      zoomRef.current = zoom;
-      svg.call(zoom as any);
-      
-      // Set initial transform to identity - the viewBox handles the scaling
-      // Nodes are positioned relative to viewBox coordinates (0,0) to (width,height)
-      svg.call(zoom.transform, d3.zoomIdentity);
+      }
+    });
+
+    return [...nodes, ...edges];
+  }, [cards, connections, groupsMap, cardsMap, getConnections]);
+
+  // Initialize Cytoscape
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    // Clean up existing instance
+    if (cyRef.current) {
+      cyRef.current.destroy();
     }
 
-    const d3cola = layoutRef.current;
-    d3cola.size([width, height]);
-    
-    // --- Data Preparation ---
-
-    // 1. Nodes
-    const existingNodesById = new Map(nodesRef.current.map(n => [n.id, n]));
-    
-    // Use viewBox dimensions (width/height props) for initial positioning
-    // since we're using viewBox on the SVG now
-    const viewBoxWidth = width;
-    const viewBoxHeight = height;
-
-    const nodes: NodeDatum[] = cards.map((card, i) => {
-        const existing = existingNodesById.get(card.id);
-        
-        const x = existing?.x;
-        const y = existing?.y;
-        
-        // Size for overlap avoidance
-        const radius = 24 + getConnections(card.id).length * 1.5;
-        
-        // Start at viewBox center with small random jitter to prevent perfect overlap
-        const startX = x ?? viewBoxWidth / 2 + (Math.random() - 0.5) * 100;
-        const startY = y ?? viewBoxHeight / 2 + (Math.random() - 0.5) * 100;
-        
-        let node: NodeDatum;
-        if (existing) {
-            node = existing;
-            // Only set position if it doesn't have one yet
-            if (node.x == null || node.y == null) {
-                node.x = startX;
-                node.y = startY;
-            }
-        } else {
-            node = {
-                ...card,
-                x: startX,
-                y: startY,
-                width: radius * 2 + 10,
-                height: radius * 2 + 10,
-                index: i,
-                radius: radius,
-            } as NodeDatum;
-        }
-        
-        Object.assign(node, card);
-        node.radius = radius;
-        node.width = radius * 2 + 10;
-        node.height = radius * 2 + 10;
-        
-        return node;
+    const cy = cytoscape({
+      container: containerRef.current,
+      elements: elements,
+      style: [
+        {
+          selector: "node.child",
+          style: {
+            "background-color": "data(color)",
+            "border-width": 3,
+            "border-color": isDarkMode ? "#1e293b" : "#ffffff",
+            width: "data(radius)",
+            height: "data(radius)",
+            label: "data(label)",
+            "font-size": "10px",
+            "font-weight": "bold",
+            "text-valign": "bottom",
+            "text-halign": "center",
+            "text-margin-y": 8,
+            color: themeColors.labelFill,
+            "text-background-color": isDarkMode ? "#0f172a" : "#f8fafc",
+            "text-background-opacity": 0.9,
+            "text-background-padding": "2px",
+            "text-background-shape": "roundrectangle",
+          },
+        },
+        {
+          selector: "node.parent",
+          style: {
+            "background-color": (ele: cytoscape.NodeSingular) => {
+              const color = ele.data("color");
+              if (!color) return themeColors.parentFill;
+              // Blend with white at 94% to create very soft pastel fill
+              const hex = color.replace("#", "");
+              const r = parseInt(hex.substring(0, 2), 16);
+              const g = parseInt(hex.substring(2, 4), 16);
+              const b = parseInt(hex.substring(4, 6), 16);
+              const blendedR = Math.round(r * 0.06 + 255 * 0.94);
+              const blendedG = Math.round(g * 0.06 + 255 * 0.94);
+              const blendedB = Math.round(b * 0.06 + 255 * 0.94);
+              return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+            },
+            "border-width": 2,
+            "border-color": (ele: cytoscape.NodeSingular) =>
+              ele.data("color") || themeColors.parentStroke,
+            "border-style": "dashed",
+            label: "data(label)",
+            "font-size": "11px",
+            "font-weight": "bold",
+            "text-valign": "top",
+            "text-halign": "center",
+            "text-margin-y": -10,
+            color: (ele: cytoscape.NodeSingular) =>
+              ele.data("color") || themeColors.labelFill,
+            "text-transform": "uppercase",
+            "text-background-opacity": 0,
+            padding: "30px",
+          },
+        },
+        {
+          selector: "edge",
+          style: {
+            width: 2,
+            "line-color": themeColors.edgeStroke,
+            "target-arrow-color": themeColors.edgeStroke,
+            "source-arrow-color": themeColors.edgeStroke,
+            "curve-style": "bezier",
+            opacity: themeColors.edgeOpacity,
+            // Edge labels
+            label: "data(description)",
+            "font-size": "9px",
+            "font-weight": "normal",
+            color: themeColors.labelFill,
+            "text-background-color": isDarkMode ? "#0f172a" : "#f8fafc",
+            "text-background-opacity": 0.9,
+            "text-background-padding": "2px",
+            "text-background-shape": "roundrectangle",
+            "text-margin-y": -5,
+            // Arrow styling - defaults that specific selectors will override
+            "arrow-scale": 1.5,
+            "target-arrow-fill": "filled",
+            "source-arrow-fill": "filled",
+            "target-arrow-shape": "none",
+            "source-arrow-shape": "none",
+            "target-distance-from-node": 8,
+            "source-distance-from-node": 8,
+          },
+        },
+        {
+          selector: "edge[direction = 'inbound']",
+          style: {
+            "target-arrow-shape": "triangle",
+            "source-arrow-shape": "none",
+          },
+        },
+        {
+          selector: "edge[direction = 'outbound']",
+          style: {
+            "source-arrow-shape": "triangle",
+            "target-arrow-shape": "none",
+          },
+        },
+        {
+          selector: "edge[direction = 'bidirectional']",
+          style: {
+            "target-arrow-shape": "triangle",
+            "source-arrow-shape": "triangle",
+            "target-distance-from-node": 5,
+            "source-distance-from-node": 5,
+          },
+        },
+        {
+          selector: "edge[!description]",
+          style: {
+            label: "", // Hide label if no description
+          },
+        },
+        {
+          selector: ":selected",
+          style: {
+            "border-width": 4,
+            "border-color": "#fbbf24",
+          },
+        },
+        {
+          selector: ".highlighted",
+          style: {
+            "border-width": 4,
+            "border-color": "#fbbf24",
+            "transition-property": "border-width, border-color",
+            "transition-duration": 0.3,
+          },
+        },
+      ],
+      minZoom: 0.1,
+      maxZoom: 4,
     });
 
-    nodesRef.current = nodes;
-    const nodeIndexById = new Map(nodes.map((n, i) => [n.id, i]));
+    cyRef.current = cy;
 
-    // 2. Links
-    const links: LinkDatum[] = connections.map(conn => {
-        return {
-            source: nodeIndexById.get(conn.sourceCardId)!,
-            target: nodeIndexById.get(conn.targetCardId)!,
-            id: conn.id,
-            sourceId: conn.sourceCardId,
-            targetId: conn.targetCardId,
-            direction: conn.direction,
-            description: conn.description
-        };
-    }).filter(l => l.source !== undefined && l.target !== undefined);
-
-    // 3. Groups
-    const allGroups = Array.from(groupsMap.values());
-    
-    const colaGroups: any[] = allGroups.map(g => ({
-        id: g.id,
-        name: g.name,
-        color: g.color,
-        leaves: [],
-        groups: [],
-        padding: 40
-    }));
-    
-    const groupIndexById = new Map(colaGroups.map((g, i) => [g.id, i]));
-    
-    // Populate leaves
-    nodes.forEach((n, i) => {
-        if (n.groupId && groupIndexById.has(n.groupId)) {
-            const gIndex = groupIndexById.get(n.groupId)!;
-            colaGroups[gIndex].leaves.push(i);
-        }
+    // Start the cola layout manually and store reference
+    const layout = cy.layout({
+      name: "cola",
+      infinite: true,
+      fit: false,
+      padding: 50,
+      nodeSpacing: 40,
+      edgeLength: 120,
+      maxSimulationTime: 3000,
+      ungrabifyWhileSimulating: false,
+      avoidOverlap: true,
+      handleDisconnected: true,
+      animate: true,
+      refresh: 1,
+      randomize: true,
+      // Flow configuration for compound nodes
+      //flow: { axis: "y", minSeparation: 60 },
+      flow: undefined,
+      alignment: "center",
+      gapInequalities: undefined,
+      centerGraph: true,
+    } as cytoscape.LayoutOptions & {
+      flow?: { axis: "x" | "y"; minSeparation: number };
+      alignment?: string;
+      gapInequalities?: unknown;
+      centerGraph?: boolean;
     });
-    
-    // Populate hierarchy
-    allGroups.forEach((g) => {
-        if (g.parentId && groupIndexById.has(g.parentId)) {
-            const parentIndex = groupIndexById.get(g.parentId)!;
-            const childIndex = groupIndexById.get(g.id)!;
-            colaGroups[parentIndex].groups.push(childIndex);
-        }
-    });
-    
-    // --- Update Simulation ---
-    
-    d3cola
-        .nodes(nodes)
-        .links(links)
-        .groups(colaGroups)
-        .jaccardLinkLengths(100, 0.7)
-        .symmetricDiffLinkLengths(12)
-        .start(50, 60, 40); // More iterations to let the graph spread out
 
-    // --- Custom Drag Handler ---
-    const drag = d3.drag<any, any>()
-        .subject((d) => ({ x: d.x, y: d.y }))
-        .on("start", (event, d) => {
-            event.sourceEvent.stopPropagation();
-            d3cola.stop();
-            if (d.leaves) { // Group
-                d.leaves.forEach((i: number) => {
-                    const leaf = nodesRef.current[i];
-                    if (!leaf) return;
-                    // @ts-expect-error cola node fixed property not in type
-                    leaf.fixed |= 1;
-                    leaf.fx = leaf.x;
-                    leaf.fy = leaf.y;
-                });
-            } else { // Node
-                // @ts-expect-error cola node fixed property not in type
-                d.fixed |= 1;
-                d.fx = d.x;
-                d.fy = d.y;
-            }
-        })
-        .on("drag", (event, d) => {
-            d3cola.resume(); 
-            if (d.leaves) {
-                const dx = event.dx;
-                const dy = event.dy;
-                d.leaves.forEach((i: number) => {
-                    const leaf = nodesRef.current[i];
-                    if (!leaf) return;
-                    leaf.x += dx;
-                    leaf.y += dy;
-                    leaf.px = leaf.x;
-                    leaf.py = leaf.y;
-                    leaf.fx = leaf.x;
-                    leaf.fy = leaf.y;
-                });
-            } else {
-                d.x = event.x;
-                d.y = event.y;
-                d.px = event.x;
-                d.py = event.y;
-                d.fx = event.x;
-                d.fy = event.y;
-            }
-        })
-        .on("end", (_event, d) => {
-            if (d.leaves) {
-                d.leaves.forEach((i: number) => {
-                    const leaf = nodesRef.current[i];
-                    if (!leaf) return;
-                    // @ts-expect-error cola node fixed property not in type
-                    leaf.fixed &= ~1;
-                    leaf.fx = null;
-                    leaf.fy = null;
-                });
-            } else {
-                // @ts-expect-error cola node fixed property not in type
-                d.fixed &= ~1;
-                d.fx = null;
-                d.fy = null;
-            }
-            d3cola.alpha(0.1).start();
-        });
+    layoutRef.current = layout;
+    layout.run();
 
-    // --- Rendering ---
-    
-    // 1. Groups (Rects)
-    let groupLayer = container.select("g.groups");
-    if (groupLayer.empty()) groupLayer = container.insert("g", ":first-child").attr("class", "groups");
-    
-    const group = groupLayer.selectAll<SVGGElement, any>("g.group")
-        .data(colaGroups, (d: any) => d.id);
-        
-    group.exit().remove();
-    
-    const groupEnter = group.enter().append("g").attr("class", "group");
-    
-    groupEnter.append("rect")
-        .attr("rx", 16).attr("ry", 16)
-        .style("stroke-width", 2)
-        .style("fill-opacity", 0.1)
-        .call(drag);
-        
-    groupEnter.append("text")
-        .attr("class", "group-label")
-        .style("text-anchor", "middle")
-        .style("font-size", "11px")
-        .style("font-weight", "900")
-        .style("text-transform", "uppercase")
-        .style("pointer-events", "none");
-        
-    // @ts-expect-error d3 selection merge type mismatch
-    const groupMerged: any = groupEnter.merge(group);
-    
-    groupMerged.select("rect")
-        .style("stroke", (d: any) => d.color)
-        .style("fill", (d: any) => d.color);
-        
-    groupMerged.select("text")
-        .text((d: any) => d.name)
-        .style("fill", (d: any) => d.color);
-
-    // 2. Links
-    let linkLayer = container.select("g.links");
-    if (linkLayer.empty()) linkLayer = container.append("g").attr("class", "links");
-    
-    const link = linkLayer.selectAll<SVGLineElement, LinkDatum>("line")
-        .data(links, (d: LinkDatum) => d.id);
-        
-    link.exit().remove();
-    const linkEnter = link.enter().append("line")
-        .attr("stroke-width", 2);
-        
-    // @ts-expect-error d3 selection merge type mismatch
-    const linkMerged: any = linkEnter.merge(link);
-
-    // 3. Nodes
-    let nodeLayer = container.select("g.nodes");
-    if (nodeLayer.empty()) nodeLayer = container.append("g").attr("class", "nodes");
-    
-    const node = nodeLayer.selectAll<SVGGElement, NodeDatum>("g.node")
-        .data(nodes, (d: NodeDatum) => d.id);
-        
-    node.exit().remove();
-    
-    const nodeEnter = node.enter().append("g")
-        .attr("class", "node")
-        .call(drag);
-        
-    nodeEnter.append("circle")
-        .attr("class", "visible")
-        .attr("stroke-width", 2.5);
-        
-    nodeEnter.append("text")
-        .attr("class", "material-icons")
-        .attr("text-anchor", "middle")
-        .attr("dominant-baseline", "middle");
-        
-    nodeEnter.append("text")
-        .attr("class", "label")
-        .attr("text-anchor", "middle")
-        .attr("font-size", "9px")
-        .attr("font-weight", "800")
-        .attr("dy", 12);
-        
-    // @ts-expect-error d3 selection merge type mismatch
-    const nodeMerged: any = nodeEnter.merge(node);
-    
-    // Update Node Visuals
-    nodeMerged.select("circle")
-        .attr("r", (d: NodeDatum) => d.radius)
-        .attr("fill", (d: NodeDatum) => CATEGORY_COLORS[d.category]?.primary || "#94a3b8")
-        .attr("stroke", themeColors.nodeStroke);
-        
-    nodeMerged.select(".material-icons")
-        .text((d: NodeDatum) => TYPE_ICONS[d.type])
-        .attr("fill", "#fff")
-        .attr("font-size", (d: NodeDatum) => `${d.radius * 0.8}px`);
-        
-    nodeMerged.select(".label")
-        .text((d: NodeDatum) => d.title)
-        .attr("dy", (d: NodeDatum) => d.radius + 14)
-        .attr("fill", themeColors.labelFill);
-
-    // Simple centering - nodes start at center of viewBox with initial transform
-
-    // --- Tick Handler ---
-    d3cola.on("tick", () => {
-        nodeMerged.attr("transform", (d: NodeDatum) => `translate(${d.x},${d.y})`);
-        
-        linkMerged
-            .attr("x1", (d: LinkDatum) => (d.source as NodeDatum).x)
-            .attr("y1", (d: LinkDatum) => (d.source as NodeDatum).y)
-            .attr("x2", (d: LinkDatum) => (d.target as NodeDatum).x)
-            .attr("y2", (d: LinkDatum) => (d.target as NodeDatum).y)
-            .attr("stroke", themeColors.linkStroke)
-            .attr("stroke-opacity", themeColors.linkOpacity);
-            
-        groupMerged.select("rect")
-            .attr("x", (d: any) => d.bounds ? d.bounds.x : 0)
-            .attr("y", (d: any) => d.bounds ? d.bounds.y : 0)
-            .attr("width", (d: any) => d.bounds ? d.bounds.width() : 0)
-            .attr("height", (d: any) => d.bounds ? d.bounds.height() : 0);
-            
-        groupMerged.select("text")
-            .attr("x", (d: any) => d.bounds ? d.bounds.x + d.bounds.width()/2 : 0)
-            .attr("y", (d: any) => d.bounds ? d.bounds.y + 20 : 0);
-    });
-    
-    // Interactions
-    nodeMerged.on("click", (e: any, d: NodeDatum) => {
-        e.stopPropagation();
-        const card = cardsMap.get(d.id);
-        if (card && onNodeClick) onNodeClick(card);
-    });
-    
-    // Mouseover logic...
-    nodeMerged.on("mouseover", (e: any, d: NodeDatum) => {
-        const card = cardsMap.get(d.id);
-        if (card) {
-            setTooltip({
-                card,
-                x: e.clientX,
-                y: e.clientY
-            });
-        }
-    }).on("mouseout", () => {
-        setTooltip(null);
-    });
-    
-    return () => {
-        d3cola.stop();
+    // Event handlers with guards to check if cytoscape instance is still valid
+    const handleTap = (evt: cytoscape.EventObject) => {
+      if (!cyRef.current || cyRef.current.destroyed()) return;
+      const node = evt.target;
+      const card = node.data("cardData") as Card;
+      if (card && onNodeClick) {
+        onNodeClick(card);
+      }
     };
-    
-  }, [cards, connections, groupsMap, width, height, isDarkMode, themeColors]);
+
+    const handleMouseOver = (evt: cytoscape.EventObject) => {
+      if (!cyRef.current || cyRef.current.destroyed()) return;
+      const node = evt.target;
+      const card = node.data("cardData") as Card;
+      if (card) {
+        const renderedPosition = node.renderedPosition();
+        const containerRect = containerRef.current?.getBoundingClientRect();
+        if (containerRect) {
+          setTooltip({
+            card,
+            x: containerRect.left + renderedPosition.x,
+            y: containerRect.top + renderedPosition.y,
+          });
+        }
+      }
+    };
+
+    const handleMouseOut = () => {
+      if (!cyRef.current || cyRef.current.destroyed()) return;
+      setTooltip(null);
+    };
+
+    cy.on("tap", "node.child", handleTap);
+    cy.on("mouseover", "node.child", handleMouseOver);
+    cy.on("mouseout", "node.child", handleMouseOut);
+
+    // Cleanup
+    return () => {
+      // Clear tooltip state
+      setTooltip(null);
+
+      // Remove event listeners before destroying
+      cy.off("tap", "node.child", handleTap);
+      cy.off("mouseover", "node.child", handleMouseOver);
+      cy.off("mouseout", "node.child", handleMouseOut);
+
+      // Stop the layout first to prevent it from accessing destroyed elements
+      if (layoutRef.current) {
+        layoutRef.current.stop();
+        layoutRef.current = null;
+      }
+
+      // Check if instance exists and is valid before destroying
+      if (cyRef.current && !cyRef.current.destroyed()) {
+        cyRef.current.destroy();
+      }
+      cyRef.current = null;
+    };
+  }, [elements, isDarkMode, themeColors, onNodeClick]);
+
+  // Update styles when theme changes
+  useEffect(() => {
+    if (!cyRef.current) return;
+
+    const cy = cyRef.current;
+    cy.style()
+      .selector("node.child")
+      .style({
+        "border-color": isDarkMode ? "#1e293b" : "#ffffff",
+        color: themeColors.labelFill,
+        "text-background-color": isDarkMode ? "#0f172a" : "#f8fafc",
+      })
+      .selector("node.parent")
+      .style({
+        "background-color": (ele: cytoscape.NodeSingular) => {
+          const color = ele.data("color");
+          if (!color) return themeColors.parentFill;
+          // Blend with white at 94% to create very soft pastel fill
+          const hex = color.replace("#", "");
+          const r = parseInt(hex.substring(0, 2), 16);
+          const g = parseInt(hex.substring(2, 4), 16);
+          const b = parseInt(hex.substring(4, 6), 16);
+          const blendedR = Math.round(r * 0.06 + 255 * 0.94);
+          const blendedG = Math.round(g * 0.06 + 255 * 0.94);
+          const blendedB = Math.round(b * 0.06 + 255 * 0.94);
+          return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+        },
+        "border-color": (ele: cytoscape.NodeSingular) =>
+          ele.data("color") || themeColors.parentStroke,
+        color: (ele: cytoscape.NodeSingular) =>
+          ele.data("color") || themeColors.labelFill,
+      })
+      .selector("edge")
+      .style({
+        "line-color": themeColors.edgeStroke,
+        "target-arrow-color": themeColors.edgeStroke,
+        "source-arrow-color": themeColors.edgeStroke,
+        opacity: themeColors.edgeOpacity,
+        color: themeColors.labelFill,
+        "text-background-color": isDarkMode ? "#0f172a" : "#f8fafc",
+      })
+      .update();
+  }, [isDarkMode, themeColors]);
 
   // Render helpers
   const renderMetadata = (card: Card) => {
     const meta = card.metadata;
     if (!meta) return null;
     return (
-        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/50 space-y-1">
-            {meta.teamType && <span className="block text-[8px] font-bold uppercase text-slate-400">Team Type</span>}
-            {meta.teamType && <span className="block text-[10px] text-slate-600 dark:text-slate-300">{TEAM_TYPE_LABELS[meta.teamType]}</span>}
-        </div>
+      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700/50 space-y-1">
+        {meta.teamType && (
+          <span className="block text-[8px] font-bold uppercase text-slate-400">
+            Team Type
+          </span>
+        )}
+        {meta.teamType && (
+          <span className="block text-[10px] text-slate-600 dark:text-slate-300">
+            {TEAM_TYPE_LABELS[meta.teamType]}
+          </span>
+        )}
+      </div>
     );
   };
 
+  const handleResetView = useCallback(() => {
+    if (cyRef.current) {
+      cyRef.current.animate({
+        fit: {
+          eles: cyRef.current.elements(),
+          padding: 50,
+        },
+        duration: 300,
+      });
+    }
+  }, []);
+
+  // Get a sample color from CATEGORY_COLORS for the legend
+  const legendColor = useMemo(() => {
+    const firstCategory = Object.values(CATEGORY_COLORS)[0];
+    return firstCategory?.primary || "#94a3b8";
+  }, []);
+
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="xMidYMid meet"
-        style={{ width: "100%", height: "100%", background: themeColors.background, borderRadius: "12px" }}
-      >
-        <g ref={containerRef} />
-      </svg>
-      
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        background: themeColors.background,
+        borderRadius: "12px",
+        overflow: "hidden",
+      }}
+    >
+      <div
+        ref={containerRef}
+        style={{
+          width: "100%",
+          height: "100%",
+        }}
+      />
+
       {/* Tooltip */}
       {tooltip && (
         <div
@@ -490,26 +535,48 @@ export function NetworkView({
             <h4 className="text-xs font-black uppercase text-slate-900 dark:text-white leading-tight">
               {tooltip.card.title}
             </h4>
+            <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+              {TYPE_LABELS[tooltip.card.type]}
+            </div>
             {renderMetadata(tooltip.card)}
           </div>
         </div>
       )}
-      
+
       {/* Controls */}
       <div className="absolute top-4 right-4 flex flex-col gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm z-10">
-          <button
-            onClick={() => {
-                if (zoomRef.current && svgRef.current && containerRef.current) {
-                    d3.select(svgRef.current)
-                    .transition().duration(300)
-                    .call(zoomRef.current.transform, d3.zoomIdentity);
-                }
-            }}
-            className="w-8 h-8 flex items-center justify-center bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded hover:bg-slate-50 text-slate-600 dark:text-slate-200"
-            title="Reset View"
-          >
-            <span className="material-icons text-lg">restart_alt</span>
-          </button>
+        <button
+          onClick={handleResetView}
+          className="w-8 h-8 flex items-center justify-center bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded hover:bg-slate-50 text-slate-600 dark:text-slate-200"
+          title="Reset View"
+        >
+          <span className="material-icons text-lg">restart_alt</span>
+        </button>
+      </div>
+
+      {/* Legend */}
+      <div className="absolute bottom-4 left-4 bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm p-3 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm z-10">
+        <h5 className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
+          Node Types
+        </h5>
+        <div className="space-y-1.5">
+          {Object.entries(TYPE_ICONS).map(([type, icon]) => {
+            const cardType = type as CardType;
+            return (
+              <div key={type} className="flex items-center gap-2">
+                <span
+                  className="material-icons text-sm"
+                  style={{ color: legendColor }}
+                >
+                  {icon}
+                </span>
+                <span className="text-[10px] text-slate-600 dark:text-slate-300">
+                  {TYPE_LABELS[cardType]}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
