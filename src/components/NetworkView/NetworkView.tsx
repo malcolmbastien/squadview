@@ -279,26 +279,33 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
           },
         },
         {
-          selector: "edge[direction = 'inbound']",
+          selector: "edge[direction = 'SOURCE_TO_TARGET']",
           style: {
             "target-arrow-shape": "triangle",
             "source-arrow-shape": "none",
           },
         },
         {
-          selector: "edge[direction = 'outbound']",
+          selector: "edge[direction = 'TARGET_TO_SOURCE']",
           style: {
             "source-arrow-shape": "triangle",
             "target-arrow-shape": "none",
           },
         },
         {
-          selector: "edge[direction = 'bidirectional']",
+          selector: "edge[direction = 'BIDIRECTIONAL']",
           style: {
             "target-arrow-shape": "triangle",
             "source-arrow-shape": "triangle",
             "target-distance-from-node": 5,
             "source-distance-from-node": 5,
+          },
+        },
+        {
+          selector: "edge[direction = 'NEUTRAL']",
+          style: {
+            "target-arrow-shape": "none",
+            "source-arrow-shape": "none",
           },
         },
         {
