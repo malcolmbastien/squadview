@@ -222,15 +222,25 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
             "background-color": (ele: cytoscape.NodeSingular) => {
               const color = ele.data("color");
               if (!color) return themeColors.parentFill;
-              // Blend with white at 94% to create very soft pastel fill
+              // Blend group color with background for appropriate contrast
               const hex = color.replace("#", "");
               const r = parseInt(hex.substring(0, 2), 16);
               const g = parseInt(hex.substring(2, 4), 16);
               const b = parseInt(hex.substring(4, 6), 16);
-              const blendedR = Math.round(r * 0.06 + 255 * 0.94);
-              const blendedG = Math.round(g * 0.06 + 255 * 0.94);
-              const blendedB = Math.round(b * 0.06 + 255 * 0.94);
-              return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+              if (isDarkMode) {
+                // In dark mode: blend with dark background (#0f172a)
+                const bgR = 15, bgG = 23, bgB = 42;
+                const blendedR = Math.round(r * 0.15 + bgR * 0.85);
+                const blendedG = Math.round(g * 0.15 + bgG * 0.85);
+                const blendedB = Math.round(b * 0.15 + bgB * 0.85);
+                return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+              } else {
+                // In light mode: blend with white at 94%
+                const blendedR = Math.round(r * 0.06 + 255 * 0.94);
+                const blendedG = Math.round(g * 0.06 + 255 * 0.94);
+                const blendedB = Math.round(b * 0.06 + 255 * 0.94);
+                return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+              }
             },
             "border-width": 2,
             "border-color": (ele: cytoscape.NodeSingular) =>
@@ -348,14 +358,15 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
       maxSimulationTime: 3000,
       ungrabifyWhileSimulating: false,
       avoidOverlap: true,
+      nodeDimensionsIncludeLabels: false,
       handleDisconnected: true,
       animate: true,
       refresh: 1,
-      randomize: true,
+      randomize: false,
       // Flow configuration for compound nodes
       //flow: { axis: "y", minSeparation: 60 },
       flow: undefined,
-      alignment: "center",
+      alignment: undefined,
       gapInequalities: undefined,
       centerGraph: true,
     } as cytoscape.LayoutOptions & {
@@ -445,15 +456,25 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
         "background-color": (ele: cytoscape.NodeSingular) => {
           const color = ele.data("color");
           if (!color) return themeColors.parentFill;
-          // Blend with white at 94% to create very soft pastel fill
+          // Blend group color with background for appropriate contrast
           const hex = color.replace("#", "");
           const r = parseInt(hex.substring(0, 2), 16);
           const g = parseInt(hex.substring(2, 4), 16);
           const b = parseInt(hex.substring(4, 6), 16);
-          const blendedR = Math.round(r * 0.06 + 255 * 0.94);
-          const blendedG = Math.round(g * 0.06 + 255 * 0.94);
-          const blendedB = Math.round(b * 0.06 + 255 * 0.94);
-          return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+          if (isDarkMode) {
+            // In dark mode: blend with dark background (#0f172a)
+            const bgR = 15, bgG = 23, bgB = 42;
+            const blendedR = Math.round(r * 0.15 + bgR * 0.85);
+            const blendedG = Math.round(g * 0.15 + bgG * 0.85);
+            const blendedB = Math.round(b * 0.15 + bgB * 0.85);
+            return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+          } else {
+            // In light mode: blend with white at 94%
+            const blendedR = Math.round(r * 0.06 + 255 * 0.94);
+            const blendedG = Math.round(g * 0.06 + 255 * 0.94);
+            const blendedB = Math.round(b * 0.06 + 255 * 0.94);
+            return `rgb(${blendedR}, ${blendedG}, ${blendedB})`;
+          }
         },
         "border-color": (ele: cytoscape.NodeSingular) =>
           ele.data("color") || themeColors.parentStroke,
