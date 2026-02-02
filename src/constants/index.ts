@@ -136,6 +136,13 @@ export const WORK_ITEM_TYPE_LABELS = {
   [WorkItemType.BUG_FIX]: 'Bug Fix',
 } as const;
 
+// Layout Constants
+export const LAYOUT_CONSTANTS = {
+  DEFAULT_EDGE_LENGTH: 120,
+  MIN_EDGE_LENGTH: 80,
+  D3_FORCE_DISTANCE: 100,
+} as const;
+
 // Default tier configurations
 export const DEFAULT_TIERS = [
   {

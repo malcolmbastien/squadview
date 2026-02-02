@@ -5,7 +5,7 @@ import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
-import { CATEGORY_COLORS } from "@/constants";
+import { CATEGORY_COLORS, LAYOUT_CONSTANTS } from "@/constants";
 import type { Card, Connection } from "@/types";
 
 interface WebColaViewProps {
@@ -129,7 +129,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         groupArray.push({
           id: groupData.id,
           leaves: [],
-          padding: 20, // Slightly more padding like the example
+          padding: 35, // Increased padding to allow for a gap between group boundaries
         });
       }
     });
@@ -232,7 +232,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
     // Setup cola exactly like working example
     const d3cola = cola
       .d3adaptor(d3)
-      .linkDistance(120) // Slightly more space
+      .linkDistance(LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH) // Slightly more space
       .avoidOverlaps(true)
       .handleDisconnected(true)
       .size([width, height]);
@@ -246,7 +246,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
 
     // Use Jaccard link lengths for more natural group clustering
     // This is common in the hierarchical examples
-    d3cola.jaccardLinkLengths(100, 0.7);
+    d3cola.jaccardLinkLengths(LAYOUT_CONSTANTS.D3_FORCE_DISTANCE, 0.7);
 
     // Create a categorical color scale for groups to ensure they are distinct
     const colorScale = d3.scaleOrdinal(d3.schemeTableau10);
@@ -491,10 +491,10 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         .attr("y", (d: any) => d.y - d.height / 2 + pad);
 
       group
-        .attr("x", (d: any) => d.bounds?.x || 0)
-        .attr("y", (d: any) => d.bounds?.y || 0)
-        .attr("width", (d: any) => d.bounds?.width() || 0)
-        .attr("height", (d: any) => d.bounds?.height() || 0);
+        .attr("x", (d: any) => (d.bounds?.x || 0) + 15)
+        .attr("y", (d: any) => (d.bounds?.y || 0) + 15)
+        .attr("width", (d: any) => Math.max(0, (d.bounds?.width() || 0) - 30))
+        .attr("height", (d: any) => Math.max(0, (d.bounds?.height() || 0) - 30));
 
       label.attr("x", (d: any) => d.x).attr("y", (d: any) => d.y + 4);
     });

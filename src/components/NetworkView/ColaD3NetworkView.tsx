@@ -4,7 +4,7 @@ import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
-import { CATEGORY_COLORS } from "@/constants";
+import { CATEGORY_COLORS, LAYOUT_CONSTANTS } from "@/constants";
 import type { Card, Connection, Group } from "@/types";
 
 interface ColaD3NetworkViewProps {
@@ -189,7 +189,7 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
         group: groupData,
         leaves: leaves.length > 0 ? leaves : undefined,
         groups: childGroups.length > 0 ? childGroups : undefined,
-        padding: 15,
+        padding: 30, // Increased padding to allow for a gap between group boundaries
       };
 
       colaGroups.push(colaGroup);
@@ -263,7 +263,7 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
     const colaLayout = cola
       .d3adaptor(d3)
       .avoidOverlaps(true)
-      .linkDistance(() => 100) // Function to prevent symmetricDiffLinkLengths calculation
+      .linkDistance(() => LAYOUT_CONSTANTS.D3_FORCE_DISTANCE) // Function to prevent symmetricDiffLinkLengths calculation
       .size([width, height]);
 
     // Prepare nodes with required properties for WebCola
@@ -279,7 +279,7 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
     // Prepare links with proper structure
     const preparedLinks = links.map((l) => ({
       ...l,
-      length: 100, // Explicit length to avoid calculation
+      length: LAYOUT_CONSTANTS.D3_FORCE_DISTANCE, // Explicit length to avoid calculation
     }));
 
     // Set nodes, links, and groups
@@ -518,19 +518,23 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
           return (sy + ty) / 2;
         });
 
-      // Update groups using bounds
+      // Update groups using bounds with an inset for gaps
       groupElements
-        .attr("x", (d: ColaGroup) => d.bounds?.x || 0)
-        .attr("y", (d: ColaGroup) => d.bounds?.y || 0)
-        .attr("width", (d: ColaGroup) => d.bounds?.width() || 100)
-        .attr("height", (d: ColaGroup) => d.bounds?.height() || 100);
+        .attr("x", (d: ColaGroup) => (d.bounds?.x || 0) + 15)
+        .attr("y", (d: ColaGroup) => (d.bounds?.y || 0) + 15)
+        .attr("width", (d: ColaGroup) =>
+          Math.max(0, (d.bounds?.width() || 100) - 30),
+        )
+        .attr("height", (d: ColaGroup) =>
+          Math.max(0, (d.bounds?.height() || 100) - 30),
+        );
 
       groupLabels
         .attr(
           "x",
           (d: ColaGroup) => (d.bounds?.x || 0) + (d.bounds?.width() || 100) / 2,
         )
-        .attr("y", (d: ColaGroup) => (d.bounds?.y || 0) + 20);
+        .attr("y", (d: ColaGroup) => (d.bounds?.y || 0) + 35); // Adjusted for inset gap
     });
 
     return () => {

@@ -5,7 +5,11 @@ import coseBilkent from "cytoscape-cose-bilkent";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
-import { CATEGORY_COLORS, TEAM_TYPE_LABELS } from "@/constants";
+import {
+  CATEGORY_COLORS,
+  TEAM_TYPE_LABELS,
+  LAYOUT_CONSTANTS,
+} from "@/constants";
 import { CardType } from "@/types";
 import type { Card } from "@/types";
 import { D3NetworkView } from "./D3NetworkView";
@@ -101,7 +105,7 @@ const LAYOUT_CONFIGS: Record<Exclude<GraphVersion, "d3" | "webcola">, cytoscape.
     fit: false,
     padding: 50,
     nodeSpacing: 40,
-    edgeLength: 120,
+    edgeLength: LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
     maxSimulationTime: 3000,
     ungrabifyWhileSimulating: false,
     avoidOverlap: true,

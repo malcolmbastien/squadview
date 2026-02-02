@@ -3,7 +3,7 @@ import * as d3 from "d3";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
-import { CATEGORY_COLORS } from "@/constants";
+import { CATEGORY_COLORS, LAYOUT_CONSTANTS } from "@/constants";
 import type { Card, Connection, Group } from "@/types";
 
 interface D3NetworkViewProps {
@@ -79,7 +79,7 @@ const COLORS = {
 };
 
 // Padding for group boundaries
-const GROUP_PADDING = 60;
+const GROUP_PADDING = 75; // Increased to allow for a gap between group boundaries
 const MIN_GROUP_WIDTH = 240;
 const MIN_GROUP_HEIGHT = 160;
 
@@ -700,7 +700,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
         d3
           .forceLink<D3Node, D3Link>(links)
           .id((d) => d.id)
-          .distance(80)
+          .distance(LAYOUT_CONSTANTS.MIN_EDGE_LENGTH)
           .strength(0.6)
       )
       .force("charge", d3.forceManyBody().strength(-500))
@@ -789,15 +789,28 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
       const updateGroupPositions = (group: D3Group) => {
         if (group.renderElements?.rect) {
           const rect = group.renderElements.rect;
-          
-          // Animate the rectangle using the group properties directly
+
+          // Animate the rectangle using the group properties directly with a small inset for gaps
           rect
             .transition()
             .duration(300)
-            .attr("x", group.x - group.width / 2)
-            .attr("y", group.y - group.height / 2)
-            .attr("width", group.width)
-            .attr("height", group.height);
+            .attr("x", group.x - group.width / 2 + 15)
+            .attr("y", group.y - group.height / 2 + 15)
+            .attr("width", Math.max(0, group.width - 30))
+            .attr("height", Math.max(0, group.height - 30));
+
+          // Position the label if it exists
+          const label = group.renderElements.container.select<SVGTextElement>(
+            ".group-label",
+          );
+          if (!label.empty()) {
+            const isRoot = group.level === 0;
+            label
+              .transition()
+              .duration(300)
+              .attr("x", isRoot ? group.x : group.x - group.width / 2 + 25)
+              .attr("y", group.y - group.height / 2 + 35);
+          }
         }
 
         // Update child groups
