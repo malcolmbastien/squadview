@@ -266,9 +266,14 @@ export const WebColaView = memo(function WebColaView({
 
     const g = svg.append("g");
 
+    // Fix 1: Zoom filtering to prevent interference with dragging
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.1, 4])
+      .filter((event: any) => {
+        // Prevent zoom/pan when clicking on nodes or interactive elements
+        return !event.ctrlKey && !event.button && event.target.tagName === 'svg';
+      })
       .on("zoom", (event) => {
         g.attr("transform", event.transform.toString());
       });
@@ -379,6 +384,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("class", "link")
       .attr("stroke", themeColors.edgeStroke)
       .attr("stroke-width", 2)
+      .style("transition", "opacity 0.2s ease-out, stroke 0.15s ease-out, stroke-width 0.15s ease-out")
       .attr("marker-end", (d: any) => {
         const dir = d.connection.direction;
         return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
@@ -404,6 +410,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("dy", -5)
       .style("pointer-events", "none")
       .style("user-select", "none")
+      .style("transition", "opacity 0.2s ease-out")
       .text((d) => d.connection.description || "");
 
     // Draw nodes
@@ -413,7 +420,8 @@ export const WebColaView = memo(function WebColaView({
       .data(data.nodes)
       .join("g")
       .attr("class", "node-group")
-      .style("cursor", "move");
+      .style("cursor", "move")
+      .style("transition", "opacity 0.25s ease-out");
 
     // Store reference for editing highlight effect
     nodeElementsRef.current = nodeElements;
@@ -503,26 +511,24 @@ export const WebColaView = memo(function WebColaView({
     let hasDragged = false;
     const DRAG_THRESHOLD = 3; // pixels - movement beyond this counts as a drag
 
-    // Implement manual drag behavior for WebCola + D3 v6+ compatibility
+    // Fix 2: Enhanced Drag Behavior with Alpha Restart
     const drag = d3
       .drag<any, any>()
       .on("start", (event, _d) => {
-        // Store start position but DON'T set fixed yet
-        // (we wait until actual movement in drag handler)
         dragStartX = event.x;
         dragStartY = event.y;
         hasDragged = false;
       })
       .on("drag", (event, d) => {
-        // Check if we've moved enough to count as a drag
         const dx = event.x - dragStartX;
         const dy = event.y - dragStartY;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
-        // Only set fixed=1 on first significant movement
         if (!hasDragged && distance > DRAG_THRESHOLD) {
           hasDragged = true;
-          if (!event.active) d3cola.resume();
+          // Wake up the simulation
+          d3cola.resume();
+          
           if (d.leaves !== undefined) {
             const setFixed = (g: any, val: number) => {
               g.leaves?.forEach((idx: number) => {
@@ -538,8 +544,8 @@ export const WebColaView = memo(function WebColaView({
           }
         }
 
-        // Only move if we're actually dragging
         if (hasDragged) {
+          d3cola.resume();
           if (d.leaves !== undefined) {
             const moveX = event.dx;
             const moveY = event.dy;
@@ -567,8 +573,7 @@ export const WebColaView = memo(function WebColaView({
           }
         }
       })
-      .on("end", (event, d) => {
-        // Only release fixed if we actually dragged
+      .on("end", (_event, d) => {
         if (hasDragged) {
           if (d.leaves !== undefined) {
             const setFixed = (g: any, val: number) => {
@@ -583,10 +588,8 @@ export const WebColaView = memo(function WebColaView({
           } else {
             d.fixed = 0;
           }
-          // Resume the simulation after drag ends so the graph continues to settle
-          if (!event.active) d3cola.resume();
+          // Let simulation cool down naturally - it will stop when alpha reaches threshold
         }
-        // Reset drag state
         hasDragged = false;
       });
 
@@ -627,7 +630,7 @@ export const WebColaView = memo(function WebColaView({
               .attr("stroke-width", 3);
             element.style("opacity", 1);
           } else {
-            element.style("opacity", 0.2);
+            element.style("opacity", 0.35);
           }
         });
 
@@ -639,12 +642,12 @@ export const WebColaView = memo(function WebColaView({
               .attr("stroke-width", 4)
               .style("opacity", 1);
           } else {
-            element.style("opacity", 0.1);
+            element.style("opacity", 0.3);
           }
         });
 
         linkDescription.style("opacity", (linkData) =>
-          connectedLinkIds.has(linkData.id) ? 1 : 0.1,
+          connectedLinkIds.has(linkData.id) ? 1 : 0.3,
         );
       })
       .on("mouseleave", () => {
@@ -676,11 +679,7 @@ export const WebColaView = memo(function WebColaView({
         linkDescription.style("opacity", 1);
       });
 
-    // Start with tiered iterations for smoother convergence:
-    // We use fewer iterations to make the animation finish faster
-    d3cola.start(15, 10, 10);
-
-    // Tick handler - EXACTLY like working example
+    // Helper function to calculate intersection point for edge placement
     const getIntersect = (source: any, target: any, isTarget: boolean) => {
       const node = isTarget ? target : source;
       const other = isTarget ? source : target;
@@ -710,7 +709,8 @@ export const WebColaView = memo(function WebColaView({
       }
     };
 
-    d3cola.on("tick", () => {
+    // Reusable function to update link positions
+    const updateLinks = () => {
       link
         .attr("x1", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
@@ -718,8 +718,6 @@ export const WebColaView = memo(function WebColaView({
           const dist = Math.sqrt(
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
-          // If the points are too close (shorter than the arrows themselves),
-          // don't try to use the intersection as it creates artifacts.
           return dist < 15 ? d.source.x : p1.x;
         })
         .attr("y1", (d: any) => {
@@ -753,7 +751,6 @@ export const WebColaView = memo(function WebColaView({
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
           const dir = d.connection.direction;
-          // Hide marker only if edge is extremely short
           if (dist < 10) return "none";
           return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
             ? "url(#arrowhead-end)"
@@ -766,7 +763,6 @@ export const WebColaView = memo(function WebColaView({
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
           const dir = d.connection.direction;
-          // Hide marker only if edge is extremely short
           if (dist < 10) return "none";
           return dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL"
             ? "url(#arrowhead-start)"
@@ -783,16 +779,16 @@ export const WebColaView = memo(function WebColaView({
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
           return (p1.y + p2.y) / 2;
-        })
-        .style("visibility", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(
-            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
-          );
-          // Hide description only if it's practically overlapping (less than 20px)
-          return dist < 20 ? "hidden" : "visible";
         });
+    };
+
+    // Start with tiered iterations for smoother convergence:
+    // We use fewer iterations to make the animation finish faster
+    d3cola.start(15, 10, 10);
+
+    // Tick handler - use reusable updateLinks function
+    d3cola.on("tick", () => {
+      updateLinks();
 
       nodeElements.attr("transform", (d: any) => `translate(${d.x},${d.y})`);
 
