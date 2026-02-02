@@ -1,5 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useRef, useMemo, useCallback, memo } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
+import { useEffect, useRef, useMemo, useCallback, useState, memo } from "react";
 import * as d3 from "d3";
 import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
@@ -10,6 +10,7 @@ import type { Card, Connection } from "@/types";
 
 interface WebColaViewProps {
   onNodeClick?: (card: Card) => void;
+  editingCardId?: string;
 }
 
 // Simple node - matches working example
@@ -59,11 +60,21 @@ const COLORS = {
 
 export const WebColaView = memo(function WebColaView({
   onNodeClick,
+  editingCardId,
 }: WebColaViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const nodesRef = useRef<Map<string, { x: number; y: number; px?: number; py?: number }>>(new Map());
+  const nodeElementsRef = useRef<d3.Selection<any, any, any, any> | null>(null);
+  const editingCardIdRef = useRef<string | undefined>(editingCardId);
+  const onNodeClickRef = useRef(onNodeClick);
+  const debugNodeId = "1769794876849-r88jzr6m3";
+  const [debugNode, setDebugNode] = useState<Node | null>(null);
+
+  // Keep onNodeClick callback stable
+  useEffect(() => {
+    onNodeClickRef.current = onNodeClick;
+  }, [onNodeClick]);
 
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
@@ -73,10 +84,15 @@ export const WebColaView = memo(function WebColaView({
 
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
+  // Stable array references for cards and connections
   const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
   const connections = useMemo(
     () => Array.from(connectionsMap.values()),
     [connectionsMap],
+  );
+  const groupsArray = useMemo(
+    () => Array.from(groupsMap.values()),
+    [groupsMap],
   );
 
   // Build data exactly like the working example
@@ -89,18 +105,14 @@ export const WebColaView = memo(function WebColaView({
       const width = 100;
       const height = 50 + connectionCount * 2;
 
-      // Preserve position if node already existed
-      const prevPos = nodesRef.current.get(card.id);
-
+      // Always use initial position - positions are managed by D3/WebCola internally
       return {
         id: card.id,
         card,
         width: width,
         height: height,
-        x: prevPos?.x ?? (100 + ((i * 50) % 800)),
-        y: prevPos?.y ?? (100 + ((i * 70) % 600)),
-        px: prevPos?.px,
-        py: prevPos?.py,
+        x: 100 + ((i * 50) % 800),
+        y: 100 + ((i * 70) % 600),
       };
     });
 
@@ -122,7 +134,7 @@ export const WebColaView = memo(function WebColaView({
     });
 
     // Create groups with NUMERIC indices
-    const allGroups = Array.from(groupsMap.values());
+    const allGroups = groupsArray;
     const groupArray: Group[] = [];
     const groupIndexMap = new Map<string, number>();
 
@@ -180,14 +192,26 @@ export const WebColaView = memo(function WebColaView({
     });
 
     return { nodes, links, groups: groupArray };
-  }, [cards, connections, groupsMap, cardsMap, getConnections]);
+  }, [cards, connections, groupsArray, cardsMap, getConnections, groupsMap]);
 
   // Create a stable key for the simulation to prevent restarts on non-topological changes
   const layoutKey = useMemo(() => {
-    const nodeIds = data.nodes.map((n) => n.id).sort().join(",");
-    const nodeContent = data.nodes.map((n) => `${n.id}:${n.card.title}:${n.card.category}`).sort().join("|");
-    const linkIds = data.links.map((l) => l.id).sort().join(",");
-    const groupIds = data.groups.map((g) => g.id).sort().join(",");
+    const nodeIds = data.nodes
+      .map((n) => n.id)
+      .sort()
+      .join(",");
+    const nodeContent = data.nodes
+      .map((n) => `${n.id}:${n.card.title}:${n.card.category}`)
+      .sort()
+      .join("|");
+    const linkIds = data.links
+      .map((l) => l.id)
+      .sort()
+      .join(",");
+    const groupIds = data.groups
+      .map((g) => g.id)
+      .sort()
+      .join(",");
     const groupContent = data.groups
       .map((g) => {
         const groupData = groupsMap.get(g.id);
@@ -384,71 +408,6 @@ export const WebColaView = memo(function WebColaView({
       .style("user-select", "none")
       .text((d) => d.connection.description || "");
 
-    // Implement manual drag behavior for WebCola + D3 v6+ compatibility
-    const drag = d3
-      .drag<any, any>()
-      .on("start", (_event, d) => {
-        if (d.leaves !== undefined) {
-          // It's a group - mark all constituent nodes as fixed
-          const setFixed = (g: any, val: number) => {
-            g.leaves?.forEach((idx: number) => {
-              if (data.nodes[idx]) data.nodes[idx].fixed = val;
-            });
-            g.groups?.forEach((idx: number) => {
-              if (data.groups[idx]) setFixed(data.groups[idx], val);
-            });
-          };
-          setFixed(d, 1);
-        } else {
-          d.fixed = 1; // Tell WebCola this node is fixed
-        }
-      })
-      .on("drag", (event, d) => {
-        if (d.leaves !== undefined) {
-          // It's a group - move all contained nodes by the delta
-          const dx = event.dx;
-          const dy = event.dy;
-
-          const moveGroupContents = (g: any) => {
-            // Move nodes in this group
-            g.leaves?.forEach((nodeIdx: number) => {
-              const n = data.nodes[nodeIdx];
-              if (n) {
-                n.px = (n.px || n.x) + dx;
-                n.py = (n.py || n.y) + dy;
-              }
-            });
-            // Move child groups recursively
-            g.groups?.forEach((groupIdx: number) => {
-              const childGroup = data.groups[groupIdx];
-              if (childGroup) moveGroupContents(childGroup);
-            });
-          };
-
-          moveGroupContents(d);
-        } else {
-          // It's a node - set absolute fixed position
-          d.px = event.x;
-          d.py = event.y;
-        }
-        d3cola.resume(); // Keep simulation running
-      })
-      .on("end", (_event, d) => {
-        if (d.leaves !== undefined) {
-          const setFixed = (g: any, val: number) => {
-            g.leaves?.forEach((idx: number) => {
-              if (data.nodes[idx]) data.nodes[idx].fixed = val;
-            });
-            g.groups?.forEach((idx: number) => {
-              if (data.groups[idx]) setFixed(data.groups[idx], val);
-            });
-          };
-          setFixed(d, 0);
-        } else {
-          d.fixed = 0; // Release the node
-        }
-      });
-
     // Draw nodes
     const pad = 3;
     const nodeElements = nodesGroup
@@ -457,6 +416,9 @@ export const WebColaView = memo(function WebColaView({
       .join("g")
       .attr("class", "node-group")
       .style("cursor", "move");
+
+    // Store reference for editing highlight effect
+    nodeElementsRef.current = nodeElements;
 
     nodeElements
       .append("rect")
@@ -489,18 +451,22 @@ export const WebColaView = memo(function WebColaView({
         const words = d.card.title.split(/\s+/).reverse();
         const width = d.width - 20; // Padding for text
         const lineHeight = 1.1; // ems
-        
+
         let word;
         let line: string[] = [];
         const lines: string[] = [];
-        
+
         // Temporarily append a tspan to measure text lengths
         const measureTspan = text.append("tspan").attr("x", 0).attr("dy", 0);
-        
+
         while ((word = words.pop())) {
           line.push(word);
           measureTspan.text(line.join(" "));
-          if ((measureTspan.node() as SVGTSpanElement).getComputedTextLength() > width && line.length > 1) {
+          if (
+            (measureTspan.node() as SVGTSpanElement).getComputedTextLength() >
+              width &&
+            line.length > 1
+          ) {
             line.pop();
             lines.push(line.join(" "));
             line = [word];
@@ -508,28 +474,123 @@ export const WebColaView = memo(function WebColaView({
         }
         lines.push(line.join(" "));
         measureTspan.remove(); // Clean up
-        
+
         // Now render the lines with proper vertical centering
         const numLines = lines.length;
         // The vertical offset to center multiple lines
         // 0.35em is the standard correction for the baseline
         const startDy = 0.35 - ((numLines - 1) * lineHeight) / 2;
-        
+
         lines.forEach((lineText, i) => {
-          text.append("tspan")
+          text
+            .append("tspan")
             .attr("x", 0)
             .attr("dy", i === 0 ? `${startDy}em` : `${lineHeight}em`)
             .text(lineText);
         });
       });
 
+    // Track drag state to distinguish between click and actual drag
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let hasDragged = false;
+    const DRAG_THRESHOLD = 3; // pixels - movement beyond this counts as a drag
+
+    // Implement manual drag behavior for WebCola + D3 v6+ compatibility
+    const drag = d3
+      .drag<any, any>()
+      .on("start", (event, _d) => {
+        // Store start position but DON'T set fixed yet
+        // (we wait until actual movement in drag handler)
+        dragStartX = event.x;
+        dragStartY = event.y;
+        hasDragged = false;
+      })
+      .on("drag", (event, d) => {
+        // Check if we've moved enough to count as a drag
+        const dx = event.x - dragStartX;
+        const dy = event.y - dragStartY;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        // Only set fixed=1 on first significant movement
+        if (!hasDragged && distance > DRAG_THRESHOLD) {
+          hasDragged = true;
+          if (!event.active) d3cola.resume();
+          if (d.leaves !== undefined) {
+            const setFixed = (g: any, val: number) => {
+              g.leaves?.forEach((idx: number) => {
+                if (data.nodes[idx]) data.nodes[idx].fixed = val;
+              });
+              g.groups?.forEach((idx: number) => {
+                if (data.groups[idx]) setFixed(data.groups[idx], val);
+              });
+            };
+            setFixed(d, 1);
+          } else {
+            d.fixed = 1;
+          }
+        }
+
+        // Only move if we're actually dragging
+        if (hasDragged) {
+          if (d.leaves !== undefined) {
+            const moveX = event.dx;
+            const moveY = event.dy;
+            const moveGroupContents = (g: any) => {
+              g.leaves?.forEach((nodeIdx: number) => {
+                const n = data.nodes[nodeIdx];
+                if (n) {
+                  n.x += moveX;
+                  n.y += moveY;
+                  n.px = n.x;
+                  n.py = n.y;
+                }
+              });
+              g.groups?.forEach((groupIdx: number) => {
+                const childGroup = data.groups[groupIdx];
+                if (childGroup) moveGroupContents(childGroup);
+              });
+            };
+            moveGroupContents(d);
+          } else {
+            d.x = event.x;
+            d.y = event.y;
+            d.px = event.x;
+            d.py = event.y;
+          }
+        }
+      })
+      .on("end", (event, d) => {
+        // Only release fixed if we actually dragged
+        if (hasDragged) {
+          if (d.leaves !== undefined) {
+            const setFixed = (g: any, val: number) => {
+              g.leaves?.forEach((idx: number) => {
+                if (data.nodes[idx]) data.nodes[idx].fixed = val;
+              });
+              g.groups?.forEach((idx: number) => {
+                if (data.groups[idx]) setFixed(data.groups[idx], val);
+              });
+            };
+            setFixed(d, 0);
+          } else {
+            d.fixed = 0;
+          }
+          // Resume the simulation after drag ends so the graph continues to settle
+          if (!event.active) d3cola.resume();
+        }
+        // Reset drag state
+        hasDragged = false;
+      });
+
     // Apply drag to the group
     nodeElements.call(drag as any);
 
-    // Click handler
+    // Click handler - uses ref to avoid re-renders when callback changes
     nodeElements.on("click", (event: any, d: any) => {
+      // D3 drag suppresses click events if a drag occurred
       event.stopPropagation();
-      onNodeClick?.(d.card);
+      onNodeClickRef.current?.(d.card);
     });
 
     // Hover handler
@@ -580,12 +641,23 @@ export const WebColaView = memo(function WebColaView({
         );
       })
       .on("mouseleave", () => {
-        nodeElements.each(function () {
+        nodeElements.each(function (nodeData) {
           const element = d3.select(this);
-          element
-            .select("rect")
-            .attr("stroke", "#fff")
-            .attr("stroke-width", 1.5);
+          const rect = element.select("rect");
+          const currentEditingId = editingCardIdRef.current;
+
+          // Restore editing highlight if this is the node being edited
+          if (currentEditingId && nodeData.card.id === currentEditingId) {
+            rect
+              .attr("stroke", "#3b82f6")
+              .attr("stroke-width", 4)
+              .attr("stroke-dasharray", "5,3");
+          } else {
+            rect
+              .attr("stroke", "#fff")
+              .attr("stroke-width", 1.5)
+              .attr("stroke-dasharray", null);
+          }
           element.style("opacity", 1);
         });
 
@@ -717,10 +789,11 @@ export const WebColaView = memo(function WebColaView({
 
       nodeElements.attr("transform", (d: any) => `translate(${d.x},${d.y})`);
 
-      // Save positions for next render
-      data.nodes.forEach((n) => {
-        nodesRef.current.set(n.id, { x: n.x, y: n.y, px: n.px, py: n.py });
-      });
+      // Update debug node data every frame
+      const debugNodeData = data.nodes.find((n) => n.id === debugNodeId);
+      if (debugNodeData) {
+        setDebugNode({ ...debugNodeData });
+      }
 
       group
         .attr("x", (d: any) => (d.bounds?.x || 0) + 15)
@@ -745,8 +818,40 @@ export const WebColaView = memo(function WebColaView({
       d3cola.links([]);
       d3cola.groups([]);
     };
+    // Only re-run when layout topology changes (nodes/links/groups added/removed)
+    // onNodeClick is stored in a ref to prevent re-renders from drawer open/close
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutKey, onNodeClick]);
+  }, [layoutKey]);
+
+  // Sync editingCardId ref with current value
+  useEffect(() => {
+    editingCardIdRef.current = editingCardId;
+  }, [editingCardId]);
+
+  // Separate effect for editing highlight - doesn't reset the layout
+  useEffect(() => {
+    if (!nodeElementsRef.current) return;
+
+    // Reset all nodes to default state first
+    nodeElementsRef.current.each(function (nodeData) {
+      const element = d3.select(this);
+      const rect = element.select("rect");
+
+      if (editingCardId && nodeData.card.id === editingCardId) {
+        // Apply editing highlight
+        rect
+          .attr("stroke", "#3b82f6")
+          .attr("stroke-width", 4)
+          .attr("stroke-dasharray", "5,3");
+      } else {
+        // Reset to default
+        rect
+          .attr("stroke", "#fff")
+          .attr("stroke-width", 1.5)
+          .attr("stroke-dasharray", null);
+      }
+    });
+  }, [editingCardId]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -795,6 +900,98 @@ export const WebColaView = memo(function WebColaView({
           <span>Reset View</span>
         </button>
       </div>
+
+      {/* Debug Panel - Node Inspector */}
+      {debugNode && (
+        <div className="absolute top-4 left-4 bg-slate-900/90 dark:bg-slate-950/90 text-slate-100 p-3 rounded-lg border border-slate-600 shadow-lg z-10 min-w-[180px] backdrop-blur-sm">
+          <div className="flex items-center justify-between mb-2 border-b border-slate-600 pb-1">
+            <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+              Debug Node
+            </span>
+            <span className="text-[9px] text-slate-500 font-mono">
+              {debugNode.id.slice(0, 8)}...
+            </span>
+          </div>
+
+          <div className="space-y-1.5 text-[11px]">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Title:</span>
+              <span className="text-slate-200 font-medium truncate max-w-[100px]">
+                {debugNode.card.title}
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Position:</span>
+              <span className="font-mono text-emerald-400">
+                x: {debugNode.x.toFixed(1)}, y: {debugNode.y.toFixed(1)}
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Fixed:</span>
+              <span
+                className={
+                  debugNode.fixed
+                    ? "text-amber-400 font-medium"
+                    : "text-slate-500"
+                }
+              >
+                {debugNode.fixed ? "Yes" : "No"}
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Width:</span>
+              <span className="font-mono text-blue-400">
+                {debugNode.width}px
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Height:</span>
+              <span className="font-mono text-blue-400">
+                {debugNode.height}px
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Prev Pos:</span>
+              <span className="font-mono text-purple-400">
+                px: {(debugNode.px ?? debugNode.x).toFixed(1)}, py: {(debugNode.py ?? debugNode.y).toFixed(1)}
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Type:</span>
+              <span className="text-slate-200">
+                {debugNode.card.type}
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Category:</span>
+              <span className="text-slate-200">
+                {debugNode.card.category}
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Group:</span>
+              <span className="text-slate-200 font-mono text-[10px]">
+                {debugNode.card.groupId ? debugNode.card.groupId.slice(0, 8) + "..." : "None"}
+              </span>
+            </div>
+
+            <div className="flex justify-between">
+              <span className="text-slate-400">Connections:</span>
+              <span className="font-mono text-cyan-400">
+                {data.links.filter((l: any) => l.source.id === debugNode.id || l.target.id === debugNode.id).length}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 });

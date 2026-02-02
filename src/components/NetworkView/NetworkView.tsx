@@ -13,9 +13,10 @@ const COLORS = {
 
 interface NetworkViewProps {
   onNodeClick?: (card: import("@/types").Card) => void;
+  editingCardId?: string;
 }
 
-export function NetworkView({ onNodeClick }: NetworkViewProps) {
+export function NetworkView({ onNodeClick, editingCardId }: NetworkViewProps) {
   const isDarkMode = useThemeStore((state) => state.isDarkMode);
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
@@ -30,7 +31,7 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
         overflow: "hidden",
       }}
     >
-      <WebColaView onNodeClick={onNodeClick} />
+      <WebColaView onNodeClick={onNodeClick} editingCardId={editingCardId} />
     </div>
   );
 }

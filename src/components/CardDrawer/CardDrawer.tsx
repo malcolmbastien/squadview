@@ -656,7 +656,7 @@ export function CardDrawer({
   return (
     <div
       onClick={handleBackdropClick}
-      className={`fixed inset-0 z-[1000] transition-colors duration-300 ${isOpen ? "bg-black/40" : "bg-transparent pointer-events-none"}`}
+      className={`fixed inset-0 z-[1000] ${isOpen ? "" : "pointer-events-none"}`}
     >
       <div
         className={`fixed top-0 right-0 h-screen w-full max-w-[400px] bg-white dark:bg-slate-900 shadow-2xl transition-transform duration-300 ease-out flex flex-col ${isOpen ? "translate-x-0" : "translate-x-full"}`}
