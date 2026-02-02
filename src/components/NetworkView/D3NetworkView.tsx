@@ -404,6 +404,33 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
     zoomRef.current = zoom;
     svg.call(zoom);
 
+    // Add arrow markers
+    const defs = g.append("defs");
+    
+    defs.append("marker")
+      .attr("id", "arrowhead-end")
+      .attr("viewBox", "0 -5 10 10")
+      .attr("refX", 10) // Tip of the arrow at the end of the line
+      .attr("refY", 0)
+      .attr("markerWidth", 6)
+      .attr("markerHeight", 6)
+      .attr("orient", "auto")
+      .append("path")
+      .attr("d", "M0,-5L10,0L0,5")
+      .attr("fill", themeColors.edgeStroke);
+
+    defs.append("marker")
+      .attr("id", "arrowhead-start")
+      .attr("viewBox", "0 -5 10 10")
+      .attr("refX", 10) // Tip of the arrow at the start of the line
+      .attr("refY", 0)
+      .attr("markerWidth", 6)
+      .attr("markerHeight", 6)
+      .attr("orient", "auto-start-reverse")
+      .append("path")
+      .attr("d", "M0,-5L10,0L0,5")
+      .attr("fill", themeColors.edgeStroke);
+
     // Create groups layer (drawn first, behind nodes)
     const groupsGroup = g.append("g").attr("class", "groups");
 
@@ -499,7 +526,15 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
       .attr("stroke-opacity", themeColors.edgeOpacity)
       .attr("stroke-width", 2)
       .attr("class", "link")
-      .attr("data-id", (d) => d.id);
+      .attr("data-id", (d) => d.id)
+      .attr("marker-end", (d) => {
+        const dir = d.connection.direction;
+        return (dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-end)" : "none";
+      })
+      .attr("marker-start", (d) => {
+        const dir = d.connection.direction;
+        return (dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-start)" : "none";
+      });
 
     // Draw link labels (for descriptions)
     const linkLabels = linksGroup
@@ -693,6 +728,31 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
     // Update positions on tick - simplified to avoid jank
     simulation.on("tick", () => {
+      const getIntersect = (source: string | D3Node, target: string | D3Node, isTarget: boolean) => {
+        const s = typeof source === "string" ? { x: 0, y: 0, radius: 0 } as D3Node : source;
+        const t = typeof target === "string" ? { x: 0, y: 0, radius: 0 } as D3Node : target;
+        
+        const node = isTarget ? t : s;
+        const other = isTarget ? s : t;
+        
+        const nx = node.x ?? 0;
+        const ny = node.y ?? 0;
+        const ox = other.x ?? 0;
+        const oy = other.y ?? 0;
+
+        const dx = ox - nx;
+        const dy = oy - ny;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        
+        if (dist === 0) return { x: nx, y: ny };
+        
+        const radius = (node.radius || 0) + 2; // Add small buffer for stroke
+        return {
+          x: nx + (dx * radius / dist),
+          y: ny + (dy * radius / dist)
+        };
+      };
+
       // Update node positions with guards for undefined values
       nodeElements.attr("transform", (d) => {
         const x = d?.x ?? 0;
@@ -700,17 +760,25 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
         return `translate(${x},${y})`;
       });
 
-      // Update links
+      // Update links with circle intersection
       linkElements
-        .attr("x1", (d) => (typeof d.source === "string" ? 0 : d.source.x || 0))
-        .attr("y1", (d) => (typeof d.source === "string" ? 0 : d.source.y || 0))
-        .attr("x2", (d) => (typeof d.target === "string" ? 0 : d.target.x || 0))
-        .attr("y2", (d) => (typeof d.target === "string" ? 0 : d.target.y || 0));
+        .attr("x1", (d) => getIntersect(d.source, d.target, false).x)
+        .attr("y1", (d) => getIntersect(d.source, d.target, false).y)
+        .attr("x2", (d) => getIntersect(d.source, d.target, true).x)
+        .attr("y2", (d) => getIntersect(d.source, d.target, true).y);
 
       // Update link labels
       linkLabels
-        .attr("x", (d) => ((typeof d.source === "string" ? 0 : d.source.x || 0) + (typeof d.target === "string" ? 0 : d.target.x || 0)) / 2)
-        .attr("y", (d) => ((typeof d.source === "string" ? 0 : d.source.y || 0) + (typeof d.target === "string" ? 0 : d.target.y || 0)) / 2);
+        .attr("x", (d) => {
+          const sx = typeof d.source === "string" ? 0 : d.source.x || 0;
+          const tx = typeof d.target === "string" ? 0 : d.target.x || 0;
+          return (sx + tx) / 2;
+        })
+        .attr("y", (d) => {
+          const sy = typeof d.source === "string" ? 0 : d.source.y || 0;
+          const ty = typeof d.target === "string" ? 0 : d.target.y || 0;
+          return (sy + ty) / 2;
+        });
     });
 
     // Only update group boundaries ONCE when simulation ends

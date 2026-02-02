@@ -69,7 +69,10 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
   const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
-  const connections = useMemo(() => Array.from(connectionsMap.values()), [connectionsMap]);
+  const connections = useMemo(
+    () => Array.from(connectionsMap.values()),
+    [connectionsMap],
+  );
 
   // Build data exactly like the working example
   const data = useMemo(() => {
@@ -82,8 +85,8 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         card,
         width: size,
         height: size,
-        x: 100 + (i * 50) % 800,
-        y: 100 + (i * 70) % 600,
+        x: 100 + ((i * 50) % 800),
+        y: 100 + ((i * 70) % 600),
       };
     });
 
@@ -109,7 +112,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
 
     // 1. Identify which groups are "active" (have nodes or will have children)
     const activeGroupIds = new Set<string>();
-    cards.forEach(card => {
+    cards.forEach((card) => {
       if (card.groupId) {
         let gid: string | undefined = card.groupId;
         while (gid) {
@@ -144,7 +147,9 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
     groupArray.forEach((group) => {
       const groupData = allGroups.find((g) => g.id === group.id);
       if (groupData) {
-        const childGroups = allGroups.filter((g) => g.parentId === groupData.id);
+        const childGroups = allGroups.filter(
+          (g) => g.parentId === groupData.id,
+        );
         const childIndices: number[] = [];
         childGroups.forEach((child) => {
           const childIdx = groupIndexMap.get(child.id);
@@ -170,17 +175,20 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
     const height = container.clientHeight;
 
     svg.selectAll("*").remove();
-    svg.attr("width", width).attr("height", height)
-       .style("user-select", "none")
-       .style("-webkit-user-select", "none");
+    svg
+      .attr("width", width)
+      .attr("height", height)
+      .style("user-select", "none")
+      .style("-webkit-user-select", "none");
 
     // Add arrow markers
     const defs = svg.append("defs");
-    
-    defs.append("marker")
+
+    defs
+      .append("marker")
       .attr("id", "arrowhead-end")
       .attr("viewBox", "0 -5 10 10")
-      .attr("refX", 25) // Offset to stay outside node radius/rect
+      .attr("refX", 9) // Tip of the arrow at the end of the line
       .attr("refY", 0)
       .attr("markerWidth", 6)
       .attr("markerHeight", 6)
@@ -189,10 +197,11 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .attr("d", "M0,-5L10,0L0,5")
       .attr("fill", themeColors.edgeStroke);
 
-    defs.append("marker")
+    defs
+      .append("marker")
       .attr("id", "arrowhead-start")
       .attr("viewBox", "0 -5 10 10")
-      .attr("refX", -15)
+      .attr("refX", 9) // Tip of the arrow at the start of the line
       .attr("refY", 0)
       .attr("markerWidth", 6)
       .attr("markerHeight", 6)
@@ -203,19 +212,26 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
 
     const g = svg.append("g");
 
-    const zoom = d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.1, 4]).on("zoom", (event) => {
-      g.attr("transform", event.transform.toString());
-    });
+    const zoom = d3
+      .zoom<SVGSVGElement, unknown>()
+      .scaleExtent([0.1, 4])
+      .on("zoom", (event) => {
+        g.attr("transform", event.transform.toString());
+      });
     zoomRef.current = zoom;
     svg.call(zoom);
 
     // Layering: Groups at back, then links, then nodes/labels at front
     const groupsGroup = g.append("g").attr("class", "groups-layer");
-    const linksGroup = g.append("g").attr("class", "links-layer").style("pointer-events", "none");
+    const linksGroup = g
+      .append("g")
+      .attr("class", "links-layer")
+      .style("pointer-events", "none");
     const nodesGroup = g.append("g").attr("class", "nodes-layer");
 
     // Setup cola exactly like working example
-    const d3cola = cola.d3adaptor(d3)
+    const d3cola = cola
+      .d3adaptor(d3)
       .linkDistance(120) // Slightly more space
       .avoidOverlaps(true)
       .handleDisconnected(true)
@@ -249,14 +265,18 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .attr("height", 100)
       .attr("stroke", (d: Group) => {
         // Use group's defined color or the scale
-        const groupData = Array.from(groupsMap.values()).find((g) => g.id === d.id);
+        const groupData = Array.from(groupsMap.values()).find(
+          (g) => g.id === d.id,
+        );
         return groupData?.color || colorScale(d.id);
       })
       .attr("stroke-width", 2)
       .style("fill", (d: Group) => {
-        const groupData = Array.from(groupsMap.values()).find((g) => g.id === d.id);
+        const groupData = Array.from(groupsMap.values()).find(
+          (g) => g.id === d.id,
+        );
         const baseColor = groupData?.color || colorScale(d.id);
-        
+
         // Convert hex to RGB for blending
         const hex = baseColor.replace("#", "");
         const r = parseInt(hex.substring(0, 2), 16);
@@ -284,11 +304,15 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .attr("stroke-width", 2)
       .attr("marker-end", (d: any) => {
         const dir = d.connection.direction;
-        return (dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-end)" : "none";
+        return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
+          ? "url(#arrowhead-end)"
+          : "none";
       })
       .attr("marker-start", (d: any) => {
         const dir = d.connection.direction;
-        return (dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-start)" : "none";
+        return dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL"
+          ? "url(#arrowhead-start)"
+          : "none";
       });
 
     // Draw link descriptions
@@ -325,7 +349,8 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .style("cursor", "move");
 
     // Implement manual drag behavior for WebCola + D3 v6+ compatibility
-    const drag = d3.drag<any, any>()
+    const drag = d3
+      .drag<any, any>()
       .on("start", (_event, d) => {
         if (d.leaves !== undefined) {
           // It's a group - mark all constituent nodes as fixed
@@ -347,7 +372,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
           // It's a group - move all contained nodes by the delta
           const dx = event.dx;
           const dy = event.dy;
-          
+
           const moveGroupContents = (g: any) => {
             // Move nodes in this group
             g.leaves?.forEach((nodeIdx: number) => {
@@ -363,7 +388,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
               if (childGroup) moveGroupContents(childGroup);
             });
           };
-          
+
           moveGroupContents(d);
         } else {
           // It's a node - set absolute fixed position
@@ -421,12 +446,41 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
     d3cola.start(10, 15, 20);
 
     // Tick handler - EXACTLY like working example
+    const getIntersect = (source: any, target: any, isTarget: boolean) => {
+      const node = isTarget ? target : source;
+      const other = isTarget ? source : target;
+
+      // Pad is 3 in the node drawing code
+      const w = (node.width - 6) / 2 + 1;
+      const h = (node.height - 6) / 2 + 1;
+
+      const dx = other.x - node.x;
+      const dy = other.y - node.y;
+
+      if (dx === 0 && dy === 0) return { x: node.x, y: node.y };
+
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+
+      if (absDy * w <= absDx * h) {
+        // Hits left or right side
+        const x = dx > 0 ? node.x + w : node.x - w;
+        const y = node.y + ((dx > 0 ? w : -w) * dy) / dx;
+        return { x, y };
+      } else {
+        // Hits top or bottom side
+        const y = dy > 0 ? node.y + h : node.y - h;
+        const x = node.x + ((dy > 0 ? h : -h) * dx) / dy;
+        return { x, y };
+      }
+    };
+
     d3cola.on("tick", () => {
       link
-        .attr("x1", (d: any) => d.source.x)
-        .attr("y1", (d: any) => d.source.y)
-        .attr("x2", (d: any) => d.target.x)
-        .attr("y2", (d: any) => d.target.y);
+        .attr("x1", (d: any) => getIntersect(d.source, d.target, false).x)
+        .attr("y1", (d: any) => getIntersect(d.source, d.target, false).y)
+        .attr("x2", (d: any) => getIntersect(d.source, d.target, true).x)
+        .attr("y2", (d: any) => getIntersect(d.source, d.target, true).y);
 
       linkDescription
         .attr("x", (d: any) => (d.source.x + d.target.x) / 2)
@@ -442,9 +496,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         .attr("width", (d: any) => d.bounds?.width() || 0)
         .attr("height", (d: any) => d.bounds?.height() || 0);
 
-      label
-        .attr("x", (d: any) => d.x)
-        .attr("y", (d: any) => d.y + 4);
+      label.attr("x", (d: any) => d.x).attr("y", (d: any) => d.y + 4);
     });
 
     return () => {
@@ -488,8 +540,12 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
 
       <div className="absolute top-4 right-4 flex flex-col gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-2 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm z-10">
         <div className="flex flex-col gap-1">
-          <label className="text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">WebCola</label>
-          <span className="text-[8px] text-slate-400 dark:text-slate-500 italic">Hierarchical groups</span>
+          <label className="text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
+            WebCola
+          </label>
+          <span className="text-[8px] text-slate-400 dark:text-slate-500 italic">
+            Hierarchical groups
+          </span>
         </div>
         <button
           onClick={handleReset}
