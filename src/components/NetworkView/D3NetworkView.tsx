@@ -1,4 +1,4 @@
-import { useEffect, useRef, useMemo, useCallback } from "react";
+import { useEffect, useRef, useMemo, useCallback, memo } from "react";
 import * as d3 from "d3";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
@@ -83,7 +83,7 @@ const GROUP_PADDING = 75; // Increased to allow for a gap between group boundari
 const MIN_GROUP_WIDTH = 240;
 const MIN_GROUP_HEIGHT = 160;
 
-export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
+export const D3NetworkView = memo(function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const simulationRef = useRef<d3.Simulation<D3Node, D3Link> | null>(null);
@@ -286,6 +286,14 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
     groupsRef.current = d3Groups;
     return { nodes, links, groups: d3Groups, rootGroups: rootGroupsList };
   }, [cards, connections, groupsMap, cardsMap, getConnections, getGroupHierarchy]);
+
+  // Create a stable key for the simulation to prevent restarts on non-topological changes
+  const layoutKey = useMemo(() => {
+    const nodeIds = nodes.map(n => n.id).sort().join(',');
+    const linkIds = links.map(l => l.id).sort().join(',');
+    const groupIds = groups.map(g => g.id).sort().join(',');
+    return `${nodeIds}|${linkIds}|${groupIds}|${isDarkMode}`;
+  }, [nodes, links, groups, isDarkMode]);
 
   // Calculate group boundaries based on node positions
   const updateGroupBoundaries = useCallback((groups: D3Group[]) => {
@@ -655,15 +663,6 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
           const targetId = typeof labelData.target === "string" ? labelData.target : labelData.target.id;
           return sourceId === hoveredNodeId || targetId === hoveredNodeId ? 1 : 0.1;
         });
-
-        // Dim all groups slightly
-        const dimGroups = (g: D3Group) => {
-          if (g.renderElements?.rect) {
-            g.renderElements.rect.style("opacity", 0.3);
-          }
-          g.children.forEach(dimGroups);
-        };
-        rootGroups.forEach(dimGroups);
       })
       .on("mouseleave", () => {
         // Reset nodes
@@ -681,16 +680,6 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
         // Reset link labels
         linkLabels.style("opacity", 1);
-
-        // Reset all groups to their original opacity
-        const resetGroups = (g: D3Group) => {
-          if (g.renderElements?.rect) {
-            const opacity = Math.max(0.3, 1 - g.nestDepth * 0.15);
-            g.renderElements.rect.style("opacity", opacity);
-          }
-          g.children.forEach(resetGroups);
-        };
-        rootGroups.forEach(resetGroups);
       });
 
     // Create force simulation
@@ -826,7 +815,8 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
     return () => {
       simulation.stop();
     };
-  }, [nodes, links, groups, rootGroups, themeColors, isDarkMode, onNodeClick, updateGroupBoundaries]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutKey, onNodeClick, updateGroupBoundaries]);
 
   // Handle window resize
   useEffect(() => {
@@ -926,6 +916,6 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
       </div>
     </div>
   );
-}
+});
 
 export default D3NetworkView;

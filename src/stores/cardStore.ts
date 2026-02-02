@@ -106,6 +106,19 @@ export const useCardStore = create<CardStore>()(
     },
 
     updateCard: (id, updates) => {
+      const currentCard = get().cards.get(id);
+      if (!currentCard) return;
+
+      // Check if anything actually changed
+      const hasChanges = Object.entries(updates).some(([key, value]) => {
+        if (key === 'metadata') {
+          return JSON.stringify(currentCard.metadata) !== JSON.stringify(value);
+        }
+        return (currentCard as unknown as Record<string, unknown>)[key] !== value;
+      });
+
+      if (!hasChanges) return;
+
       set((state) => {
         const card = state.cards.get(id);
         if (card) {

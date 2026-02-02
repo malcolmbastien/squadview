@@ -1,4 +1,4 @@
-import { useEffect, useRef, useMemo, useCallback } from "react";
+import { useEffect, useRef, useMemo, useCallback, memo } from "react";
 import * as d3 from "d3";
 import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
@@ -71,7 +71,7 @@ const COLORS = {
   },
 };
 
-export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
+export const ColaD3NetworkView = memo(function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
@@ -202,6 +202,14 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
 
     return { nodes, links, groups: topLevelGroups };
   }, [cards, connections, groupsMap, cardsMap, getConnections]);
+
+  // Create a stable key for the simulation to prevent restarts on non-topological changes
+  const layoutKey = useMemo(() => {
+    const nodeIds = nodes.map(n => n.id).sort().join(',');
+    const linkIds = links.map(l => l.id).sort().join(',');
+    const groupIds = groups.map(g => g.id).sort().join(',');
+    return `${nodeIds}|${linkIds}|${groupIds}|${isDarkMode}`;
+  }, [nodes, links, groups, isDarkMode]);
 
   useEffect(() => {
     if (!containerRef.current || !svgRef.current) return;
@@ -466,8 +474,6 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
             ? 1
             : 0.1;
         });
-
-        groupElements.style("opacity", 0.3);
       })
       .on("mouseleave", () => {
         nodeElements.each(function () {
@@ -485,7 +491,6 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
           .attr("stroke-opacity", themeColors.edgeOpacity);
 
         linkLabels.style("opacity", 1);
-        groupElements.style("opacity", 0.7);
       });
 
     // Start layout with iterations
@@ -541,7 +546,8 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
     return () => {
       colaLayout.stop();
     };
-  }, [nodes, links, groups, themeColors, isDarkMode, onNodeClick]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutKey, themeColors, onNodeClick]);
 
   // Handle window resize
   useEffect(() => {
@@ -635,6 +641,6 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
       </div>
     </div>
   );
-}
+});
 
 export default ColaD3NetworkView;

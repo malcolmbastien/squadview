@@ -505,7 +505,7 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
       // Get connected edges and their connected nodes
       const connectedEdges = node.connectedEdges();
       const connectedNodes = connectedEdges.connectedNodes();
-      const allNodes = cyRef.current.nodes();
+      const allChildNodes = cyRef.current.nodes(".child");
       const allEdges = cyRef.current.edges();
 
       // Highlight the hovered node
@@ -515,7 +515,7 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
       connectedNodes.addClass("hover-highlight");
 
       // Dim all other nodes (except the hovered node and its neighbors)
-      allNodes.not(node).not(connectedNodes).addClass("hover-dim");
+      allChildNodes.not(node).not(connectedNodes).addClass("hover-dim");
 
       // Highlight connected edges
       connectedEdges.addClass("hover-highlight");

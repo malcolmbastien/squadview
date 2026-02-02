@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useRef, useMemo, useCallback } from "react";
+import { useEffect, useRef, useMemo, useCallback, memo } from "react";
 import * as d3 from "d3";
 import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
@@ -47,15 +47,17 @@ const COLORS = {
     background: "#f8fafc",
     edgeStroke: "#94a3b8",
     labelFill: "#334155",
+    highlight: "#fbbf24",
   },
   dark: {
     background: "#0f172a",
     edgeStroke: "#475569",
     labelFill: "#e2e8f0",
+    highlight: "#fbbf24",
   },
 };
 
-export function WebColaView({ onNodeClick }: WebColaViewProps) {
+export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
@@ -165,6 +167,14 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
 
     return { nodes, links, groups: groupArray };
   }, [cards, connections, groupsMap, cardsMap, getConnections]);
+
+  // Create a stable key for the simulation to prevent restarts on non-topological changes
+  const layoutKey = useMemo(() => {
+    const nodeIds = data.nodes.map(n => n.id).sort().join(',');
+    const linkIds = data.links.map(l => l.id).sort().join(',');
+    const groupIds = data.groups.map(g => g.id).sort().join(',');
+    return `${nodeIds}|${linkIds}|${groupIds}|${isDarkMode}`;
+  }, [data, isDarkMode]);
 
   useEffect(() => {
     if (!containerRef.current || !svgRef.current) return;
@@ -481,27 +491,51 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
           }
         });
 
-        nodeElements.style("opacity", (nodeData) =>
-          nodeData === hoveredNode || connectedNodes.has(nodeData) ? 1 : 0.2,
-        );
+        nodeElements.each(function (nodeData) {
+          const element = d3.select(this);
+          const isHighlighted = nodeData === hoveredNode || connectedNodes.has(nodeData);
+          
+          if (isHighlighted) {
+            element.select("rect")
+              .attr("stroke", themeColors.highlight)
+              .attr("stroke-width", 3);
+            element.style("opacity", 1);
+          } else {
+            element.style("opacity", 0.2);
+          }
+        });
 
-        link.style("opacity", (linkData) =>
-          connectedLinkIds.has(linkData.id) ? 1 : 0.1,
-        );
+        link.each(function (linkData: any) {
+          const element = d3.select(this);
+          if (connectedLinkIds.has(linkData.id)) {
+            element
+              .attr("stroke", themeColors.highlight)
+              .attr("stroke-width", 4)
+              .style("opacity", 1);
+          } else {
+            element.style("opacity", 0.1);
+          }
+        });
 
         linkDescription.style("opacity", (linkData) =>
           connectedLinkIds.has(linkData.id) ? 1 : 0.1,
         );
-
-        group.style("opacity", 0.3);
-        groupLabel.style("opacity", 0.3);
       })
       .on("mouseleave", () => {
-        nodeElements.style("opacity", 1);
-        link.style("opacity", 1);
+        nodeElements.each(function () {
+          const element = d3.select(this);
+          element.select("rect")
+            .attr("stroke", "#fff")
+            .attr("stroke-width", 1.5);
+          element.style("opacity", 1);
+        });
+
+        link
+          .attr("stroke", themeColors.edgeStroke)
+          .attr("stroke-width", 2)
+          .style("opacity", 1);
+
         linkDescription.style("opacity", 1);
-        group.style("opacity", 0.7);
-        groupLabel.style("opacity", 1);
       });
 
     // Start with tiered iterations for smoother convergence:
@@ -571,7 +605,8 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       d3cola.links([]);
       d3cola.groups([]);
     };
-  }, [data, groupsMap, themeColors, isDarkMode, onNodeClick]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutKey, onNodeClick]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -622,6 +657,6 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       </div>
     </div>
   );
-}
+});
 
 export default WebColaView;
