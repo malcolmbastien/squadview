@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
-import { useEffect, useRef, useMemo, useCallback, useState, memo } from "react";
+import { useEffect, useRef, useMemo, useCallback, memo } from "react";
 import * as d3 from "d3";
 import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
@@ -68,8 +68,6 @@ export const WebColaView = memo(function WebColaView({
   const nodeElementsRef = useRef<d3.Selection<any, any, any, any> | null>(null);
   const editingCardIdRef = useRef<string | undefined>(editingCardId);
   const onNodeClickRef = useRef(onNodeClick);
-  const debugNodeId = "1769794876849-r88jzr6m3";
-  const [debugNode, setDebugNode] = useState<Node | null>(null);
 
   // Keep onNodeClick callback stable
   useEffect(() => {
@@ -433,7 +431,10 @@ export const WebColaView = memo(function WebColaView({
       .attr("stroke-width", 1.5)
       .style("fill", (d: any) => {
         const category = d.card.category as keyof typeof CATEGORY_COLORS;
-        return CATEGORY_COLORS[category]?.primary || "#94a3b8";
+        const colors = CATEGORY_COLORS[category];
+        if (!colors) return "#94a3b8";
+        // Use mode-appropriate node color
+        return isDarkMode ? colors.nodeDark : colors.nodeLight;
       });
 
     // Draw labels with word wrapping
@@ -443,7 +444,13 @@ export const WebColaView = memo(function WebColaView({
       .attr("text-anchor", "middle")
       .attr("font-size", "10px")
       .attr("font-weight", "bold")
-      .attr("fill", themeColors.labelFill)
+      .attr("fill", (d: any) => {
+        const category = d.card.category as keyof typeof CATEGORY_COLORS;
+        const colors = CATEGORY_COLORS[category];
+        if (!colors) return themeColors.labelFill;
+        // Use mode-appropriate text color for better contrast
+        return isDarkMode ? colors.textDark : colors.textLight;
+      })
       .style("user-select", "none")
       .style("pointer-events", "none")
       .each(function (d: any) {
@@ -789,12 +796,6 @@ export const WebColaView = memo(function WebColaView({
 
       nodeElements.attr("transform", (d: any) => `translate(${d.x},${d.y})`);
 
-      // Update debug node data every frame
-      const debugNodeData = data.nodes.find((n) => n.id === debugNodeId);
-      if (debugNodeData) {
-        setDebugNode({ ...debugNodeData });
-      }
-
       group
         .attr("x", (d: any) => (d.bounds?.x || 0) + 15)
         .attr("y", (d: any) => (d.bounds?.y || 0) + 15)
@@ -901,97 +902,6 @@ export const WebColaView = memo(function WebColaView({
         </button>
       </div>
 
-      {/* Debug Panel - Node Inspector */}
-      {debugNode && (
-        <div className="absolute top-4 left-4 bg-slate-900/90 dark:bg-slate-950/90 text-slate-100 p-3 rounded-lg border border-slate-600 shadow-lg z-10 min-w-[180px] backdrop-blur-sm">
-          <div className="flex items-center justify-between mb-2 border-b border-slate-600 pb-1">
-            <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-              Debug Node
-            </span>
-            <span className="text-[9px] text-slate-500 font-mono">
-              {debugNode.id.slice(0, 8)}...
-            </span>
-          </div>
-
-          <div className="space-y-1.5 text-[11px]">
-            <div className="flex justify-between">
-              <span className="text-slate-400">Title:</span>
-              <span className="text-slate-200 font-medium truncate max-w-[100px]">
-                {debugNode.card.title}
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Position:</span>
-              <span className="font-mono text-emerald-400">
-                x: {debugNode.x.toFixed(1)}, y: {debugNode.y.toFixed(1)}
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Fixed:</span>
-              <span
-                className={
-                  debugNode.fixed
-                    ? "text-amber-400 font-medium"
-                    : "text-slate-500"
-                }
-              >
-                {debugNode.fixed ? "Yes" : "No"}
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Width:</span>
-              <span className="font-mono text-blue-400">
-                {debugNode.width}px
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Height:</span>
-              <span className="font-mono text-blue-400">
-                {debugNode.height}px
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Prev Pos:</span>
-              <span className="font-mono text-purple-400">
-                px: {(debugNode.px ?? debugNode.x).toFixed(1)}, py: {(debugNode.py ?? debugNode.y).toFixed(1)}
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Type:</span>
-              <span className="text-slate-200">
-                {debugNode.card.type}
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Category:</span>
-              <span className="text-slate-200">
-                {debugNode.card.category}
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Group:</span>
-              <span className="text-slate-200 font-mono text-[10px]">
-                {debugNode.card.groupId ? debugNode.card.groupId.slice(0, 8) + "..." : "None"}
-              </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span className="text-slate-400">Connections:</span>
-              <span className="font-mono text-cyan-400">
-                {data.links.filter((l: any) => l.source.id === debugNode.id || l.target.id === debugNode.id).length}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 });

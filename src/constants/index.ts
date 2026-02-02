@@ -11,37 +11,62 @@ import {
   Category,
 } from "@/types";
 
-// Category Colors (for card borders)
+// Category Colors (for card borders) - with mode-specific variants for readability
 export const CATEGORY_COLORS = {
   [Category.SOURCES_OF_DEMAND]: {
     primary: "#fbbf24", // Amber/Yellow
     light: "#fcd34d",
     dark: "#d97706",
     border: "#fbbf24",
+    // Network view node colors - light mode: bright yellow, dark mode: darker amber
+    nodeLight: "#f59e0b", // amber-500 - darker for better contrast with dark text
+    nodeDark: "#92400e", // amber-800 - darker for white text readability
+    textLight: "#1e293b", // slate-800 - high contrast on amber
+    textDark: "#fef3c7", // amber-100 - high contrast on dark amber
   },
   [Category.TEAMS_UNITS]: {
     primary: "#8b5cf6", // Purple
     light: "#a78bfa",
     dark: "#7c3aed",
     border: "#8b5cf6",
+    // Network view node colors
+    nodeLight: "#7c3aed", // violet-600 - slightly darker for better text contrast
+    nodeDark: "#5b21b6", // violet-800 - darker for white text
+    textLight: "#ffffff", // white - high contrast on violet
+    textDark: "#ede9fe", // violet-100 - high contrast on dark violet
   },
   [Category.RITUALS_MEETINGS]: {
     primary: "#3b82f6", // Blue
     light: "#60a5fa",
     dark: "#2563eb",
     border: "#3b82f6",
+    // Network view node colors
+    nodeLight: "#2563eb", // blue-600 - darker for better text contrast
+    nodeDark: "#1e40af", // blue-800 - darker for white text
+    textLight: "#ffffff", // white - high contrast on blue
+    textDark: "#dbeafe", // blue-100 - high contrast on dark blue
   },
   [Category.WORK_ITEMS]: {
     primary: "#f97316", // Orange
     light: "#fb923c",
     dark: "#ea580c",
     border: "#f97316",
+    // Network view node colors
+    nodeLight: "#ea580c", // orange-600 - darker for better text contrast
+    nodeDark: "#9a3412", // orange-800 - darker for white text
+    textLight: "#ffffff", // white - high contrast on orange
+    textDark: "#ffedd5", // orange-100 - high contrast on dark orange
   },
   [Category.DELIVERY_BOARDS]: {
     primary: "#10b981", // Green
     light: "#34d399",
     dark: "#059669",
     border: "#10b981",
+    // Network view node colors
+    nodeLight: "#059669", // emerald-600 - darker for better text contrast
+    nodeDark: "#065f46", // emerald-800 - darker for white text
+    textLight: "#ffffff", // white - high contrast on green
+    textDark: "#d1fae5", // emerald-100 - high contrast on dark green
   },
 } as const;
 
