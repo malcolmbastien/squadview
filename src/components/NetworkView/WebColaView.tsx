@@ -32,14 +32,23 @@ interface Link {
   target: number;
   id: string;
   connection: Connection;
+  length?: number;
 }
 
-// Group structure - WebCola expects indices or objects
+// Group structure for WebCola
+// Can accept numeric indices initially, webcola resolves to objects during layout
 interface Group {
   id: string;
-  leaves: number[]; // Use indices for better stability
-  groups?: number[]; // Indices of child groups
+  leaves: number[] | Node[]; // Indices initially, resolved to Node objects by WebCola
+  groups?: number[] | Group[]; // Indices initially, resolved to Group objects by WebCola
   padding: number;
+  // WebCola sets bounds during layout - matches cola.Rectangle structure
+  bounds?: cola.Rectangle;
+}
+
+// Type guard to distinguish between Node and Group in drag handlers
+function isGroup(d: Node | Group): d is Group {
+  return (d as Group).leaves !== undefined;
 }
 
 const COLORS = {
@@ -64,7 +73,7 @@ export const WebColaView = memo(function WebColaView({
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const nodeElementsRef = useRef<d3.Selection<any, any, any, any> | null>(null);
+  const nodeElementsRef = useRef<d3.Selection<d3.BaseType, Node, d3.BaseType, unknown> | null>(null);
   const editingCardIdRef = useRef<string | undefined>(editingCardId);
   const onNodeClickRef = useRef(onNodeClick);
 
@@ -126,7 +135,7 @@ export const WebColaView = memo(function WebColaView({
           connection: conn,
           // Explicitly set length on link object to ensure layout engine respects it
           length: LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
-        } as any);
+        });
       }
     });
 
@@ -164,7 +173,7 @@ export const WebColaView = memo(function WebColaView({
       const gid = cardsMap.get(node.id)?.groupId;
       if (gid && groupIndexMap.has(gid)) {
         const gIdx = groupIndexMap.get(gid)!;
-        groupArray[gIdx].leaves.push(index);
+        (groupArray[gIdx].leaves as number[]).push(index);
       }
     });
 
@@ -183,7 +192,7 @@ export const WebColaView = memo(function WebColaView({
           }
         });
         if (childIndices.length > 0) {
-          group.groups = childIndices;
+          (group.groups as number[]) = childIndices;
         }
       }
     });
@@ -269,11 +278,15 @@ export const WebColaView = memo(function WebColaView({
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.1, 4])
-      .filter((event: any) => {
-        // Prevent zoom/pan when clicking on nodes or interactive elements
-        return (
-          !event.ctrlKey && !event.button && event.target.tagName === "svg"
-        );
+      .filter((event) => {
+        // Enable pan/zoom with middle mouse button at all times
+        // Left mouse button only works on SVG background (not on nodes/links)
+        const e = event as unknown as MouseEvent;
+        const target = e.target as HTMLElement;
+        // Middle mouse (button 1) works everywhere, left mouse (button 0) only on SVG
+        const isMiddleMouse = e.button === 1;
+        const isLeftMouseOnBackground = e.button === 0 && target.tagName === "svg";
+        return !e.ctrlKey && (isMiddleMouse || isLeftMouseOnBackground);
       })
       .on("zoom", (event) => {
         g.attr("transform", event.transform.toString());
@@ -293,7 +306,7 @@ export const WebColaView = memo(function WebColaView({
     const d3cola = cola
       .d3adaptor(d3)
       .linkDistance(
-        (d: any) => d.length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
+        (d) => (d as unknown as Link).length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
       )
       .avoidOverlaps(true)
       .handleDisconnected(true)
@@ -389,13 +402,13 @@ export const WebColaView = memo(function WebColaView({
         "transition",
         "opacity 0.2s ease-out, stroke 0.15s ease-out, stroke-width 0.15s ease-out",
       )
-      .attr("marker-end", (d: any) => {
+      .attr("marker-end", (d: Link) => {
         const dir = d.connection.direction;
         return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
           ? "url(#arrowhead-end)"
           : "none";
       })
-      .attr("marker-start", (d: any) => {
+      .attr("marker-start", (d: Link) => {
         const dir = d.connection.direction;
         return dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL"
           ? "url(#arrowhead-start)"
@@ -435,13 +448,13 @@ export const WebColaView = memo(function WebColaView({
       .attr("class", "node")
       .attr("rx", 5)
       .attr("ry", 5)
-      .attr("width", (d: any) => d.width - 2 * pad)
-      .attr("height", (d: any) => d.height - 2 * pad)
-      .attr("x", (d: any) => -d.width / 2 + pad)
-      .attr("y", (d: any) => -d.height / 2 + pad)
+      .attr("width", (d: Node) => d.width - 2 * pad)
+      .attr("height", (d: Node) => d.height - 2 * pad)
+      .attr("x", (d: Node) => -d.width / 2 + pad)
+      .attr("y", (d: Node) => -d.height / 2 + pad)
       .attr("stroke", "#fff")
       .attr("stroke-width", 1.5)
-      .style("fill", (d: any) => {
+      .style("fill", (d: Node) => {
         const category = d.card.category as keyof typeof CATEGORY_COLORS;
         const colors = CATEGORY_COLORS[category];
         if (!colors) return "#94a3b8";
@@ -456,7 +469,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("text-anchor", "middle")
       .attr("font-size", "10px")
       .attr("font-weight", "bold")
-      .attr("fill", (d: any) => {
+      .attr("fill", (d: Node) => {
         const category = d.card.category as keyof typeof CATEGORY_COLORS;
         const colors = CATEGORY_COLORS[category];
         if (!colors) return themeColors.labelFill;
@@ -465,7 +478,7 @@ export const WebColaView = memo(function WebColaView({
       })
       .style("user-select", "none")
       .style("pointer-events", "none")
-      .each(function (d: any) {
+      .each(function (d: Node) {
         const text = d3.select(this);
         const words = d.card.title.split(/\s+/).reverse();
         const width = d.width - 20; // Padding for text
@@ -517,16 +530,16 @@ export const WebColaView = memo(function WebColaView({
 
     // Fix 2: Enhanced Drag Behavior with Alpha Restart
     const drag = d3
-      .drag<any, any>()
+      .drag<SVGGElement, Node | Group>()
       .subject(function (_event, d) {
-        if (d.leaves !== undefined) {
+        if (isGroup(d)) {
           // For groups, use bounds as position
           return { x: d.bounds?.x || 0, y: d.bounds?.y || 0 };
         }
         // For nodes, return the node object itself (has x, y)
         return d;
       })
-      .on("start", (event, _d) => {
+      .on("start", (event) => {
         dragStartX = event.x;
         dragStartY = event.y;
         hasDragged = false;
@@ -541,13 +554,15 @@ export const WebColaView = memo(function WebColaView({
           // Wake up the simulation
           d3cola.resume();
 
-          if (d.leaves !== undefined) {
-            const setFixed = (g: any, val: number) => {
+          if (isGroup(d)) {
+            const setFixed = (g: Group, val: number) => {
               // WebCola resolves indices to object references in .leaves and .groups
-              g.leaves?.forEach((node: any) => {
+              const leaves = g.leaves as Node[];
+              leaves?.forEach((node: Node) => {
                 node.fixed = val;
               });
-              g.groups?.forEach((childGroup: any) => {
+              const groups = g.groups as Group[];
+              groups?.forEach((childGroup: Group) => {
                 setFixed(childGroup, val);
               });
             };
@@ -559,12 +574,13 @@ export const WebColaView = memo(function WebColaView({
 
         if (hasDragged) {
           d3cola.resume();
-          if (d.leaves !== undefined) {
+          if (isGroup(d)) {
             const moveX = event.dx;
             const moveY = event.dy;
-            const moveGroupContents = (g: any) => {
+            const moveGroupContents = (g: Group) => {
               // WebCola resolves indices to object references
-              g.leaves?.forEach((node: any) => {
+              const leaves = g.leaves as Node[];
+              leaves?.forEach((node: Node) => {
                 // Node is the direct object reference now
                 if (node) {
                   node.x += moveX;
@@ -573,7 +589,8 @@ export const WebColaView = memo(function WebColaView({
                   node.py = node.y;
                 }
               });
-              g.groups?.forEach((childGroup: any) => {
+              const groups = g.groups as Group[];
+              groups?.forEach((childGroup: Group) => {
                 moveGroupContents(childGroup);
               });
             };
@@ -588,12 +605,14 @@ export const WebColaView = memo(function WebColaView({
       })
       .on("end", (_event, d) => {
         if (hasDragged) {
-          if (d.leaves !== undefined) {
-            const setFixed = (g: any, val: number) => {
-              g.leaves?.forEach((node: any) => {
+          if (isGroup(d)) {
+            const setFixed = (g: Group, val: number) => {
+              const leaves = g.leaves as Node[];
+              leaves?.forEach((node: Node) => {
                 node.fixed = val;
               });
-              g.groups?.forEach((childGroup: any) => {
+              const groups = g.groups as Group[];
+              groups?.forEach((childGroup: Group) => {
                 setFixed(childGroup, val);
               });
             };
@@ -607,11 +626,13 @@ export const WebColaView = memo(function WebColaView({
       });
 
     // Apply drag to the group
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     nodeElements.call(drag as any);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     group.call(drag as any);
 
     // Click handler - uses ref to avoid re-renders when callback changes
-    nodeElements.on("click", (event: any, d: any) => {
+    nodeElements.on("click", (event: PointerEvent, d: Node) => {
       // D3 drag suppresses click events if a drag occurred
       event.stopPropagation();
       onNodeClickRef.current?.(d.card);
@@ -619,16 +640,18 @@ export const WebColaView = memo(function WebColaView({
 
     // Hover handler
     nodeElements
-      .on("mouseenter", (_event, d) => {
+      .on("mouseenter", (_event: MouseEvent, d: Node) => {
         const hoveredNode = d;
-        const connectedNodes = new Set<any>();
+        const connectedNodes = new Set<Node>();
         const connectedLinkIds = new Set<string>();
 
-        data.links.forEach((l: any) => {
-          if (l.source === hoveredNode || l.target === hoveredNode) {
+        data.links.forEach((l) => {
+          const linkSource = l.source as unknown as Node;
+          const linkTarget = l.target as unknown as Node;
+          if (linkSource === hoveredNode || linkTarget === hoveredNode) {
             connectedLinkIds.add(l.id);
-            connectedNodes.add(l.source);
-            connectedNodes.add(l.target);
+            connectedNodes.add(linkSource);
+            connectedNodes.add(linkTarget);
           }
         });
 
@@ -648,7 +671,7 @@ export const WebColaView = memo(function WebColaView({
           }
         });
 
-        link.each(function (linkData: any) {
+        link.each(function (linkData: Link) {
           const element = d3.select(this);
           if (connectedLinkIds.has(linkData.id)) {
             element
@@ -660,7 +683,7 @@ export const WebColaView = memo(function WebColaView({
           }
         });
 
-        linkDescription.style("opacity", (linkData) =>
+        linkDescription.style("opacity", (linkData: Link) =>
           connectedLinkIds.has(linkData.id) ? 1 : 0.3,
         );
       })
@@ -694,7 +717,7 @@ export const WebColaView = memo(function WebColaView({
       });
 
     // Helper function to calculate intersection point for edge placement
-    const getIntersect = (source: any, target: any, isTarget: boolean) => {
+    const getIntersect = (source: Node, target: Node, isTarget: boolean) => {
       const node = isTarget ? target : source;
       const other = isTarget ? source : target;
 
@@ -726,41 +749,51 @@ export const WebColaView = memo(function WebColaView({
     // Reusable function to update link positions
     const updateLinks = () => {
       link
-        .attr("x1", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("x1", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           const dist = Math.sqrt(
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
-          return dist < 15 ? d.source.x : p1.x;
+          return dist < 15 ? source.x : p1.x;
         })
-        .attr("y1", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("y1", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           const dist = Math.sqrt(
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
-          return dist < 15 ? d.source.y : p1.y;
+          return dist < 15 ? source.y : p1.y;
         })
-        .attr("x2", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("x2", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           const dist = Math.sqrt(
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
-          return dist < 15 ? d.target.x : p2.x;
+          return dist < 15 ? target.x : p2.x;
         })
-        .attr("y2", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("y2", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           const dist = Math.sqrt(
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
-          return dist < 15 ? d.target.y : p2.y;
+          return dist < 15 ? target.y : p2.y;
         })
-        .attr("marker-end", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("marker-end", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           const dist = Math.sqrt(
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
@@ -770,9 +803,11 @@ export const WebColaView = memo(function WebColaView({
             ? "url(#arrowhead-end)"
             : "none";
         })
-        .attr("marker-start", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("marker-start", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           const dist = Math.sqrt(
             Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
           );
@@ -784,14 +819,18 @@ export const WebColaView = memo(function WebColaView({
         });
 
       linkDescription
-        .attr("x", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("x", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           return (p1.x + p2.x) / 2;
         })
-        .attr("y", (d: any) => {
-          const p1 = getIntersect(d.source, d.target, false);
-          const p2 = getIntersect(d.source, d.target, true);
+        .attr("y", (d: Link) => {
+          const source = d.source as unknown as Node;
+          const target = d.target as unknown as Node;
+          const p1 = getIntersect(source, target, false);
+          const p2 = getIntersect(source, target, true);
           return (p1.y + p2.y) / 2;
         });
     };
@@ -804,22 +843,22 @@ export const WebColaView = memo(function WebColaView({
     d3cola.on("tick", () => {
       updateLinks();
 
-      nodeElements.attr("transform", (d: any) => `translate(${d.x},${d.y})`);
+      nodeElements.attr("transform", (d: Node) => `translate(${d.x},${d.y})`);
 
       group
-        .attr("x", (d: any) => (d.bounds?.x || 0) + 15)
-        .attr("y", (d: any) => (d.bounds?.y || 0) + 15)
-        .attr("width", (d: any) => Math.max(0, (d.bounds?.width() || 0) - 30))
-        .attr("height", (d: any) =>
+        .attr("x", (d: Group) => (d.bounds?.x || 0) + 15)
+        .attr("y", (d: Group) => (d.bounds?.y || 0) + 15)
+        .attr("width", (d: Group) => Math.max(0, (d.bounds?.width() || 0) - 30))
+        .attr("height", (d: Group) =>
           Math.max(0, (d.bounds?.height() || 0) - 30),
         );
 
       groupLabel
         .attr(
           "x",
-          (d: any) => (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2,
+          (d: Group) => (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2,
         )
-        .attr("y", (d: any) => (d.bounds?.y || 0) + 30);
+        .attr("y", (d: Group) => (d.bounds?.y || 0) + 30);
     });
 
     return () => {
