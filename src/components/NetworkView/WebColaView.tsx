@@ -783,8 +783,8 @@ export const WebColaView = memo(function WebColaView({
     };
 
     // Start with tiered iterations for smoother convergence:
-    // We use fewer iterations to make the animation finish faster
-    d3cola.start(15, 10, 10);
+    // Increased iterations to "fast-forward" to a more stable initial state
+    d3cola.start(50, 30, 20);
 
     // Tick handler - use reusable updateLinks function
     d3cola.on("tick", () => {
