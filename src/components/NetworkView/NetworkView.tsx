@@ -1,15 +1,19 @@
 import { useEffect, useRef, useMemo, useCallback, useState } from "react";
 import cytoscape from "cytoscape";
 import cola from "cytoscape-cola";
+import coseBilkent from "cytoscape-cose-bilkent";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
 import { CATEGORY_COLORS, TEAM_TYPE_LABELS } from "@/constants";
 import { CardType } from "@/types";
 import type { Card } from "@/types";
+import { D3NetworkView } from "./D3NetworkView";
+import { WebColaView } from "./WebColaView";
 
-// Register the cola layout extension
+// Register the layout extensions
 cola(cytoscape);
+coseBilkent(cytoscape);
 
 interface NetworkViewProps {
   onNodeClick?: (card: Card) => void;
@@ -59,13 +63,89 @@ const COLORS = {
   },
 };
 
-// cytoscape-cola is registered below - it has no type declarations
+// Graph layout version types
+type GraphVersion = "standard" | "cose" | "d3" | "webcola";
+
+const GRAPH_VERSIONS: {
+  id: GraphVersion;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: "standard",
+    label: "Standard (Cola)",
+    description: "Force-directed layout using cola.js",
+  },
+  {
+    id: "cose",
+    label: "CoSE-Bilkent",
+    description: "Compound Spring Embedder - optimized for nested groups",
+  },
+  {
+    id: "d3",
+    label: "D3 Force",
+    description: "Pure D3.js force-directed layout with custom physics",
+  },
+  {
+    id: "webcola",
+    label: "WebCola",
+    description: "Constraint-based layout with hierarchical groups",
+  },
+];
+
+// Layout configurations for each version (only for Cytoscape-based layouts)
+const LAYOUT_CONFIGS: Record<Exclude<GraphVersion, "d3" | "webcola">, cytoscape.LayoutOptions> = {
+  standard: {
+    name: "cola",
+    infinite: true,
+    fit: false,
+    padding: 50,
+    nodeSpacing: 40,
+    edgeLength: 120,
+    maxSimulationTime: 3000,
+    ungrabifyWhileSimulating: false,
+    avoidOverlap: true,
+    nodeDimensionsIncludeLabels: false,
+    handleDisconnected: true,
+    animate: true,
+    refresh: 1,
+    randomize: false,
+  } as cytoscape.LayoutOptions,
+  cose: {
+    name: "cose-bilkent",
+    fit: false,
+    padding: 50,
+    animate: true,
+    animationDuration: 500,
+    // CoSE-Bilkent specific options for compound structures
+    idealEdgeLength: 100,
+    nodeRepulsion: 4500,
+    edgeElasticity: 0.45,
+    nestingFactor: 0.1,
+    gravity: 0.25,
+    numIter: 2500,
+    tile: true,
+    tilingPaddingVertical: 10,
+    tilingPaddingHorizontal: 10,
+    gravityRangeCompound: 1.5,
+    gravityCompound: 1.0,
+    gravityRange: 3.8,
+    initialEnergyOnIncremental: 0.5,
+    // Important: enable overlap prevention for compound nodes
+    nodeDimensionsIncludeLabels: true,
+    // Pack disconnected components tightly
+    packComponents: true,
+    // Multi-level layout for better compound node handling
+    randomize: false,
+  } as cytoscape.LayoutOptions,
+};
 
 export function NetworkView({ onNodeClick }: NetworkViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
   const layoutRef = useRef<cytoscape.Layouts | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const [graphVersion, setGraphVersion] = useState<GraphVersion>("standard");
 
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
@@ -229,7 +309,9 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
               const b = parseInt(hex.substring(4, 6), 16);
               if (isDarkMode) {
                 // In dark mode: blend with dark background (#0f172a)
-                const bgR = 15, bgG = 23, bgB = 42;
+                const bgR = 15,
+                  bgG = 23,
+                  bgB = 42;
                 const blendedR = Math.round(r * 0.15 + bgR * 0.85);
                 const blendedG = Math.round(g * 0.15 + bgG * 0.85);
                 const blendedB = Math.round(b * 0.15 + bgB * 0.85);
@@ -340,6 +422,54 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
             "transition-duration": 0.3,
           },
         },
+        // Edge hover highlight styles
+        {
+          selector: "edge.hover-highlight",
+          style: {
+            "line-color": "#fbbf24",
+            "target-arrow-color": "#fbbf24",
+            "source-arrow-color": "#fbbf24",
+            width: 4,
+            opacity: 1,
+            "transition-property": "line-color, width, opacity",
+            "transition-duration": 0.2,
+          },
+        },
+        {
+          selector: "edge.hover-dim",
+          style: {
+            opacity: 0.1,
+            "transition-property": "opacity",
+            "transition-duration": 0.2,
+          },
+        },
+        // Node hover highlight styles
+        {
+          selector: "node.hover-highlight",
+          style: {
+            "border-width": 4,
+            "border-color": "#fbbf24",
+            opacity: 1,
+            "transition-property": "border-width, border-color, opacity",
+            "transition-duration": 0.2,
+          },
+        },
+        {
+          selector: "node.child.hover-dim",
+          style: {
+            opacity: 0.2,
+            "transition-property": "opacity",
+            "transition-duration": 0.2,
+          },
+        },
+        {
+          selector: "node.parent.hover-dim",
+          style: {
+            opacity: 0.1,
+            "transition-property": "opacity",
+            "transition-duration": 0.2,
+          },
+        },
       ],
       minZoom: 0.1,
       maxZoom: 4,
@@ -347,37 +477,12 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
 
     cyRef.current = cy;
 
-    // Start the cola layout manually and store reference
-    const layout = cy.layout({
-      name: "cola",
-      infinite: true,
-      fit: false,
-      padding: 50,
-      nodeSpacing: 40,
-      edgeLength: 120,
-      maxSimulationTime: 3000,
-      ungrabifyWhileSimulating: false,
-      avoidOverlap: true,
-      nodeDimensionsIncludeLabels: false,
-      handleDisconnected: true,
-      animate: true,
-      refresh: 1,
-      randomize: false,
-      // Flow configuration for compound nodes
-      //flow: { axis: "y", minSeparation: 60 },
-      flow: undefined,
-      alignment: undefined,
-      gapInequalities: undefined,
-      centerGraph: true,
-    } as cytoscape.LayoutOptions & {
-      flow?: { axis: "x" | "y"; minSeparation: number };
-      alignment?: string;
-      gapInequalities?: unknown;
-      centerGraph?: boolean;
-    });
-
-    layoutRef.current = layout;
-    layout.run();
+    // Start the layout based on selected graph version (skip for D3 and WebCola)
+    if (graphVersion !== "d3" && graphVersion !== "webcola") {
+      const layout = cy.layout(LAYOUT_CONFIGS[graphVersion]);
+      layoutRef.current = layout;
+      layout.run();
+    }
 
     // Event handlers with guards to check if cytoscape instance is still valid
     const handleTap = (evt: cytoscape.EventObject) => {
@@ -392,23 +497,39 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
     const handleMouseOver = (evt: cytoscape.EventObject) => {
       if (!cyRef.current || cyRef.current.destroyed()) return;
       const node = evt.target;
-      const card = node.data("cardData") as Card;
-      if (card) {
-        const renderedPosition = node.renderedPosition();
-        const containerRect = containerRef.current?.getBoundingClientRect();
-        if (containerRect) {
-          setTooltip({
-            card,
-            x: containerRect.left + renderedPosition.x,
-            y: containerRect.top + renderedPosition.y,
-          });
-        }
-      }
+
+      // Get connected edges and their connected nodes
+      const connectedEdges = node.connectedEdges();
+      const connectedNodes = connectedEdges.connectedNodes();
+      const allNodes = cyRef.current.nodes();
+      const allEdges = cyRef.current.edges();
+
+      // Highlight the hovered node
+      node.addClass("hover-highlight");
+
+      // Highlight connected nodes (neighbors)
+      connectedNodes.addClass("hover-highlight");
+
+      // Dim all other nodes (except the hovered node and its neighbors)
+      allNodes.not(node).not(connectedNodes).addClass("hover-dim");
+
+      // Highlight connected edges
+      connectedEdges.addClass("hover-highlight");
+
+      // Dim all other edges
+      allEdges.not(connectedEdges).addClass("hover-dim");
     };
 
     const handleMouseOut = () => {
       if (!cyRef.current || cyRef.current.destroyed()) return;
-      setTooltip(null);
+
+      // Remove all hover classes from nodes
+      cyRef.current.nodes().removeClass("hover-highlight");
+      cyRef.current.nodes().removeClass("hover-dim");
+
+      // Remove all hover classes from edges
+      cyRef.current.edges().removeClass("hover-highlight");
+      cyRef.current.edges().removeClass("hover-dim");
     };
 
     cy.on("tap", "node.child", handleTap);
@@ -463,7 +584,9 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
           const b = parseInt(hex.substring(4, 6), 16);
           if (isDarkMode) {
             // In dark mode: blend with dark background (#0f172a)
-            const bgR = 15, bgG = 23, bgB = 42;
+            const bgR = 15,
+              bgG = 23,
+              bgB = 42;
             const blendedR = Math.round(r * 0.15 + bgR * 0.85);
             const blendedG = Math.round(g * 0.15 + bgG * 0.85);
             const blendedB = Math.round(b * 0.15 + bgB * 0.85);
@@ -492,6 +615,26 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
       })
       .update();
   }, [isDarkMode, themeColors]);
+
+  // Re-run layout when graph version changes
+  useEffect(() => {
+    if (!cyRef.current || cyRef.current.destroyed()) return;
+
+    // Skip for D3 and WebCola layouts (they manage their own simulations)
+    if (graphVersion === "d3" || graphVersion === "webcola") {
+      return;
+    }
+
+    // Stop current layout
+    if (layoutRef.current) {
+      layoutRef.current.stop();
+    }
+
+    // Start new layout with selected version
+    const newLayout = cyRef.current.layout(LAYOUT_CONFIGS[graphVersion]);
+    layoutRef.current = newLayout;
+    newLayout.run();
+  }, [graphVersion]);
 
   // Render helpers
   const renderMetadata = (card: Card) => {
@@ -530,6 +673,16 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
     const firstCategory = Object.values(CATEGORY_COLORS)[0];
     return firstCategory?.primary || "#94a3b8";
   }, []);
+
+  // Render WebCola view when selected
+  if (graphVersion === "webcola") {
+    return <WebColaView onNodeClick={onNodeClick} />;
+  }
+
+  // Render D3 view when D3 layout is selected
+  if (graphVersion === "d3") {
+    return <D3NetworkView onNodeClick={onNodeClick} />;
+  }
 
   return (
     <div
@@ -572,13 +725,37 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
       )}
 
       {/* Controls */}
-      <div className="absolute top-4 right-4 flex flex-col gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm z-10">
+      <div className="absolute top-4 right-4 flex flex-col gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-2 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm z-10 min-w-[160px]">
+        {/* Graph Version Selector */}
+        <div className="flex flex-col gap-1">
+          <label className="text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
+            Layout Version
+          </label>
+          <select
+            value={graphVersion}
+            onChange={(e) => setGraphVersion(e.target.value as GraphVersion)}
+            className="w-full px-2 py-1 text-[11px] bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
+            {GRAPH_VERSIONS.map((version) => (
+              <option key={version.id} value={version.id}>
+                {version.label}
+              </option>
+            ))}
+          </select>
+          <span className="text-[8px] text-slate-400 dark:text-slate-500 italic">
+            {GRAPH_VERSIONS.find((v) => v.id === graphVersion)?.description}
+          </span>
+        </div>
+
+        <div className="border-t border-slate-200 dark:border-slate-600 my-1" />
+
         <button
           onClick={handleResetView}
-          className="w-8 h-8 flex items-center justify-center bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded hover:bg-slate-50 text-slate-600 dark:text-slate-200"
+          className="w-full h-8 flex items-center justify-center gap-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded hover:bg-slate-50 text-slate-600 dark:text-slate-200 text-[11px]"
           title="Reset View"
         >
-          <span className="material-icons text-lg">restart_alt</span>
+          <span className="material-icons text-sm">restart_alt</span>
+          <span>Reset View</span>
         </button>
       </div>
 

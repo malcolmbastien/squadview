@@ -205,47 +205,54 @@
         "updatedAt": "2026-01-30T17:50:00.134Z"
       },
       {
-        "id": 35,
+        "id": "35",
         "title": "Network View: Nested Child Groups Rendering",
         "description": "Implement visual nesting in NetworkView where child groups are rendered within their parent group's boundary area, creating a department-team hierarchy visualization.",
         "details": "Currently, all groups (parent and child) are rendered as separate horizontal bands. This task changes the rendering so that:\n\n1. **Parent Group Boundaries**: Parent groups have larger boundary rectangles that encompass their entire area\n2. **Child Group Nesting**: Child groups are rendered INSIDE their parent's boundary, not as separate rows\n3. **Visual Hierarchy**: Use indentation, nested borders, or different styling to show the parent-child relationship\n4. **Node Positioning**: Child group nodes are positioned within the parent's vertical space\n5. **Force Simulation**: The physics simulation should respect parent boundaries - child nodes stay within parent's area\n6. **Group Labels**: Parent labels appear at the top, child labels are indented or styled differently\n\nImplementation approach:\n- Modify the group visualization data structure to be hierarchical\n- Parent groups calculate boundaries that include all their children\n- Child groups render as sub-regions within parent bounds\n- Update the D3 rendering logic for nested SVG groups\n- Adjust collision detection to respect nested boundaries\n\nExample structure:\n```\n[STRATEGIC - large boundary]\n   [Portfolio Team A - nested boundary]\n      Team 1 nodes\n      Team 2 nodes\n   [Portfolio Team B - nested boundary]\n      Team 3 nodes\n```",
         "testStrategy": "1. Create a department with 2-3 child teams\n2. Verify child teams render inside parent boundary in NetworkView\n3. Test that nodes can be dragged within parent boundaries\n4. Verify parent and child labels are distinguishable\n5. Test that expanding/collapsing child groups works (if implemented)\n6. Ensure non-overlapping logic still works with nested groups",
         "priority": "high",
-        "dependencies": [34],
-        "status": "pending",
+        "dependencies": [
+          "34"
+        ],
+        "status": "done",
         "subtasks": [
           {
             "id": 35.1,
             "title": "Create hierarchical group boundary calculation",
             "description": "Implement logic to calculate parent boundaries that encompass child groups and their nodes.",
-            "status": "pending"
+            "status": "pending",
+            "parentId": "undefined"
           },
           {
             "id": 35.2,
             "title": "Update D3 rendering for nested groups",
             "description": "Modify the D3 visualization to render child groups as nested SVG elements within parent groups.",
-            "status": "pending"
+            "status": "pending",
+            "parentId": "undefined"
           },
           {
             "id": 35.3,
             "title": "Implement visual hierarchy styling",
             "description": "Add visual indicators (indentation, borders, colors) to distinguish parent vs child groups.",
-            "status": "pending"
+            "status": "pending",
+            "parentId": "undefined"
           },
           {
             "id": 35.4,
             "title": "Update force simulation for nested boundaries",
             "description": "Adjust the physics simulation to keep child nodes within parent group boundaries.",
-            "status": "pending"
+            "status": "pending",
+            "parentId": "undefined"
           }
-        ]
+        ],
+        "updatedAt": "2026-02-02T04:08:55.187Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-01-30T18:00:00.000Z",
+      "lastModified": "2026-02-02T04:08:55.187Z",
       "taskCount": 13,
-      "completedCount": 1,
+      "completedCount": 2,
       "tags": [
         "master"
       ]
