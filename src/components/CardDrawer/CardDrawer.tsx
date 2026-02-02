@@ -61,6 +61,12 @@ function getGroupColor(groupId: string): string {
   return group?.color || "#999";
 }
 
+// Get group name from groupId using the group store
+function getGroupName(groupId: string): string {
+  const group = useGroupStore.getState().groups.get(groupId);
+  return group?.name || "Unknown Group";
+}
+
 // Get card type from category tab
 function getCardTypeFromTab(tab: LinkTab): CardType {
   switch (tab) {
@@ -96,6 +102,7 @@ function ActiveLinkItem({
   if (!targetCard) return null;
 
   const groupColor = getGroupColor(targetCard.groupId);
+  const groupName = getGroupName(targetCard.groupId);
 
   // Determine direction from the perspective of current card (cardId)
   const isSource = connection.sourceCardId === cardId;
@@ -170,8 +177,13 @@ function ActiveLinkItem({
           className="w-2 h-2 rounded-full flex-shrink-0"
           style={{ background: groupColor }}
         />
-        <div className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
-          {targetCard.title}
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
+            {targetCard.title}
+          </div>
+          <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+            {groupName}
+          </div>
         </div>
       </div>
     </div>
@@ -187,6 +199,7 @@ function AvailableCardItem({
   onLink: (cardId: string) => void;
 }) {
   const groupColor = getGroupColor(card.groupId);
+  const groupName = getGroupName(card.groupId);
 
   return (
     <div className="flex items-center gap-3 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg mb-2 shadow-sm transition-shadow hover:shadow">
@@ -199,7 +212,7 @@ function AvailableCardItem({
           {card.title}
         </div>
         <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-          {card.type}
+          {groupName}
         </div>
       </div>
       <button
@@ -697,7 +710,7 @@ export function CardDrawer({
               type="text"
               value={formState.title}
               onChange={(e) => handleTitleChange(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-sm font-bold uppercase text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-primary"
             />
           </div>
 

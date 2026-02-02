@@ -15,7 +15,7 @@ import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { CardComponent } from "@/components/Card";
 import { GroupManager } from "@/components/GroupManager";
-import { CATEGORY_LABELS } from "@/constants";
+import { CATEGORY_LABELS, CATEGORY_ICONS } from "@/constants";
 import { Category } from "@/types";
 import type { Card, Group } from "@/types";
 
@@ -123,6 +123,7 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<Category | null>(null);
   const [isGroupManagerOpen, setIsGroupManagerOpen] = useState(false);
+  const [editingGroupId, setEditingGroupId] = useState<string | undefined>(undefined);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -307,6 +308,17 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
                       </span>
                     )}
                   </div>
+                  {/* Edit Group Button */}
+                  <button
+                    onClick={() => {
+                      setEditingGroupId(group.id);
+                      setIsGroupManagerOpen(true);
+                    }}
+                    className="ml-2 p-1.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:text-slate-500 dark:hover:text-slate-300 dark:hover:bg-slate-700 transition-all"
+                    title="Edit group"
+                  >
+                    <span className="material-icons text-sm">edit</span>
+                  </button>
                 </div>
 
                 {/* Category Grid */}
@@ -331,9 +343,14 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
                       >
                         {/* Category Header */}
                         <div className="flex items-center justify-between px-3 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
-                          <span className="tier-label dark:text-slate-300">
-                            {CATEGORY_LABELS[category]}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="material-icons text-sm text-slate-500 dark:text-slate-400">
+                              {CATEGORY_ICONS[category]}
+                            </span>
+                            <span className="tier-label dark:text-slate-300">
+                              {CATEGORY_LABELS[category]}
+                            </span>
+                          </div>
                           <button
                             onClick={() => handleAddCard(group.id, category)}
                             className="flex items-center justify-center w-6 h-6 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-600 hover:text-slate-700 dark:hover:text-slate-200 transition-all duration-200"
@@ -395,7 +412,11 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
     {/* Group Manager Modal */}
     <GroupManager
       isOpen={isGroupManagerOpen}
-      onClose={() => setIsGroupManagerOpen(false)}
+      onClose={() => {
+        setIsGroupManagerOpen(false);
+        setEditingGroupId(undefined);
+      }}
+      initialGroupId={editingGroupId}
     />
   </>
   );

@@ -70,18 +70,25 @@ function DeleteConfirmation({
 interface GroupManagerProps {
   isOpen: boolean;
   onClose: () => void;
+  initialGroupId?: string;
 }
 
-export function GroupManager({ isOpen, onClose }: GroupManagerProps) {
-  const { deleteGroup, resetToDefault } = useGroupStore();
-  const [editingGroup, setEditingGroup] = useState<Group | null>(null);
+export function GroupManager({ isOpen, onClose, initialGroupId }: GroupManagerProps) {
+  const { deleteGroup, resetToDefault, groups } = useGroupStore();
+  const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [deletingGroup, setDeletingGroup] = useState<Group | null>(null);
 
   if (!isOpen) return null;
 
+  // Derive editing group from props or local state
+  // When initialGroupId is provided, use that group; otherwise use selected group
+  const editingGroup = initialGroupId 
+    ? (groups.get(initialGroupId) ?? null)
+    : selectedGroup;
+
   const handleEdit = (group: Group) => {
-    setEditingGroup(group);
+    setSelectedGroup(group);
     setIsCreating(false);
   };
 
@@ -97,12 +104,12 @@ export function GroupManager({ isOpen, onClose }: GroupManagerProps) {
   };
 
   const handleSave = () => {
-    setEditingGroup(null);
+    setSelectedGroup(null);
     setIsCreating(false);
   };
 
   const handleCancel = () => {
-    setEditingGroup(null);
+    setSelectedGroup(null);
     setIsCreating(false);
     setDeletingGroup(null);
   };

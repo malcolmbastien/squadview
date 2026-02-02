@@ -348,7 +348,7 @@ export function CardComponent({
       >
         <h3
           className={`
-          font-bold uppercase tracking-wide text-slate-900 dark:text-white
+          font-bold tracking-wide text-slate-900 dark:text-white
           leading-tight flex-1
           ${compact ? "text-xs" : "text-sm"}
         `}

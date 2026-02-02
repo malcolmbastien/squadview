@@ -118,6 +118,15 @@ export const CATEGORY_LABELS = {
   DELIVERY_BOARDS: "Delivery Boards",
 } as const;
 
+// Category Icons (Material Icons)
+export const CATEGORY_ICONS = {
+  SOURCES_OF_DEMAND: "trending_up",
+  TEAMS_UNITS: "groups",
+  RITUALS_MEETINGS: "event",
+  WORK_ITEMS: "assignment",
+  DELIVERY_BOARDS: "dashboard",
+} as const;
+
 // Tier Labels
 export const TIER_LABELS = {
   [GovernanceTier.STRATEGIC]: "Strategic Governance Tier",
