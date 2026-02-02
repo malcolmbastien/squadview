@@ -279,7 +279,10 @@ export const WebColaView = memo(function WebColaView({
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.1, 4])
       .filter((event) => {
-        // Enable pan/zoom with middle mouse button at all times
+        // Allow zooming with wheel everywhere
+        if (event.type === "wheel") return true;
+
+        // Enable pan with middle mouse button at all times
         // Left mouse button only works on SVG background (not on nodes/links)
         const e = event as unknown as MouseEvent;
         const target = e.target as HTMLElement;
