@@ -10,6 +10,7 @@ import type { Card, Connection } from "@/types";
 interface WebColaViewProps {
   onNodeClick?: (card: Card) => void;
   editingCardId?: string;
+  groupId?: string;
 }
 
 // Simple node - matches working example
@@ -69,6 +70,7 @@ const COLORS = {
 export const WebColaView = memo(function WebColaView({
   onNodeClick,
   editingCardId,
+  groupId,
 }: WebColaViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -91,15 +93,35 @@ export const WebColaView = memo(function WebColaView({
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
   // Stable array references for cards and connections
-  const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
-  const connections = useMemo(
-    () => Array.from(connectionsMap.values()),
-    [connectionsMap],
-  );
-  const groupsArray = useMemo(
-    () => Array.from(groupsMap.values()),
-    [groupsMap],
-  );
+  // Filter by groupId if provided (for local graph view)
+  const cards = useMemo(() => {
+    const allCards = Array.from(cardsMap.values());
+    if (groupId) {
+      return allCards.filter(card => card.groupId === groupId);
+    }
+    return allCards;
+  }, [cardsMap, groupId]);
+  
+  const connections = useMemo(() => {
+    const allConnections = Array.from(connectionsMap.values());
+    if (groupId) {
+      // Only show connections between cards in the same group
+      return allConnections.filter(conn => {
+        const sourceCard = cardsMap.get(conn.sourceCardId);
+        const targetCard = cardsMap.get(conn.targetCardId);
+        return sourceCard?.groupId === groupId && targetCard?.groupId === groupId;
+      });
+    }
+    return allConnections;
+  }, [connectionsMap, cardsMap, groupId]);
+  const groupsArray = useMemo(() => {
+    const allGroups = Array.from(groupsMap.values());
+    if (groupId) {
+      // Only show the specific group and its parent/child hierarchy
+      return allGroups.filter(g => g.id === groupId || g.parentId === groupId);
+    }
+    return allGroups;
+  }, [groupsMap, groupId]);
 
   // Build data exactly like the working example
   const data = useMemo(() => {
@@ -936,18 +958,10 @@ export const WebColaView = memo(function WebColaView({
     >
       <svg ref={svgRef} style={{ width: "100%", height: "100%" }} />
 
-      <div className="absolute top-4 right-4 flex flex-col gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm p-2 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm z-10">
-        <div className="flex flex-col gap-1">
-          <label className="text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400">
-            WebCola
-          </label>
-          <span className="text-[8px] text-slate-400 dark:text-slate-500 italic">
-            Hierarchical groups
-          </span>
-        </div>
+      <div className="absolute top-4 right-4 z-10">
         <button
           onClick={handleReset}
-          className="w-full h-8 flex items-center justify-center gap-1 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded hover:bg-slate-50 text-slate-600 dark:text-slate-200 text-[11px]"
+          className="h-8 flex items-center justify-center gap-1 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded px-3 hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-200 text-[11px] shadow-sm"
         >
           <span className="material-icons text-sm">restart_alt</span>
           <span>Reset View</span>
