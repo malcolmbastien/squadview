@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { useEffect, useRef, useMemo, useCallback, memo } from "react";
 import * as d3 from "d3";
 import * as cola from "webcola";
@@ -272,7 +271,9 @@ export const WebColaView = memo(function WebColaView({
       .scaleExtent([0.1, 4])
       .filter((event: any) => {
         // Prevent zoom/pan when clicking on nodes or interactive elements
-        return !event.ctrlKey && !event.button && event.target.tagName === 'svg';
+        return (
+          !event.ctrlKey && !event.button && event.target.tagName === "svg"
+        );
       })
       .on("zoom", (event) => {
         g.attr("transform", event.transform.toString());
@@ -384,7 +385,10 @@ export const WebColaView = memo(function WebColaView({
       .attr("class", "link")
       .attr("stroke", themeColors.edgeStroke)
       .attr("stroke-width", 2)
-      .style("transition", "opacity 0.2s ease-out, stroke 0.15s ease-out, stroke-width 0.15s ease-out")
+      .style(
+        "transition",
+        "opacity 0.2s ease-out, stroke 0.15s ease-out, stroke-width 0.15s ease-out",
+      )
       .attr("marker-end", (d: any) => {
         const dir = d.connection.direction;
         return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
@@ -514,6 +518,14 @@ export const WebColaView = memo(function WebColaView({
     // Fix 2: Enhanced Drag Behavior with Alpha Restart
     const drag = d3
       .drag<any, any>()
+      .subject(function (_event, d) {
+        if (d.leaves !== undefined) {
+          // For groups, use bounds as position
+          return { x: d.bounds?.x || 0, y: d.bounds?.y || 0 };
+        }
+        // For nodes, return the node object itself (has x, y)
+        return d;
+      })
       .on("start", (event, _d) => {
         dragStartX = event.x;
         dragStartY = event.y;
@@ -528,14 +540,15 @@ export const WebColaView = memo(function WebColaView({
           hasDragged = true;
           // Wake up the simulation
           d3cola.resume();
-          
+
           if (d.leaves !== undefined) {
             const setFixed = (g: any, val: number) => {
-              g.leaves?.forEach((idx: number) => {
-                if (data.nodes[idx]) data.nodes[idx].fixed = val;
+              // WebCola resolves indices to object references in .leaves and .groups
+              g.leaves?.forEach((node: any) => {
+                node.fixed = val;
               });
-              g.groups?.forEach((idx: number) => {
-                if (data.groups[idx]) setFixed(data.groups[idx], val);
+              g.groups?.forEach((childGroup: any) => {
+                setFixed(childGroup, val);
               });
             };
             setFixed(d, 1);
@@ -550,18 +563,18 @@ export const WebColaView = memo(function WebColaView({
             const moveX = event.dx;
             const moveY = event.dy;
             const moveGroupContents = (g: any) => {
-              g.leaves?.forEach((nodeIdx: number) => {
-                const n = data.nodes[nodeIdx];
-                if (n) {
-                  n.x += moveX;
-                  n.y += moveY;
-                  n.px = n.x;
-                  n.py = n.y;
+              // WebCola resolves indices to object references
+              g.leaves?.forEach((node: any) => {
+                // Node is the direct object reference now
+                if (node) {
+                  node.x += moveX;
+                  node.y += moveY;
+                  node.px = node.x;
+                  node.py = node.y;
                 }
               });
-              g.groups?.forEach((groupIdx: number) => {
-                const childGroup = data.groups[groupIdx];
-                if (childGroup) moveGroupContents(childGroup);
+              g.groups?.forEach((childGroup: any) => {
+                moveGroupContents(childGroup);
               });
             };
             moveGroupContents(d);
@@ -577,11 +590,11 @@ export const WebColaView = memo(function WebColaView({
         if (hasDragged) {
           if (d.leaves !== undefined) {
             const setFixed = (g: any, val: number) => {
-              g.leaves?.forEach((idx: number) => {
-                if (data.nodes[idx]) data.nodes[idx].fixed = val;
+              g.leaves?.forEach((node: any) => {
+                node.fixed = val;
               });
-              g.groups?.forEach((idx: number) => {
-                if (data.groups[idx]) setFixed(data.groups[idx], val);
+              g.groups?.forEach((childGroup: any) => {
+                setFixed(childGroup, val);
               });
             };
             setFixed(d, 0);
@@ -595,6 +608,7 @@ export const WebColaView = memo(function WebColaView({
 
     // Apply drag to the group
     nodeElements.call(drag as any);
+    group.call(drag as any);
 
     // Click handler - uses ref to avoid re-renders when callback changes
     nodeElements.on("click", (event: any, d: any) => {
@@ -897,7 +911,6 @@ export const WebColaView = memo(function WebColaView({
           <span>Reset View</span>
         </button>
       </div>
-
     </div>
   );
 });
