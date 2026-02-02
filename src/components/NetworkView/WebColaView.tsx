@@ -13,13 +13,17 @@ interface WebColaViewProps {
 }
 
 // Simple node - matches working example
-interface Node {
+interface Node extends cola.Node {
   id: string;
   card: Card;
   width: number;
   height: number;
   x: number;
   y: number;
+  // WebCola properties
+  px?: number;
+  py?: number;
+  fixed?: number;
 }
 
 // Simple link - uses numeric indices like working example
@@ -166,7 +170,36 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
     const height = container.clientHeight;
 
     svg.selectAll("*").remove();
-    svg.attr("width", width).attr("height", height);
+    svg.attr("width", width).attr("height", height)
+       .style("user-select", "none")
+       .style("-webkit-user-select", "none");
+
+    // Add arrow markers
+    const defs = svg.append("defs");
+    
+    defs.append("marker")
+      .attr("id", "arrowhead-end")
+      .attr("viewBox", "0 -5 10 10")
+      .attr("refX", 25) // Offset to stay outside node radius/rect
+      .attr("refY", 0)
+      .attr("markerWidth", 6)
+      .attr("markerHeight", 6)
+      .attr("orient", "auto")
+      .append("path")
+      .attr("d", "M0,-5L10,0L0,5")
+      .attr("fill", themeColors.edgeStroke);
+
+    defs.append("marker")
+      .attr("id", "arrowhead-start")
+      .attr("viewBox", "0 -5 10 10")
+      .attr("refX", -15)
+      .attr("refY", 0)
+      .attr("markerWidth", 6)
+      .attr("markerHeight", 6)
+      .attr("orient", "auto-start-reverse")
+      .append("path")
+      .attr("d", "M0,-5L10,0L0,5")
+      .attr("fill", themeColors.edgeStroke);
 
     const g = svg.append("g");
 
@@ -176,9 +209,10 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
     zoomRef.current = zoom;
     svg.call(zoom);
 
-    const groupsGroup = g.append("g");
-    const linksGroup = g.append("g");
-    const nodesGroup = g.append("g");
+    // Layering: Groups at back, then links, then nodes/labels at front
+    const groupsGroup = g.append("g").attr("class", "groups-layer");
+    const linksGroup = g.append("g").attr("class", "links-layer").style("pointer-events", "none");
+    const nodesGroup = g.append("g").attr("class", "nodes-layer");
 
     // Setup cola exactly like working example
     const d3cola = cola.d3adaptor(d3)
@@ -209,6 +243,10 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .attr("class", "group")
       .attr("rx", 12) // Slightly rounder corners
       .attr("ry", 12)
+      .attr("x", 0) // Default values
+      .attr("y", 0)
+      .attr("width", 100)
+      .attr("height", 100)
       .attr("stroke", (d: Group) => {
         // Use group's defined color or the scale
         const groupData = Array.from(groupsMap.values()).find((g) => g.id === d.id);
@@ -232,6 +270,8 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         // Blend with white background at 10% opacity for a soft tint
         return `rgb(${Math.round(r * 0.1 + 255 * 0.9)}, ${Math.round(gVal * 0.1 + 255 * 0.9)}, ${Math.round(b * 0.1 + 255 * 0.9)})`;
       })
+      .style("cursor", "move")
+      .style("pointer-events", "all")
       .style("opacity", 0.7);
 
     // Draw links
@@ -241,7 +281,29 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .join("line")
       .attr("class", "link")
       .attr("stroke", themeColors.edgeStroke)
-      .attr("stroke-width", 2);
+      .attr("stroke-width", 2)
+      .attr("marker-end", (d: any) => {
+        const dir = d.connection.direction;
+        return (dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-end)" : "none";
+      })
+      .attr("marker-start", (d: any) => {
+        const dir = d.connection.direction;
+        return (dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-start)" : "none";
+      });
+
+    // Draw link descriptions
+    const linkDescription = linksGroup
+      .selectAll(".link-description")
+      .data(data.links.filter((d) => d.connection.description))
+      .join("text")
+      .attr("class", "link-description")
+      .attr("font-size", "9px")
+      .attr("fill", themeColors.labelFill)
+      .attr("text-anchor", "middle")
+      .attr("dy", -5)
+      .style("pointer-events", "none")
+      .style("user-select", "none")
+      .text((d) => d.connection.description || "");
 
     // Draw nodes
     const pad = 3;
@@ -256,22 +318,74 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .attr("height", (d: any) => d.height - 2 * pad)
       .attr("stroke", "#fff")
       .attr("stroke-width", 1.5)
-      .style("fill", (d: any) => CATEGORY_COLORS[d.card.category]?.primary || "#94a3b8")
+      .style("fill", (d: any) => {
+        const category = d.card.category as keyof typeof CATEGORY_COLORS;
+        return CATEGORY_COLORS[category]?.primary || "#94a3b8";
+      })
       .style("cursor", "move");
 
     // Implement manual drag behavior for WebCola + D3 v6+ compatibility
     const drag = d3.drag<any, any>()
       .on("start", (_event, d) => {
-        d.fixed = 1; // Tell WebCola this node/group is fixed
+        if (d.leaves !== undefined) {
+          // It's a group - mark all constituent nodes as fixed
+          const setFixed = (g: any, val: number) => {
+            g.leaves?.forEach((idx: number) => {
+              if (data.nodes[idx]) data.nodes[idx].fixed = val;
+            });
+            g.groups?.forEach((idx: number) => {
+              if (data.groups[idx]) setFixed(data.groups[idx], val);
+            });
+          };
+          setFixed(d, 1);
+        } else {
+          d.fixed = 1; // Tell WebCola this node is fixed
+        }
       })
       .on("drag", (event, d) => {
-        // WebCola uses px/py for the fixed position
-        d.px = event.x;
-        d.py = event.y;
+        if (d.leaves !== undefined) {
+          // It's a group - move all contained nodes by the delta
+          const dx = event.dx;
+          const dy = event.dy;
+          
+          const moveGroupContents = (g: any) => {
+            // Move nodes in this group
+            g.leaves?.forEach((nodeIdx: number) => {
+              const n = data.nodes[nodeIdx];
+              if (n) {
+                n.px = (n.px || n.x) + dx;
+                n.py = (n.py || n.y) + dy;
+              }
+            });
+            // Move child groups recursively
+            g.groups?.forEach((groupIdx: number) => {
+              const childGroup = data.groups[groupIdx];
+              if (childGroup) moveGroupContents(childGroup);
+            });
+          };
+          
+          moveGroupContents(d);
+        } else {
+          // It's a node - set absolute fixed position
+          d.px = event.x;
+          d.py = event.y;
+        }
         d3cola.resume(); // Keep simulation running
       })
       .on("end", (_event, d) => {
-        d.fixed = 0; // Release the node/group
+        if (d.leaves !== undefined) {
+          const setFixed = (g: any, val: number) => {
+            g.leaves?.forEach((idx: number) => {
+              if (data.nodes[idx]) data.nodes[idx].fixed = val;
+            });
+            g.groups?.forEach((idx: number) => {
+              if (data.groups[idx]) setFixed(data.groups[idx], val);
+            });
+          };
+          setFixed(d, 0);
+        } else {
+          d.fixed = 0; // Release the node
+        }
       });
 
     // Apply drag to groups
@@ -280,7 +394,7 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
     // Apply drag to nodes
     node.call(drag as any);
 
-    // Draw labels (NOT draggable - they follow their nodes)
+    // Draw labels
     const label = nodesGroup
       .selectAll(".label")
       .data(data.nodes)
@@ -290,7 +404,12 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .attr("font-size", "10px")
       .attr("font-weight", "bold")
       .attr("fill", themeColors.labelFill)
+      .style("cursor", "move")
+      .style("user-select", "none")
       .text((d: any) => d.card.title);
+
+    // Apply drag to labels (just like the example!)
+    label.call(drag as any);
 
     // Click handler
     node.on("click", (event: any, d: any) => {
@@ -309,15 +428,19 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         .attr("x2", (d: any) => d.target.x)
         .attr("y2", (d: any) => d.target.y);
 
+      linkDescription
+        .attr("x", (d: any) => (d.source.x + d.target.x) / 2)
+        .attr("y", (d: any) => (d.source.y + d.target.y) / 2);
+
       node
         .attr("x", (d: any) => d.x - d.width / 2 + pad)
         .attr("y", (d: any) => d.y - d.height / 2 + pad);
 
       group
-        .attr("x", (d: any) => d.bounds.x)
-        .attr("y", (d: any) => d.bounds.y)
-        .attr("width", (d: any) => d.bounds.width())
-        .attr("height", (d: any) => d.bounds.height());
+        .attr("x", (d: any) => d.bounds?.x || 0)
+        .attr("y", (d: any) => d.bounds?.y || 0)
+        .attr("width", (d: any) => d.bounds?.width() || 0)
+        .attr("height", (d: any) => d.bounds?.height() || 0);
 
       label
         .attr("x", (d: any) => d.x)
@@ -345,7 +468,8 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
 
   const handleReset = useCallback(() => {
     if (!svgRef.current || !zoomRef.current) return;
-    d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.transform as any, d3.zoomIdentity);
+    const svg = d3.select(svgRef.current);
+    zoomRef.current.transform(svg.transition().duration(300), d3.zoomIdentity);
   }, []);
 
   return (

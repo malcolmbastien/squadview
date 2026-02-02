@@ -217,9 +217,9 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
 
     // Set nodes, links, and groups
     colaLayout
-      .nodes(preparedNodes as any)
-      .links(preparedLinks as any)
-      .groups(groups as any);
+      .nodes(preparedNodes as unknown as cola.Node[])
+      .links(preparedLinks as unknown as cola.Link<cola.Node>[])
+      .groups(groups as unknown as cola.Group[]);
 
     // Draw groups
     const groupElements = groupsGroup
@@ -229,7 +229,7 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
       .attr("class", "group")
       .attr("rx", 8)
       .attr("ry", 8)
-      .attr("fill", (d: any) => {
+      .attr("fill", (d: ColaGroup) => {
         const color = d.group.color || "#94a3b8";
         const hex = color.replace("#", "");
         const r = parseInt(hex.substring(0, 2), 16);
@@ -242,7 +242,7 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
           return `rgb(${Math.round(r * 0.06 + 255 * 0.94)}, ${Math.round(gVal * 0.06 + 255 * 0.94)}, ${Math.round(b * 0.06 + 255 * 0.94)})`;
         }
       })
-      .attr("stroke", (d: any) => d.group.color || themeColors.parentStroke)
+      .attr("stroke", (d: ColaGroup) => d.group.color || themeColors.parentStroke)
       .attr("stroke-width", 2)
       .attr("stroke-dasharray", "5,5")
       .attr("opacity", 0.7);
@@ -256,9 +256,9 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
       .attr("text-anchor", "middle")
       .attr("font-size", "11px")
       .attr("font-weight", "bold")
-      .attr("fill", (d: any) => d.group.color || themeColors.labelFill)
+      .attr("fill", (d: ColaGroup) => d.group.color || themeColors.labelFill)
       .attr("text-transform", "uppercase")
-      .text((d: any) => d.group.name);
+      .text((d: ColaGroup) => d.group.name);
 
     // Draw links
     const linkElements = linksGroup
@@ -306,8 +306,8 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
       .text((d) => d.card.title);
 
     // Make nodes and groups draggable
-    nodeElements.call(colaLayout.drag as any);
-    groupElements.call(colaLayout.drag as any);
+    nodeElements.call(colaLayout.drag as unknown as (selection: d3.Selection<d3.BaseType, ColaNode, d3.BaseType, unknown>) => void);
+    groupElements.call(colaLayout.drag as unknown as (selection: d3.Selection<d3.BaseType, ColaGroup, d3.BaseType, unknown>) => void);
 
     // Click handler
     nodeElements.on("click", (event, d) => {
@@ -381,30 +381,30 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
     // Handle tick events - update positions
     colaLayout.on("tick", () => {
       // Update nodes
-      nodeElements.attr("transform", (d: any) => `translate(${d.x || 0},${d.y || 0})`);
+      nodeElements.attr("transform", (d: ColaNode) => `translate(${d.x || 0},${d.y || 0})`);
 
       // Update links
       linkElements
-        .attr("x1", (d: any) => d.source.x || 0)
-        .attr("y1", (d: any) => d.source.y || 0)
-        .attr("x2", (d: any) => d.target.x || 0)
-        .attr("y2", (d: any) => d.target.y || 0);
+        .attr("x1", (d: ColaLink) => (d.source as unknown as ColaNode).x || 0)
+        .attr("y1", (d: ColaLink) => (d.source as unknown as ColaNode).y || 0)
+        .attr("x2", (d: ColaLink) => (d.target as unknown as ColaNode).x || 0)
+        .attr("y2", (d: ColaLink) => (d.target as unknown as ColaNode).y || 0);
 
       // Update link labels
       linkLabels
-        .attr("x", (d: any) => ((d.source.x || 0) + (d.target.x || 0)) / 2)
-        .attr("y", (d: any) => ((d.source.y || 0) + (d.target.y || 0)) / 2);
+        .attr("x", (d: ColaLink) => (((d.source as unknown as ColaNode).x || 0) + ((d.target as unknown as ColaNode).x || 0)) / 2)
+        .attr("y", (d: ColaLink) => (((d.source as unknown as ColaNode).y || 0) + ((d.target as unknown as ColaNode).y || 0)) / 2);
 
       // Update groups using bounds
       groupElements
-        .attr("x", (d: any) => d.bounds?.x || 0)
-        .attr("y", (d: any) => d.bounds?.y || 0)
-        .attr("width", (d: any) => d.bounds?.width() || 100)
-        .attr("height", (d: any) => d.bounds?.height() || 100);
+        .attr("x", (d: ColaGroup) => d.bounds?.x || 0)
+        .attr("y", (d: ColaGroup) => d.bounds?.y || 0)
+        .attr("width", (d: ColaGroup) => d.bounds?.width() || 100)
+        .attr("height", (d: ColaGroup) => d.bounds?.height() || 100);
 
       groupLabels
-        .attr("x", (d: any) => (d.bounds?.x || 0) + ((d.bounds?.width() || 100) / 2))
-        .attr("y", (d: any) => (d.bounds?.y || 0) + 20);
+        .attr("x", (d: ColaGroup) => (d.bounds?.x || 0) + ((d.bounds?.width() || 100) / 2))
+        .attr("y", (d: ColaGroup) => (d.bounds?.y || 0) + 20);
     });
 
     return () => {
@@ -429,7 +429,7 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
   const handleResetView = useCallback(() => {
     if (!svgRef.current || !zoomRef.current) return;
     const svg = d3.select(svgRef.current);
-    svg.transition().duration(300).call(zoomRef.current.transform as any, d3.zoomIdentity);
+    zoomRef.current.transform(svg.transition().duration(300), d3.zoomIdentity);
   }, []);
 
   return (

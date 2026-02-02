@@ -558,7 +558,7 @@ export function NetworkView({ onNodeClick }: NetworkViewProps) {
       }
       cyRef.current = null;
     };
-  }, [elements, isDarkMode, themeColors, onNodeClick]);
+  }, [elements, isDarkMode, themeColors, onNodeClick, graphVersion]);
 
   // Update styles when theme changes
   useEffect(() => {

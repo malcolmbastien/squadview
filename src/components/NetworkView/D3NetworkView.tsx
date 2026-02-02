@@ -47,6 +47,11 @@ interface D3Group {
   // Visual nesting properties
   nestDepth: number;
   isLeaf: boolean;
+  // Internal render elements
+  renderElements?: {
+    container: d3.Selection<SVGGElement, unknown, null, undefined>;
+    rect: d3.Selection<SVGRectElement, unknown, null, undefined>;
+  };
 }
 
 // Colors for light/dark mode
@@ -95,8 +100,8 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
-  const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
-  const connections = useMemo(() => Array.from(connectionsMap.values()), [connectionsMap]);
+  const cards = useMemo(() => Array.from(cardsMap.values()) as Card[], [cardsMap]);
+  const connections = useMemo(() => Array.from(connectionsMap.values()) as Connection[], [connectionsMap]);
 
   // Build D3 data structures with groups
   const { nodes, links, groups, rootGroups } = useMemo(() => {
@@ -107,7 +112,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
       return {
         id: card.id,
         card,
-        group: group || { id: "", name: "", color: "#94a3b8", order: 0, createdAt: new Date(), updatedAt: new Date() },
+        group: group || ({ id: "", name: "", color: "#94a3b8", order: 0, createdAt: new Date(), updatedAt: new Date() } as Group),
         radius: 20 + connectionCount * 2,
         connectionCount,
         x: undefined,
@@ -176,7 +181,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
     // Build tree starting from root groups
     const rootGroupsList: D3Group[] = [];
-    const rootGroupsData = Array.from(groupsMap.values()).filter((g) => !g.parentId);
+    const rootGroupsData = (Array.from(groupsMap.values()) as Group[]).filter((g) => !g.parentId);
     for (const rootGroup of rootGroupsData) {
       const group = buildGroupTree(rootGroup, 0, undefined);
       rootGroupsList.push(group);
@@ -465,7 +470,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
       }
 
       // Store references for updates
-      (group as any).renderElements = {
+      group.renderElements = {
         container: groupContainer,
         rect: groupRect,
       };
@@ -487,7 +492,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
     // Draw links
     const linkElements = linksGroup
-      .selectAll("line")
+      .selectAll<SVGLineElement, D3Link>("line")
       .data(links)
       .join("line")
       .attr("stroke", themeColors.edgeStroke)
@@ -498,7 +503,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
     // Draw link labels (for descriptions)
     const linkLabels = linksGroup
-      .selectAll("text.link-label")
+      .selectAll<SVGTextElement, D3Link>("text.link-label")
       .data(links.filter((d) => d.connection.description))
       .join("text")
       .attr("class", "link-label")
@@ -510,7 +515,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
     // Draw nodes
     const nodeElements = nodesGroup
-      .selectAll("g.node")
+      .selectAll<SVGGElement, D3Node>("g.node")
       .data(nodes)
       .join("g")
       .attr("class", "node")
@@ -539,25 +544,25 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
     const dragBehavior = d3
       .drag<SVGGElement, D3Node>()
       .on("start", (event, d) => {
-        if (!d || !simulation) return;
-        if (!event.active) simulation.alphaTarget(0.3).restart();
+        if (!d || !simulationRef.current) return;
+        if (!event.active) simulationRef.current.alphaTarget(0.3).restart();
         d.fx = d.x;
         d.fy = d.y;
       })
       .on("drag", (event, d) => {
-        if (!d || !simulation) return;
+        if (!d || !simulationRef.current) return;
         // Use event.x/y directly from the drag event
         d.fx = event.x;
         d.fy = event.y;
       })
       .on("end", (event, d) => {
-        if (!d || !simulation) return;
-        if (!event.active) simulation.alphaTarget(0);
+        if (!d || !simulationRef.current) return;
+        if (!event.active) simulationRef.current.alphaTarget(0);
         d.fx = null;
         d.fy = null;
       });
 
-    nodeElements.call(dragBehavior as any);
+    nodeElements.call(dragBehavior);
 
     // Click handler
     nodeElements.on("click", (event, d) => {
@@ -617,8 +622,8 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
         // Dim all groups slightly
         const dimGroups = (g: D3Group) => {
-          if ((g as any).renderElements?.rect) {
-            (g as any).renderElements.rect.style("opacity", 0.3);
+          if (g.renderElements?.rect) {
+            g.renderElements.rect.style("opacity", 0.3);
           }
           g.children.forEach(dimGroups);
         };
@@ -643,9 +648,9 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
 
         // Reset all groups to their original opacity
         const resetGroups = (g: D3Group) => {
-          if ((g as any).renderElements?.rect) {
+          if (g.renderElements?.rect) {
             const opacity = Math.max(0.3, 1 - g.nestDepth * 0.15);
-            (g as any).renderElements.rect.style("opacity", opacity);
+            g.renderElements.rect.style("opacity", opacity);
           }
           g.children.forEach(resetGroups);
         };
@@ -714,17 +719,17 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
       
       // Recursive function to update all group positions
       const updateGroupPositions = (group: D3Group) => {
-        if ((group as any).renderElements?.rect) {
-          const rect = (group as any).renderElements.rect;
+        if (group.renderElements?.rect) {
+          const rect = group.renderElements.rect;
           
-          // Animate the rectangle
+          // Animate the rectangle using the group properties directly
           rect
             .transition()
             .duration(300)
-            .attr("x", (d: D3Group) => d.x - d.width / 2)
-            .attr("y", (d: D3Group) => d.y - d.height / 2)
-            .attr("width", (d: D3Group) => d.width)
-            .attr("height", (d: D3Group) => d.height);
+            .attr("x", group.x - group.width / 2)
+            .attr("y", group.y - group.height / 2)
+            .attr("width", group.width)
+            .attr("height", group.height);
         }
 
         // Update child groups
@@ -764,7 +769,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
     if (!svgRef.current || !zoomRef.current) return;
 
     const svg = d3.select(svgRef.current);
-    svg.transition().duration(300).call(zoomRef.current.transform as any, d3.zoomIdentity);
+    zoomRef.current.transform(svg.transition().duration(300), d3.zoomIdentity);
   }, []);
 
   return (
