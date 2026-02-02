@@ -294,6 +294,31 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .style("pointer-events", "all")
       .style("opacity", 0.7);
 
+    // Draw group labels
+    const groupLabel = groupsGroup
+      .selectAll(".group-label")
+      .data(data.groups)
+      .join("text")
+      .attr("class", "group-label")
+      .attr("text-anchor", "middle")
+      .attr("font-size", "11px")
+      .attr("font-weight", "bold")
+      .attr("fill", (d: Group) => {
+        const groupData = Array.from(groupsMap.values()).find(
+          (g) => g.id === d.id,
+        );
+        return groupData?.color || themeColors.labelFill;
+      })
+      .attr("text-transform", "uppercase")
+      .style("pointer-events", "none")
+      .style("user-select", "none")
+      .text((d: Group) => {
+        const groupData = Array.from(groupsMap.values()).find(
+          (g) => g.id === d.id,
+        );
+        return groupData?.name || "";
+      });
+
     // Draw links
     const link = linksGroup
       .selectAll(".link")
@@ -469,12 +494,14 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         );
 
         group.style("opacity", 0.3);
+        groupLabel.style("opacity", 0.3);
       })
       .on("mouseleave", () => {
         nodeElements.style("opacity", 1);
         link.style("opacity", 1);
         linkDescription.style("opacity", 1);
         group.style("opacity", 0.7);
+        groupLabel.style("opacity", 1);
       });
 
     // Start with tiered iterations for smoother convergence:
@@ -531,6 +558,10 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         .attr("y", (d: any) => (d.bounds?.y || 0) + 15)
         .attr("width", (d: any) => Math.max(0, (d.bounds?.width() || 0) - 30))
         .attr("height", (d: any) => Math.max(0, (d.bounds?.height() || 0) - 30));
+
+      groupLabel
+        .attr("x", (d: any) => (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2)
+        .attr("y", (d: any) => (d.bounds?.y || 0) + 30);
     });
 
     return () => {
