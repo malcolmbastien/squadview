@@ -57,10 +57,13 @@ const COLORS = {
   },
 };
 
-export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaViewProps) {
+export const WebColaView = memo(function WebColaView({
+  onNodeClick,
+}: WebColaViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const nodesRef = useRef<Map<string, { x: number; y: number; px?: number; py?: number }>>(new Map());
 
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
@@ -81,18 +84,23 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
     // Create nodes
     const nodes: Node[] = cards.map((card, i) => {
       const connectionCount = getConnections(card.id).length;
-      
+
       // Fixed rectangular dimensions with text wrapping
       const width = 100;
       const height = 50 + connectionCount * 2;
-      
+
+      // Preserve position if node already existed
+      const prevPos = nodesRef.current.get(card.id);
+
       return {
         id: card.id,
         card,
         width: width,
         height: height,
-        x: 100 + ((i * 50) % 800),
-        y: 100 + ((i * 70) % 600),
+        x: prevPos?.x ?? (100 + ((i * 50) % 800)),
+        y: prevPos?.y ?? (100 + ((i * 70) % 600)),
+        px: prevPos?.px,
+        py: prevPos?.py,
       };
     });
 
@@ -176,11 +184,19 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
 
   // Create a stable key for the simulation to prevent restarts on non-topological changes
   const layoutKey = useMemo(() => {
-    const nodeIds = data.nodes.map(n => n.id).sort().join(',');
-    const linkIds = data.links.map(l => l.id).sort().join(',');
-    const groupIds = data.groups.map(g => g.id).sort().join(',');
-    return `${nodeIds}|${linkIds}|${groupIds}|${isDarkMode}`;
-  }, [data, isDarkMode]);
+    const nodeIds = data.nodes.map((n) => n.id).sort().join(",");
+    const nodeContent = data.nodes.map((n) => `${n.id}:${n.card.title}:${n.card.category}`).sort().join("|");
+    const linkIds = data.links.map((l) => l.id).sort().join(",");
+    const groupIds = data.groups.map((g) => g.id).sort().join(",");
+    const groupContent = data.groups
+      .map((g) => {
+        const groupData = groupsMap.get(g.id);
+        return `${g.id}:${groupData?.name}:${groupData?.color}`;
+      })
+      .sort()
+      .join("|");
+    return `${nodeIds}|${nodeContent}|${linkIds}|${groupIds}|${groupContent}|${isDarkMode}`;
+  }, [data, isDarkMode, groupsMap]);
 
   useEffect(() => {
     if (!containerRef.current || !svgRef.current) return;
@@ -248,7 +264,9 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
     // Setup cola exactly like working example
     const d3cola = cola
       .d3adaptor(d3)
-      .linkDistance((d: any) => d.length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH)
+      .linkDistance(
+        (d: any) => d.length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
+      )
       .avoidOverlaps(true)
       .handleDisconnected(true)
       .size([width, height]);
@@ -469,30 +487,40 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
       .each(function (d: any) {
         const text = d3.select(this);
         const words = d.card.title.split(/\s+/).reverse();
+        const width = d.width - 20; // Padding for text
+        const lineHeight = 1.1; // ems
+        
         let word;
         let line: string[] = [];
-        let lineNumber = 0;
-        const lineHeight = 1.1; // ems
-        const width = d.width - 20; // Padding for text
-        let tspan = text.append("tspan").attr("x", 0).attr("dy", 0);
+        const lines: string[] = [];
+        
+        // Temporarily append a tspan to measure text lengths
+        const measureTspan = text.append("tspan").attr("x", 0).attr("dy", 0);
         
         while ((word = words.pop())) {
           line.push(word);
-          tspan.text(line.join(" "));
-          if ((tspan.node() as SVGTSpanElement).getComputedTextLength() > width && line.length > 1) {
+          measureTspan.text(line.join(" "));
+          if ((measureTspan.node() as SVGTSpanElement).getComputedTextLength() > width && line.length > 1) {
             line.pop();
-            tspan.text(line.join(" "));
+            lines.push(line.join(" "));
             line = [word];
-            tspan = text.append("tspan")
-              .attr("x", 0)
-              .attr("dy", ++lineNumber * lineHeight + "em")
-              .text(word);
           }
         }
+        lines.push(line.join(" "));
+        measureTspan.remove(); // Clean up
         
-        // Center the whole text block vertically
-        const totalHeight = lineNumber * 10 * lineHeight;
-        text.attr("dy", -totalHeight / 2 + 4);
+        // Now render the lines with proper vertical centering
+        const numLines = lines.length;
+        // The vertical offset to center multiple lines
+        // 0.35em is the standard correction for the baseline
+        const startDy = 0.35 - ((numLines - 1) * lineHeight) / 2;
+        
+        lines.forEach((lineText, i) => {
+          text.append("tspan")
+            .attr("x", 0)
+            .attr("dy", i === 0 ? `${startDy}em` : `${lineHeight}em`)
+            .text(lineText);
+        });
       });
 
     // Apply drag to the group
@@ -521,10 +549,12 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
 
         nodeElements.each(function (nodeData) {
           const element = d3.select(this);
-          const isHighlighted = nodeData === hoveredNode || connectedNodes.has(nodeData);
-          
+          const isHighlighted =
+            nodeData === hoveredNode || connectedNodes.has(nodeData);
+
           if (isHighlighted) {
-            element.select("rect")
+            element
+              .select("rect")
               .attr("stroke", themeColors.highlight)
               .attr("stroke-width", 3);
             element.style("opacity", 1);
@@ -552,7 +582,8 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
       .on("mouseleave", () => {
         nodeElements.each(function () {
           const element = d3.select(this);
-          element.select("rect")
+          element
+            .select("rect")
             .attr("stroke", "#fff")
             .attr("stroke-width", 1.5);
           element.style("opacity", 1);
@@ -567,8 +598,8 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
       });
 
     // Start with tiered iterations for smoother convergence:
-    // Increased iterations to allow nodes to push further apart
-    d3cola.start(30, 20, 20);
+    // We use fewer iterations to make the animation finish faster
+    d3cola.start(15, 10, 10);
 
     // Tick handler - EXACTLY like working example
     const getIntersect = (source: any, target: any, isTarget: boolean) => {
@@ -605,33 +636,43 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
         .attr("x1", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
-          // If the points are too close (shorter than the arrows themselves), 
+          const dist = Math.sqrt(
+            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
+          );
+          // If the points are too close (shorter than the arrows themselves),
           // don't try to use the intersection as it creates artifacts.
           return dist < 15 ? d.source.x : p1.x;
         })
         .attr("y1", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dist = Math.sqrt(
+            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
+          );
           return dist < 15 ? d.source.y : p1.y;
         })
         .attr("x2", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dist = Math.sqrt(
+            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
+          );
           return dist < 15 ? d.target.x : p2.x;
         })
         .attr("y2", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dist = Math.sqrt(
+            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
+          );
           return dist < 15 ? d.target.y : p2.y;
         })
         .attr("marker-end", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dist = Math.sqrt(
+            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
+          );
           const dir = d.connection.direction;
           // Hide marker only if edge is extremely short
           if (dist < 10) return "none";
@@ -642,7 +683,9 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
         .attr("marker-start", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dist = Math.sqrt(
+            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
+          );
           const dir = d.connection.direction;
           // Hide marker only if edge is extremely short
           if (dist < 10) return "none";
@@ -665,24 +708,33 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
         .style("visibility", (d: any) => {
           const p1 = getIntersect(d.source, d.target, false);
           const p2 = getIntersect(d.source, d.target, true);
-          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dist = Math.sqrt(
+            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
+          );
           // Hide description only if it's practically overlapping (less than 20px)
           return dist < 20 ? "hidden" : "visible";
         });
 
-      nodeElements.attr(
-        "transform",
-        (d: any) => `translate(${d.x},${d.y})`,
-      );
+      nodeElements.attr("transform", (d: any) => `translate(${d.x},${d.y})`);
+
+      // Save positions for next render
+      data.nodes.forEach((n) => {
+        nodesRef.current.set(n.id, { x: n.x, y: n.y, px: n.px, py: n.py });
+      });
 
       group
         .attr("x", (d: any) => (d.bounds?.x || 0) + 15)
         .attr("y", (d: any) => (d.bounds?.y || 0) + 15)
         .attr("width", (d: any) => Math.max(0, (d.bounds?.width() || 0) - 30))
-        .attr("height", (d: any) => Math.max(0, (d.bounds?.height() || 0) - 30));
+        .attr("height", (d: any) =>
+          Math.max(0, (d.bounds?.height() || 0) - 30),
+        );
 
       groupLabel
-        .attr("x", (d: any) => (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2)
+        .attr(
+          "x",
+          (d: any) => (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2,
+        )
         .attr("y", (d: any) => (d.bounds?.y || 0) + 30);
     });
 

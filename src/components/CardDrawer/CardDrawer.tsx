@@ -129,48 +129,50 @@ function ActiveLinkItem({
   };
 
   return (
-    <div className="group flex flex-col gap-2 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg mb-2 border border-slate-100 dark:border-slate-700/50 transition-all hover:bg-slate-100 dark:hover:bg-slate-800">
-      <div className="flex items-center gap-3">
-        <div
-          className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-          style={{ background: groupColor }}
-        />
+    <div className="group flex flex-col gap-1.5 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg mb-2 border border-slate-100 dark:border-slate-700/50 transition-all hover:bg-slate-100 dark:hover:bg-slate-800">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <div className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
-            {targetCard.title}
-          </div>
+          <input
+            type="text"
+            value={connection.description || ""}
+            onChange={(e) =>
+              onUpdate(connection.id, { description: e.target.value })
+            }
+            placeholder="Define relationship..."
+            className="w-full bg-transparent border-none p-0 text-sm font-medium text-slate-500 dark:text-slate-400 placeholder-slate-300 focus:outline-none focus:ring-0 italic"
+          />
         </div>
 
-        <button
-          onClick={cycleDirection}
-          className="p-1 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-500 hover:text-primary transition-colors flex items-center"
-          title="Change direction"
-        >
-          <span className="material-icons text-sm">{getDirectionIcon()}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={cycleDirection}
+            className="p-1 rounded bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-500 hover:text-primary transition-colors flex items-center"
+            title="Change direction"
+          >
+            <span className="material-icons text-sm">{getDirectionIcon()}</span>
+          </button>
 
-        <button
-          onClick={() => onRemove(connection.id)}
-          className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 dark:text-slate-500 dark:hover:text-red-400 transition-all p-1"
-          title="Remove connection"
-        >
-          <span className="material-icons text-lg">close</span>
-        </button>
+          <button
+            onClick={() => onRemove(connection.id)}
+            className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 dark:text-slate-500 dark:hover:text-red-400 transition-all p-1"
+            title="Remove connection"
+          >
+            <span className="material-icons text-lg">close</span>
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 pl-5">
+      <div className="flex items-center gap-2.5">
         <span className="material-icons text-[14px] text-slate-400">
           subdirectory_arrow_right
         </span>
-        <input
-          type="text"
-          value={connection.description || ""}
-          onChange={(e) =>
-            onUpdate(connection.id, { description: e.target.value })
-          }
-          placeholder="Describe relationship..."
-          className="flex-1 bg-transparent border-none p-0 text-sm font-medium text-slate-500 dark:text-slate-400 placeholder-slate-300 focus:outline-none focus:ring-0 italic"
+        <div
+          className="w-2 h-2 rounded-full flex-shrink-0"
+          style={{ background: groupColor }}
         />
+        <div className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight truncate">
+          {targetCard.title}
+        </div>
       </div>
     </div>
   );
