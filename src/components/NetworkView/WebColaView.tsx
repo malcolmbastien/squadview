@@ -329,25 +329,6 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
       .style("user-select", "none")
       .text((d) => d.connection.description || "");
 
-    // Draw nodes
-    const pad = 3;
-    const node = nodesGroup
-      .selectAll(".node")
-      .data(data.nodes)
-      .join("rect")
-      .attr("class", "node")
-      .attr("rx", 5)
-      .attr("ry", 5)
-      .attr("width", (d: any) => d.width - 2 * pad)
-      .attr("height", (d: any) => d.height - 2 * pad)
-      .attr("stroke", "#fff")
-      .attr("stroke-width", 1.5)
-      .style("fill", (d: any) => {
-        const category = d.card.category as keyof typeof CATEGORY_COLORS;
-        return CATEGORY_COLORS[category]?.primary || "#94a3b8";
-      })
-      .style("cursor", "move");
-
     // Implement manual drag behavior for WebCola + D3 v6+ compatibility
     const drag = d3
       .drag<any, any>()
@@ -413,34 +394,88 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         }
       });
 
-    // Apply drag to groups
-    group.call(drag as any);
+    // Draw nodes
+    const pad = 3;
+    const nodeElements = nodesGroup
+      .selectAll(".node-group")
+      .data(data.nodes)
+      .join("g")
+      .attr("class", "node-group")
+      .style("cursor", "move");
 
-    // Apply drag to nodes
-    node.call(drag as any);
+    nodeElements
+      .append("rect")
+      .attr("class", "node")
+      .attr("rx", 5)
+      .attr("ry", 5)
+      .attr("width", (d: any) => d.width - 2 * pad)
+      .attr("height", (d: any) => d.height - 2 * pad)
+      .attr("x", (d: any) => -d.width / 2 + pad)
+      .attr("y", (d: any) => -d.height / 2 + pad)
+      .attr("stroke", "#fff")
+      .attr("stroke-width", 1.5)
+      .style("fill", (d: any) => {
+        const category = d.card.category as keyof typeof CATEGORY_COLORS;
+        return CATEGORY_COLORS[category]?.primary || "#94a3b8";
+      });
 
     // Draw labels
-    const label = nodesGroup
-      .selectAll(".label")
-      .data(data.nodes)
-      .join("text")
+    nodeElements
+      .append("text")
       .attr("class", "label")
       .attr("text-anchor", "middle")
+      .attr("dy", 4) // Center vertically
       .attr("font-size", "10px")
       .attr("font-weight", "bold")
       .attr("fill", themeColors.labelFill)
-      .style("cursor", "move")
       .style("user-select", "none")
+      .style("pointer-events", "none") // Make label transparent to mouse
       .text((d: any) => d.card.title);
 
-    // Apply drag to labels (just like the example!)
-    label.call(drag as any);
+    // Apply drag to the group
+    nodeElements.call(drag as any);
 
     // Click handler
-    node.on("click", (event: any, d: any) => {
+    nodeElements.on("click", (event: any, d: any) => {
       event.stopPropagation();
       onNodeClick?.(d.card);
     });
+
+    // Hover handler
+    nodeElements
+      .on("mouseenter", (_event, d) => {
+        const hoveredNode = d;
+        const connectedNodes = new Set<any>();
+        const connectedLinkIds = new Set<string>();
+
+        data.links.forEach((l: any) => {
+          if (l.source === hoveredNode || l.target === hoveredNode) {
+            connectedLinkIds.add(l.id);
+            connectedNodes.add(l.source);
+            connectedNodes.add(l.target);
+          }
+        });
+
+        nodeElements.style("opacity", (nodeData) =>
+          nodeData === hoveredNode || connectedNodes.has(nodeData) ? 1 : 0.2,
+        );
+
+        link.style("opacity", (linkData) =>
+          connectedLinkIds.has(linkData.id) ? 1 : 0.1,
+        );
+
+        linkDescription.style("opacity", (linkData) =>
+          connectedLinkIds.has(linkData.id) ? 1 : 0.1,
+        );
+
+        group.style("opacity", 0.3);
+      })
+      .on("mouseleave", () => {
+        nodeElements.style("opacity", 1);
+        link.style("opacity", 1);
+        linkDescription.style("opacity", 1);
+        group.style("opacity", 0.7);
+      });
 
     // Start with tiered iterations for smoother convergence:
     d3cola.start(10, 15, 20);
@@ -486,17 +521,16 @@ export function WebColaView({ onNodeClick }: WebColaViewProps) {
         .attr("x", (d: any) => (d.source.x + d.target.x) / 2)
         .attr("y", (d: any) => (d.source.y + d.target.y) / 2);
 
-      node
-        .attr("x", (d: any) => d.x - d.width / 2 + pad)
-        .attr("y", (d: any) => d.y - d.height / 2 + pad);
+      nodeElements.attr(
+        "transform",
+        (d: any) => `translate(${d.x},${d.y})`,
+      );
 
       group
         .attr("x", (d: any) => (d.bounds?.x || 0) + 15)
         .attr("y", (d: any) => (d.bounds?.y || 0) + 15)
         .attr("width", (d: any) => Math.max(0, (d.bounds?.width() || 0) - 30))
         .attr("height", (d: any) => Math.max(0, (d.bounds?.height() || 0) - 30));
-
-      label.attr("x", (d: any) => d.x).attr("y", (d: any) => d.y + 4);
     });
 
     return () => {

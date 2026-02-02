@@ -573,6 +573,7 @@ export function D3NetworkView({ onNodeClick }: D3NetworkViewProps) {
       .attr("font-size", "10px")
       .attr("font-weight", "bold")
       .attr("fill", themeColors.labelFill)
+      .style("pointer-events", "none")
       .text((d) => d.card.title);
 
     // Add drag behavior with proper typing

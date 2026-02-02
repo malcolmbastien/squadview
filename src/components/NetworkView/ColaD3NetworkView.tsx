@@ -390,6 +390,7 @@ export function ColaD3NetworkView({ onNodeClick }: ColaD3NetworkViewProps) {
       .attr("font-size", "10px")
       .attr("font-weight", "bold")
       .attr("fill", themeColors.labelFill)
+      .style("pointer-events", "none")
       .text((d) => d.card.title);
 
     // Make nodes and groups draggable
