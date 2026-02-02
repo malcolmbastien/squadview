@@ -81,12 +81,16 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
     // Create nodes
     const nodes: Node[] = cards.map((card, i) => {
       const connectionCount = getConnections(card.id).length;
-      const size = 40 + connectionCount * 4;
+      
+      // Fixed rectangular dimensions with text wrapping
+      const width = 100;
+      const height = 50 + connectionCount * 2;
+      
       return {
         id: card.id,
         card,
-        width: size,
-        height: size,
+        width: width,
+        height: height,
         x: 100 + ((i * 50) % 800),
         y: 100 + ((i * 70) % 600),
       };
@@ -103,7 +107,9 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
           target: targetIdx,
           id: conn.id,
           connection: conn,
-        });
+          // Explicitly set length on link object to ensure layout engine respects it
+          length: LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
+        } as any);
       }
     });
 
@@ -198,10 +204,10 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
       .append("marker")
       .attr("id", "arrowhead-end")
       .attr("viewBox", "0 -5 10 10")
-      .attr("refX", 9) // Tip of the arrow at the end of the line
+      .attr("refX", 8) // Reduced from 9 to pull arrow slightly back from the very edge
       .attr("refY", 0)
-      .attr("markerWidth", 6)
-      .attr("markerHeight", 6)
+      .attr("markerWidth", 5) // Reduced from 6
+      .attr("markerHeight", 5) // Reduced from 6
       .attr("orient", "auto")
       .append("path")
       .attr("d", "M0,-5L10,0L0,5")
@@ -211,10 +217,10 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
       .append("marker")
       .attr("id", "arrowhead-start")
       .attr("viewBox", "0 -5 10 10")
-      .attr("refX", 9) // Tip of the arrow at the start of the line
+      .attr("refX", 8) // Reduced from 9
       .attr("refY", 0)
-      .attr("markerWidth", 6)
-      .attr("markerHeight", 6)
+      .attr("markerWidth", 5) // Reduced from 6
+      .attr("markerHeight", 5) // Reduced from 6
       .attr("orient", "auto-start-reverse")
       .append("path")
       .attr("d", "M0,-5L10,0L0,5")
@@ -242,7 +248,7 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
     // Setup cola exactly like working example
     const d3cola = cola
       .d3adaptor(d3)
-      .linkDistance(LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH) // Slightly more space
+      .linkDistance((d: any) => d.length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH)
       .avoidOverlaps(true)
       .handleDisconnected(true)
       .size([width, height]);
@@ -253,10 +259,6 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
     if (data.groups.length > 0) {
       d3cola.groups(data.groups as unknown as cola.Group[]);
     }
-
-    // Use Jaccard link lengths for more natural group clustering
-    // This is common in the hierarchical examples
-    d3cola.jaccardLinkLengths(LAYOUT_CONSTANTS.D3_FORCE_DISTANCE, 0.7);
 
     // Create a categorical color scale for groups to ensure they are distinct
     const colorScale = d3.scaleOrdinal(d3.schemeTableau10);
@@ -454,18 +456,44 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
         return CATEGORY_COLORS[category]?.primary || "#94a3b8";
       });
 
-    // Draw labels
+    // Draw labels with word wrapping
     nodeElements
       .append("text")
       .attr("class", "label")
       .attr("text-anchor", "middle")
-      .attr("dy", 4) // Center vertically
       .attr("font-size", "10px")
       .attr("font-weight", "bold")
       .attr("fill", themeColors.labelFill)
       .style("user-select", "none")
-      .style("pointer-events", "none") // Make label transparent to mouse
-      .text((d: any) => d.card.title);
+      .style("pointer-events", "none")
+      .each(function (d: any) {
+        const text = d3.select(this);
+        const words = d.card.title.split(/\s+/).reverse();
+        let word;
+        let line: string[] = [];
+        let lineNumber = 0;
+        const lineHeight = 1.1; // ems
+        const width = d.width - 20; // Padding for text
+        let tspan = text.append("tspan").attr("x", 0).attr("dy", 0);
+        
+        while ((word = words.pop())) {
+          line.push(word);
+          tspan.text(line.join(" "));
+          if ((tspan.node() as SVGTSpanElement).getComputedTextLength() > width && line.length > 1) {
+            line.pop();
+            tspan.text(line.join(" "));
+            line = [word];
+            tspan = text.append("tspan")
+              .attr("x", 0)
+              .attr("dy", ++lineNumber * lineHeight + "em")
+              .text(word);
+          }
+        }
+        
+        // Center the whole text block vertically
+        const totalHeight = lineNumber * 10 * lineHeight;
+        text.attr("dy", -totalHeight / 2 + 4);
+      });
 
     // Apply drag to the group
     nodeElements.call(drag as any);
@@ -539,7 +567,8 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
       });
 
     // Start with tiered iterations for smoother convergence:
-    d3cola.start(10, 15, 20);
+    // Increased iterations to allow nodes to push further apart
+    d3cola.start(30, 20, 20);
 
     // Tick handler - EXACTLY like working example
     const getIntersect = (source: any, target: any, isTarget: boolean) => {
@@ -547,8 +576,8 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
       const other = isTarget ? source : target;
 
       // Pad is 3 in the node drawing code
-      const w = (node.width - 6) / 2 + 1;
-      const h = (node.height - 6) / 2 + 1;
+      const w = (node.width - 6) / 2 + 2; // Increased buffer from 1 to 2
+      const h = (node.height - 6) / 2 + 2; // Increased buffer from 1 to 2
 
       const dx = other.x - node.x;
       const dy = other.y - node.y;
@@ -573,14 +602,73 @@ export const WebColaView = memo(function WebColaView({ onNodeClick }: WebColaVie
 
     d3cola.on("tick", () => {
       link
-        .attr("x1", (d: any) => getIntersect(d.source, d.target, false).x)
-        .attr("y1", (d: any) => getIntersect(d.source, d.target, false).y)
-        .attr("x2", (d: any) => getIntersect(d.source, d.target, true).x)
-        .attr("y2", (d: any) => getIntersect(d.source, d.target, true).y);
+        .attr("x1", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          // If the points are too close (shorter than the arrows themselves), 
+          // don't try to use the intersection as it creates artifacts.
+          return dist < 15 ? d.source.x : p1.x;
+        })
+        .attr("y1", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? d.source.y : p1.y;
+        })
+        .attr("x2", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? d.target.x : p2.x;
+        })
+        .attr("y2", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? d.target.y : p2.y;
+        })
+        .attr("marker-end", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dir = d.connection.direction;
+          // Hide marker only if edge is extremely short
+          if (dist < 10) return "none";
+          return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
+            ? "url(#arrowhead-end)"
+            : "none";
+        })
+        .attr("marker-start", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dir = d.connection.direction;
+          // Hide marker only if edge is extremely short
+          if (dist < 10) return "none";
+          return dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL"
+            ? "url(#arrowhead-start)"
+            : "none";
+        });
 
       linkDescription
-        .attr("x", (d: any) => (d.source.x + d.target.x) / 2)
-        .attr("y", (d: any) => (d.source.y + d.target.y) / 2);
+        .attr("x", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          return (p1.x + p2.x) / 2;
+        })
+        .attr("y", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          return (p1.y + p2.y) / 2;
+        })
+        .style("visibility", (d: any) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          // Hide description only if it's practically overlapping (less than 20px)
+          return dist < 20 ? "hidden" : "visible";
+        });
 
       nodeElements.attr(
         "transform",

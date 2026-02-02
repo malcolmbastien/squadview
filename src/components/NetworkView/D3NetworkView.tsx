@@ -752,10 +752,46 @@ export const D3NetworkView = memo(function D3NetworkView({ onNodeClick }: D3Netw
 
       // Update links with circle intersection
       linkElements
-        .attr("x1", (d) => getIntersect(d.source, d.target, false).x)
-        .attr("y1", (d) => getIntersect(d.source, d.target, false).y)
-        .attr("x2", (d) => getIntersect(d.source, d.target, true).x)
-        .attr("y2", (d) => getIntersect(d.source, d.target, true).y);
+        .attr("x1", (d) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (typeof d.source === "string" ? 0 : d.source.x || 0) : p1.x;
+        })
+        .attr("y1", (d) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (typeof d.source === "string" ? 0 : d.source.y || 0) : p1.y;
+        })
+        .attr("x2", (d) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (typeof d.target === "string" ? 0 : d.target.x || 0) : p2.x;
+        })
+        .attr("y2", (d) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (typeof d.target === "string" ? 0 : d.target.y || 0) : p2.y;
+        })
+        .attr("marker-end", (d) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dir = d.connection.direction;
+          if (dist < 20) return "none";
+          return (dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-end)" : "none";
+        })
+        .attr("marker-start", (d) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dir = d.connection.direction;
+          if (dist < 20) return "none";
+          return (dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-start)" : "none";
+        });
 
       // Update link labels
       linkLabels

@@ -271,9 +271,9 @@ export const ColaD3NetworkView = memo(function ColaD3NetworkView({ onNodeClick }
     const colaLayout = cola
       .d3adaptor(d3)
       .avoidOverlaps(true)
-      .linkDistance(() => LAYOUT_CONSTANTS.D3_FORCE_DISTANCE) // Function to prevent symmetricDiffLinkLengths calculation
+      .linkDistance((d: any) => d.length || LAYOUT_CONSTANTS.D3_FORCE_DISTANCE)
       .size([width, height]);
-
+    
     // Prepare nodes with required properties for WebCola
     const preparedNodes = nodes.map((n, i) => ({
       ...n,
@@ -287,7 +287,7 @@ export const ColaD3NetworkView = memo(function ColaD3NetworkView({ onNodeClick }
     // Prepare links with proper structure
     const preparedLinks = links.map((l) => ({
       ...l,
-      length: LAYOUT_CONSTANTS.D3_FORCE_DISTANCE, // Explicit length to avoid calculation
+      length: LAYOUT_CONSTANTS.D3_FORCE_DISTANCE, // Explicit length from constant
     }));
 
     // Set nodes, links, and groups
@@ -494,7 +494,8 @@ export const ColaD3NetworkView = memo(function ColaD3NetworkView({ onNodeClick }
       });
 
     // Start layout with iterations
-    colaLayout.start(20, 0, 10);
+    // Increased iterations to allow nodes to push further apart
+    colaLayout.start(30, 20, 20);
 
     // Handle tick events - update positions
     colaLayout.on("tick", () => {
@@ -506,10 +507,46 @@ export const ColaD3NetworkView = memo(function ColaD3NetworkView({ onNodeClick }
 
       // Update links with circle intersection
       linkElements
-        .attr("x1", (d: ColaLink) => getIntersect(d.source, d.target, false).x)
-        .attr("y1", (d: ColaLink) => getIntersect(d.source, d.target, false).y)
-        .attr("x2", (d: ColaLink) => getIntersect(d.source, d.target, true).x)
-        .attr("y2", (d: ColaLink) => getIntersect(d.source, d.target, true).y);
+        .attr("x1", (d: ColaLink) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (d.source as unknown as ColaNode).x! : p1.x;
+        })
+        .attr("y1", (d: ColaLink) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (d.source as unknown as ColaNode).y! : p1.y;
+        })
+        .attr("x2", (d: ColaLink) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (d.target as unknown as ColaNode).x! : p2.x;
+        })
+        .attr("y2", (d: ColaLink) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          return dist < 15 ? (d.target as unknown as ColaNode).y! : p2.y;
+        })
+        .attr("marker-end", (d: ColaLink) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dir = d.connection.direction;
+          if (dist < 20) return "none";
+          return (dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-end)" : "none";
+        })
+        .attr("marker-start", (d: ColaLink) => {
+          const p1 = getIntersect(d.source, d.target, false);
+          const p2 = getIntersect(d.source, d.target, true);
+          const dist = Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+          const dir = d.connection.direction;
+          if (dist < 20) return "none";
+          return (dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL") ? "url(#arrowhead-start)" : "none";
+        });
 
       // Update link labels
       linkLabels
