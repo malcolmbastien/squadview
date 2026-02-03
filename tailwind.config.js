@@ -8,9 +8,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#3b82f6',
-        'background-light': '#f1f5f9',
-        'background-dark': '#0f172a',
+        primary: '#135bec',
+        'background-light': '#f6f6f8',
+        'background-dark': '#101622',
         // Category-based colors (left border on cards)
         'category-demand': '#fbbf24',      // Yellow/Amber - Sources of Demand
         'category-team': '#8b5cf6',        // Purple - Teams/Units

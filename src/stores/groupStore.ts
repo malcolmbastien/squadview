@@ -90,26 +90,68 @@ const createDefaultGroups = (): Map<string, Group> => {
   const groups = new Map<string, Group>();
   const now = new Date();
 
-  // Create the three default tier groups
-  const defaultGroupData: Omit<Group, 'id' | 'createdAt' | 'updatedAt'>[] = [
-    { name: 'STRATEGIC', color: '#ef4444', order: 0 },
-    { name: 'PORTFOLIO', color: '#8b5cf6', order: 1 },
-    { name: 'TEAM', color: '#06b6d4', order: 2 },
-  ];
-
-  // Create with fixed IDs for backward compatibility
-  const fixedIds = ['tier-strategic', 'tier-portfolio', 'tier-team'];
-
-  defaultGroupData.forEach((groupData, index) => {
-    const id = fixedIds[index];
-    groups.set(id, {
-      ...groupData,
-      id,
-      parentId: undefined,
+  // Create hierarchical structure matching the requested design
+  const defaultGroups: Group[] = [
+    {
+      id: 'group-engineering',
+      name: 'Engineering',
+      color: '#135bec',
+      order: 0,
+      icon: 'memory',
       createdAt: now,
       updatedAt: now,
-    });
-  });
+    },
+    {
+      id: 'group-frontend',
+      name: 'Frontend Team',
+      color: '#135bec',
+      order: 0,
+      parentId: 'group-engineering',
+      icon: 'code',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'group-backend',
+      name: 'Backend Team',
+      color: '#135bec',
+      order: 1,
+      parentId: 'group-engineering',
+      icon: 'terminal',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'group-infrastructure',
+      name: 'Infrastructure',
+      color: '#135bec',
+      order: 2,
+      parentId: 'group-engineering',
+      icon: 'cloud',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'group-design',
+      name: 'Product Design',
+      color: '#135bec',
+      order: 1,
+      icon: 'palette',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'group-data',
+      name: 'Data & Analytics',
+      color: '#135bec',
+      order: 2,
+      icon: 'monitoring',
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  defaultGroups.forEach(g => groups.set(g.id, g));
 
   return groups;
 };

@@ -10,7 +10,6 @@ import type { Card, Connection } from "@/types";
 interface WebColaViewProps {
   onNodeClick?: (card: Card) => void;
   editingCardId?: string;
-  groupId?: string;
 }
 
 // Simple node - matches working example
@@ -70,7 +69,6 @@ const COLORS = {
 export const WebColaView = memo(function WebColaView({
   onNodeClick,
   editingCardId,
-  groupId,
 }: WebColaViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -93,35 +91,11 @@ export const WebColaView = memo(function WebColaView({
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
   // Stable array references for cards and connections
-  // Filter by groupId if provided (for local graph view)
-  const cards = useMemo(() => {
-    const allCards = Array.from(cardsMap.values());
-    if (groupId) {
-      return allCards.filter(card => card.groupId === groupId);
-    }
-    return allCards;
-  }, [cardsMap, groupId]);
+  const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
   
-  const connections = useMemo(() => {
-    const allConnections = Array.from(connectionsMap.values());
-    if (groupId) {
-      // Only show connections between cards in the same group
-      return allConnections.filter(conn => {
-        const sourceCard = cardsMap.get(conn.sourceCardId);
-        const targetCard = cardsMap.get(conn.targetCardId);
-        return sourceCard?.groupId === groupId && targetCard?.groupId === groupId;
-      });
-    }
-    return allConnections;
-  }, [connectionsMap, cardsMap, groupId]);
-  const groupsArray = useMemo(() => {
-    const allGroups = Array.from(groupsMap.values());
-    if (groupId) {
-      // Only show the specific group and its parent/child hierarchy
-      return allGroups.filter(g => g.id === groupId || g.parentId === groupId);
-    }
-    return allGroups;
-  }, [groupsMap, groupId]);
+  const connections = useMemo(() => Array.from(connectionsMap.values()), [connectionsMap]);
+
+  const groupsArray = useMemo(() => Array.from(groupsMap.values()), [groupsMap]);
 
   // Build data exactly like the working example
   const data = useMemo(() => {

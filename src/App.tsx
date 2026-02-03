@@ -1,18 +1,21 @@
 import { useState, useCallback } from "react";
 import { ArchitectView } from "./components/ArchitectView/ArchitectView";
 import { NetworkView } from "./components/NetworkView/NetworkView.tsx";
-import { CardDrawer } from "./components/CardDrawer/CardDrawer";
+import { HierarchyArchitect } from "./components/HierarchyArchitect";
+import { ObjectModal } from "./components/ObjectModal";
+import { GroupSettingsPage } from "./components/GroupSettingsPage";
 import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary";
 import { useCardStore } from "./stores/cardStore";
+import { useGroupStore } from "./stores/groupStore";
 import { useThemeStore } from "./stores/themeStore";
-import { 
-  Category 
-} from "./types";
+import { Category } from "./types";
 
-type ViewMode = "architect" | "network";
+type ViewMode = "architect" | "network" | "structure";
 
 function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("architect");
+  const [settingsGroupId, setSettingsGroupId] = useState<string | null>(null);
+  const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<{
     id: string;
@@ -24,6 +27,7 @@ function App() {
   } | null>(null);
 
   const { cards, getCard, resetToDefault } = useCardStore();
+  const { addGroup } = useGroupStore();
   const { isDarkMode, toggleDarkMode } = useThemeStore();
 
   const handleAddCard = useCallback((groupId: string, category: Category) => {
@@ -42,6 +46,41 @@ function App() {
     setIsModalOpen(false);
     setEditingCard(null);
     setCreationContext(null);
+  }, []);
+
+  const handleOpenGroupSettings = useCallback((groupId: string) => {
+    setSettingsGroupId(groupId);
+    setIsGroupSettingsOpen(true);
+  }, []);
+
+  const handleCloseGroupSettings = useCallback(() => {
+    setIsGroupSettingsOpen(false);
+    setTimeout(() => setSettingsGroupId(null), 300);
+  }, []);
+
+  const handleAddGroup = useCallback((parentId?: string) => {
+    const newGroup = addGroup({
+      name: "New Group",
+      color: "#135bec",
+      order: 0,
+      parentId,
+      icon: "folder"
+    });
+    setSettingsGroupId(newGroup.id);
+    setIsGroupSettingsOpen(true);
+  }, [addGroup]);
+
+  const handleEditStructure = useCallback(() => {
+    setViewMode("structure");
+  }, []);
+
+  const handleCloseStructure = useCallback(() => {
+    setViewMode("architect");
+  }, []);
+
+  const handleViewHierarchy = useCallback(() => {
+    setIsGroupSettingsOpen(false);
+    setViewMode("network");
   }, []);
 
   const hasCards = cards.size > 0;
@@ -65,73 +104,91 @@ function App() {
         isDarkMode ? "dark" : ""
       }`}
     >
-      {/* Header with View Toggle */}
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-6 py-3 flex items-center justify-between sticky top-0 z-50">
-        <div className="flex items-center space-x-2">
-          <div className="flex p-1 bg-slate-100 dark:bg-slate-900 rounded-lg">
+      {/* Header */}
+      <header className="flex items-center justify-between whitespace-nowrap border-b border-solid border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a212e] px-8 py-3 sticky top-0 z-50">
+        <div className="flex items-center gap-8">
+          {/* Logo */}
+          <div className="flex items-center gap-3 text-primary">
+            <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white">
+              <span className="material-icons">account_tree</span>
+            </div>
+            <h2 className="text-[#111318] dark:text-white text-lg font-bold leading-tight tracking-[-0.015em]">SquadView</h2>
+          </div>
+          
+          {/* Navigation */}
+          <nav className="flex items-center gap-6">
             <button
               onClick={() => setViewMode("architect")}
-              className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 flex items-center gap-2 ${
+              className={`text-sm font-semibold py-1 transition-all border-b-2 ${
                 viewMode === "architect"
-                  ? "bg-white dark:bg-slate-700 shadow-sm text-primary"
-                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                  ? "text-primary border-primary"
+                  : "text-slate-600 dark:text-slate-400 border-transparent hover:text-primary"
               }`}
             >
-              <span className="material-icons text-sm">grid_view</span>
-              Architectural Overview
+              Dashboard
             </button>
             <button
               onClick={() => setViewMode("network")}
-              className={`px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 flex items-center gap-2 ${
+              className={`text-sm font-semibold py-1 transition-all border-b-2 ${
                 viewMode === "network"
-                  ? "bg-white dark:bg-slate-700 shadow-sm text-primary"
-                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                  ? "text-primary border-primary"
+                  : "text-slate-600 dark:text-slate-400 border-transparent hover:text-primary"
               }`}
             >
-              <span className="material-icons text-sm">hub</span>
-              Dependency Network
+              Network
             </button>
-          </div>
+            <button
+              onClick={() => {
+                if (window.confirm("Are you sure you want to reset all data to default? This will wipe your current changes.")) {
+                  resetToDefault();
+                }
+              }}
+              className="text-slate-600 dark:text-slate-400 text-sm font-medium hover:text-primary transition-colors"
+            >
+              Reset
+            </button>
+            <button
+              onClick={toggleDarkMode}
+              className="text-slate-600 dark:text-slate-400 text-sm font-medium hover:text-primary transition-colors"
+            >
+              {isDarkMode ? "Light" : "Dark"}
+            </button>
+          </nav>
         </div>
 
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={() => {
-              if (window.confirm("Are you sure you want to reset all data to default? This will wipe your current changes.")) {
-                resetToDefault();
-              }
-            }}
-            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 transition-all duration-200 flex items-center justify-center"
-            title="Reset to default data"
-          >
-            <span className="material-icons text-xl">restart_alt</span>
-          </button>
-
-          <button
-            onClick={toggleDarkMode}
-            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 transition-all duration-200 flex items-center justify-center"
-            title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            {isDarkMode ? (
-              <span className="material-icons text-xl text-amber-400">
-                light_mode
-              </span>
-            ) : (
-              <span className="material-icons text-xl">dark_mode</span>
-            )}
-          </button>
-
-          <div className="flex items-center ml-4 border-l border-slate-200 dark:border-slate-700 pl-4">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white font-bold text-xs">
-              JD
+        {/* Right side - Search and Actions */}
+        <div className="flex flex-1 justify-end gap-6 items-center">
+          {/* Search */}
+          <label className="flex flex-col min-w-40 h-10 max-w-64">
+            <div className="flex w-full flex-1 items-stretch rounded-lg h-full bg-slate-100 dark:bg-slate-800">
+              <div className="text-slate-500 flex items-center justify-center pl-4">
+                <span className="material-icons text-xl">search</span>
+              </div>
+              <input 
+                className="flex w-full min-w-0 flex-1 border-none bg-transparent focus:ring-0 text-sm px-3" 
+                placeholder="Search groups or cards..." 
+                value=""
+                readOnly
+              />
             </div>
-            <div className="ml-2 hidden sm:block text-left">
-              <div className="text-xs font-bold text-slate-900 dark:text-white leading-none">
-                John Doe
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                Portfolio Manager
-              </div>
+          </label>
+
+          {/* Actions */}
+          <div className="flex gap-3 items-center">
+            <button
+              onClick={() => {
+                if (window.confirm("Are you sure you want to reset all data to default? This will wipe your current changes.")) {
+                  resetToDefault();
+                }
+              }}
+              className="material-icons text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+              title="Reset to default"
+            >
+              restart_alt
+            </button>
+            <span className="material-icons text-slate-500 cursor-pointer hover:text-primary transition-colors">notifications</span>
+            <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white font-bold text-xs border border-slate-200 dark:border-slate-700 cursor-pointer">
+              JD
             </div>
           </div>
         </div>
@@ -140,23 +197,44 @@ function App() {
       {/* Main Content Area */}
       <main className="flex-1 overflow-hidden relative">
         {viewMode === "architect" ? (
-          <ArchitectView onAddCard={handleAddCard} onEditCard={handleEditCard} />
-        ) : (
+          <ArchitectView 
+            onAddCard={handleAddCard} 
+            onEditCard={handleEditCard}
+            onEditGroup={handleOpenGroupSettings}
+            onEditStructure={handleEditStructure}
+          />
+        ) : viewMode === "network" ? (
           <NetworkView
             onNodeClick={handleEditCard}
             editingCardId={editingCard?.id}
           />
+        ) : (
+          <HierarchyArchitect 
+            onClose={handleCloseStructure}
+            onEditGroup={handleOpenGroupSettings}
+            onAddGroup={handleAddGroup}
+          />
         )}
       </main>
 
-      {/* Property Drawer */}
+      {/* Modals */}
       <ErrorBoundary>
-        <CardDrawer
+        <ObjectModal
+          key={editingCard?.id ?? creationContext?.groupId ?? 'new'}
           isOpen={isModalOpen}
           onClose={handleCloseModal}
-          card={cardToEdit}
-          creationContext={creationContext}
+          groupId={creationContext?.groupId}
+          initialCategory={creationContext?.category}
+          card={cardToEdit ?? undefined}
         />
+        {settingsGroupId && (
+          <GroupSettingsPage
+            isOpen={isGroupSettingsOpen}
+            groupId={settingsGroupId}
+            onClose={handleCloseGroupSettings}
+            onViewHierarchy={handleViewHierarchy}
+          />
+        )}
       </ErrorBoundary>
     </div>
   );

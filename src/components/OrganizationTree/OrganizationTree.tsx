@@ -1,0 +1,177 @@
+import { useState, useCallback } from "react";
+import { useGroupStore } from "@/stores/groupStore";
+import type { GroupWithChildren } from "@/types";
+
+interface OrganizationTreeProps {
+  selectedGroupId: string | null;
+  onSelectGroup: (groupId: string) => void;
+  onEditStructure?: () => void;
+}
+
+function GroupTreeNode({
+  group,
+  level,
+  selectedGroupId,
+  onSelectGroup,
+  expandedGroups,
+  toggleExpanded,
+}: {
+  group: GroupWithChildren;
+  level: number;
+  selectedGroupId: string | null;
+  onSelectGroup: (groupId: string) => void;
+  expandedGroups: Set<string>;
+  toggleExpanded: (groupId: string) => void;
+}) {
+  const isSelected = selectedGroupId === group.id;
+  const hasChildren = group.children.length > 0;
+  const isExpanded = expandedGroups.has(group.id);
+
+  const handleToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    toggleExpanded(group.id);
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div
+        onClick={() => onSelectGroup(group.id)}
+        className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all ${
+          isSelected
+            ? "bg-primary/10 text-primary border-r-4 border-primary"
+            : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+        }`}
+        style={{ marginLeft: level > 0 ? "36px" : "0px" }}
+      >
+        <div className="flex items-center justify-center w-5">
+          {hasChildren && (
+            <span
+              onClick={handleToggle}
+              className="material-icons text-[20px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            >
+              {isExpanded ? "keyboard_arrow_down" : "keyboard_arrow_right"}
+            </span>
+          )}
+        </div>
+        <span className="material-icons text-[20px]">
+          {group.icon || (hasChildren ? "memory" : "description")}
+        </span>
+        <p className={`text-sm ${isSelected ? "font-bold" : "font-medium"} truncate`}>
+          {group.name}
+        </p>
+      </div>
+
+      {hasChildren && isExpanded && (
+        <div className="flex flex-col gap-1 mt-1">
+          {group.children.map((child) => (
+            <GroupTreeNode
+              key={child.id}
+              group={child}
+              level={level + 1}
+              selectedGroupId={selectedGroupId}
+              onSelectGroup={onSelectGroup}
+              expandedGroups={expandedGroups}
+              toggleExpanded={toggleExpanded}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function OrganizationTree({
+  selectedGroupId,
+  onSelectGroup,
+  onEditStructure,
+}: OrganizationTreeProps) {
+  const getGroupHierarchy = useGroupStore((state) => state.getGroupHierarchy);
+  
+  // Get hierarchy and initialize expanded groups with all parent IDs
+  const hierarchy = getGroupHierarchy();
+  
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => {
+    const parentIds = new Set<string>();
+    const collectParentIds = (items: GroupWithChildren[]) => {
+      items.forEach(item => {
+        if (item.children.length > 0) {
+          parentIds.add(item.id);
+          collectParentIds(item.children);
+        }
+      });
+    };
+    collectParentIds(hierarchy);
+    return parentIds;
+  });
+
+  const toggleExpanded = useCallback((groupId: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  }, []);
+
+  if (hierarchy.length === 0) {
+    return (
+      <div className="p-4 text-center text-slate-500 dark:text-slate-400">
+        <span className="material-icons text-3xl mb-2">folder_off</span>
+        <p className="text-xs">No groups defined</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full justify-between">
+      <div className="flex flex-col gap-6">
+        {/* Header */}
+        <div className="flex gap-3 items-center p-2">
+          <div className="bg-primary/10 text-primary rounded-lg p-2 flex items-center justify-center">
+            <span className="material-icons">corporate_fare</span>
+          </div>
+          <div className="flex flex-col">
+            <h1 className="text-[#111318] dark:text-white text-sm font-bold">Enterprise Manager</h1>
+            <p className="text-slate-500 dark:text-slate-400 text-xs">Global Operations</p>
+          </div>
+        </div>
+
+        {/* Departments Section */}
+        <div className="flex flex-col flex-1 min-h-0">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 mb-2">
+            Departments
+          </p>
+          <div className="flex flex-col gap-1 overflow-y-auto flex-1 custom-scrollbar pr-2">
+            {hierarchy.map((group) => (
+              <GroupTreeNode
+                key={group.id}
+                group={group}
+                level={0}
+                selectedGroupId={selectedGroupId}
+                onSelectGroup={onSelectGroup}
+                expandedGroups={expandedGroups}
+                toggleExpanded={toggleExpanded}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Footer Action */}
+      <div className="mt-auto pt-4">
+        <button 
+          onClick={onEditStructure}
+          className="flex w-full items-center justify-center gap-2 rounded-lg h-11 bg-primary text-white text-sm font-bold shadow-lg shadow-primary/20 hover:bg-blue-700 transition-all"
+        >
+          <span className="material-icons text-[20px]">account_tree</span>
+          <span>Edit Structure</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default OrganizationTree;

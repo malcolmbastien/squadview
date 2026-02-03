@@ -11,6 +11,7 @@ export interface Group {
   order: number; // Display order for arrangement
   parentId?: string; // Optional parent group for hierarchy
   icon?: string; // Optional icon identifier
+  description?: string; // Optional description of the group
   createdAt: Date;
   updatedAt: Date;
 }
