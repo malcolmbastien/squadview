@@ -386,6 +386,22 @@ export function ArchitectView({ onAddCard, onEditCard }: ArchitectViewProps) {
         onDragCancel={handleDragCancel}
       >
         <div className="w-full h-full overflow-auto bg-slate-50 dark:bg-slate-900 p-6 relative">
+        {/* Top Controls Bar - hide in Local Graph view */}
+        {!localGraphGroupId && (
+          <div className="flex items-center justify-end gap-3 mb-4">
+            <button
+              onClick={() => {
+                setEditingGroupId(undefined);
+                setIsGroupManagerOpen(true);
+              }}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all text-sm font-medium"
+            >
+              <span className="material-icons text-sm">folder</span>
+              Manage Groups
+            </button>
+          </div>
+        )}
+        
         {localGraphGroupId ? (
           // Local graph mode: split view
           <div className="flex flex-col gap-4 h-full min-h-0">

@@ -115,18 +115,12 @@ export function GroupManager({ isOpen, onClose, initialGroupId }: GroupManagerPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl w-full max-w-lg max-h-[80vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-2xl max-h-[70vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            {editingGroup
-              ? "Edit Group"
-              : isCreating
-              ? "Create Group"
-              : deletingGroup
-              ? "Delete Group"
-              : "Manage Groups"}
+        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-200 dark:border-slate-700">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            Manage Groups
           </h2>
           <button
             onClick={onClose}
@@ -137,7 +131,7 @@ export function GroupManager({ isOpen, onClose, initialGroupId }: GroupManagerPr
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto p-4">
+        <div className="flex-1 overflow-y-auto p-6">
           {editingGroup || isCreating ? (
             <GroupForm
               group={editingGroup ?? undefined}
@@ -157,7 +151,7 @@ export function GroupManager({ isOpen, onClose, initialGroupId }: GroupManagerPr
 
         {/* Footer */}
         {!editingGroup && !isCreating && !deletingGroup && (
-          <div className="flex items-center justify-between p-4 border-t border-slate-200 dark:border-slate-700">
+          <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50">
             <button
               onClick={() => {
                 if (
@@ -168,13 +162,13 @@ export function GroupManager({ isOpen, onClose, initialGroupId }: GroupManagerPr
                   resetToDefault();
                 }
               }}
-              className="text-sm text-red-500 hover:text-red-600 transition-colors"
+              className="text-sm font-medium text-slate-400 hover:text-slate-500 transition-colors"
             >
               Reset to defaults
             </button>
             <button
               onClick={() => setIsCreating(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md font-medium transition-colors"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium shadow-lg shadow-blue-500/20 transition-colors"
             >
               <span className="material-icons text-sm">add</span>
               New Group

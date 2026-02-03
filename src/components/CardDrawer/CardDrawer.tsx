@@ -9,13 +9,12 @@ import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import {
   FREQUENCY_LABELS,
-  TEAM_TYPE_LABELS,
   DEMAND_TYPE_LABELS,
 } from "@/constants";
 import {
   CardType,
   Frequency,
-  TeamType,
+
   DemandType,
   Category,
   ConnectionDirection,
@@ -35,8 +34,6 @@ interface FormState {
   frequency: Frequency | "";
   attendees: string[];
   attendeeInput: string;
-  teamType: TeamType | "";
-  members: string[];
   memberInput: string;
   demandType: DemandType | "";
 }
@@ -49,8 +46,6 @@ const initialFormState: FormState = {
   frequency: "",
   attendees: [],
   attendeeInput: "",
-  teamType: "",
-  members: [],
   memberInput: "",
   demandType: "",
 };
@@ -345,8 +340,6 @@ export function CardDrawer({
         frequency: metadata.frequency || "",
         attendees: metadata.attendees || [],
         attendeeInput: "",
-        teamType: metadata.teamType || "",
-        members: metadata.members || [],
         memberInput: "",
         demandType: metadata.demandType || "",
       });
@@ -402,10 +395,6 @@ export function CardDrawer({
     setFormState((prev) => ({ ...prev, frequency: value }));
   }, []);
 
-  const handleTeamTypeChange = useCallback((value: TeamType | "") => {
-    setFormState((prev) => ({ ...prev, teamType: value }));
-  }, []);
-
   const handleDemandTypeChange = useCallback((value: DemandType | "") => {
     setFormState((prev) => ({ ...prev, demandType: value }));
   }, []);
@@ -429,24 +418,6 @@ export function CardDrawer({
     }));
   }, []);
 
-  const handleAddMember = useCallback(() => {
-    const value = formState.memberInput.trim();
-    if (value && !formState.members.includes(value)) {
-      setFormState((prev) => ({
-        ...prev,
-        members: [...prev.members, value],
-        memberInput: "",
-      }));
-    }
-  }, [formState.memberInput, formState.members]);
-
-  const handleRemoveMember = useCallback((member: string) => {
-    setFormState((prev) => ({
-      ...prev,
-      members: prev.members.filter((m) => m !== member),
-    }));
-  }, []);
-
   // Save changes
   const handleSave = useCallback(() => {
     if (!card && !creationContext) return;
@@ -466,9 +437,7 @@ export function CardDrawer({
           metadata.attendees = formState.attendees;
         break;
       case CardType.TEAM:
-        if (formState.teamType)
-          metadata.teamType = formState.teamType as TeamType;
-        if (formState.members.length > 0) metadata.members = formState.members;
+        // Team cards have no metadata properties
         break;
       case CardType.DEMAND:
         if (formState.demandType)
@@ -601,44 +570,8 @@ export function CardDrawer({
           </>
         );
       case CardType.TEAM:
-        return (
-          <>
-            <div className="mb-5">
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">
-                Team Type
-              </label>
-              <select
-                value={formState.teamType}
-                onChange={(e) =>
-                  handleTeamTypeChange(e.target.value as TeamType | "")
-                }
-                className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="">Select team type...</option>
-                {Object.entries(TEAM_TYPE_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="mb-5">
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">
-                Members
-              </label>
-              <ChipInput
-                chips={formState.members}
-                inputValue={formState.memberInput}
-                onInputChange={(value) =>
-                  setFormState((prev) => ({ ...prev, memberInput: value }))
-                }
-                onAdd={handleAddMember}
-                onRemove={handleRemoveMember}
-                placeholder="Add member role..."
-              />
-            </div>
-          </>
-        );
+        // Team cards no longer have Team Type or Members properties
+        return null;
       case CardType.DEMAND:
         return (
           <div className="mb-5">
@@ -717,10 +650,10 @@ export function CardDrawer({
           {/* Type-specific fields */}
           {renderTypeSpecificFields()}
 
-          {/* Contextual Description */}
+          {/* Description */}
           <div className="mb-8">
             <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">
-              Contextual Description
+              Description
             </label>
             <textarea
               value={formState.description}

@@ -55,6 +55,7 @@ interface GroupActions {
   // Parent-child relationship management
   setParentGroup: (childId: string, parentId: string) => void;
   removeParentGroup: (childId: string) => void;
+  moveGroupToParent: (groupId: string, newParentId: string | null, newOrder?: number) => void;
   getChildGroups: (parentId: string) => Group[];
   getGroupHierarchy: () => GroupWithChildren[];
   getGroupLevel: (groupId: string) => number;
@@ -330,6 +331,88 @@ export const useGroupStore = create<GroupStore>()(
         group.order = newOrder;
         group.updatedAt = new Date();
       });
+      get().persist();
+    },
+
+    moveGroupToParent: (groupId, newParentId, newOrder) => {
+      // Validate that the group exists
+      const group = get().groups.get(groupId);
+      if (!group) {
+        console.error('Cannot move group: group not found');
+        return;
+      }
+
+      // Prevent circular reference: newParentId cannot be a descendant of groupId
+      if (newParentId && get().isDescendantOf(newParentId, groupId)) {
+        console.error('Cannot move group: would create circular reference');
+        return;
+      }
+
+      const oldParentId = group.parentId;
+      const oldOrder = group.order;
+
+      set((state) => {
+        const now = new Date();
+
+        // Step 1: Reorder old siblings (remove from old position)
+        if (oldParentId !== undefined) {
+          const oldSiblings = Array.from(state.groups.values()).filter(
+            (g) => g.parentId === oldParentId && g.id !== groupId
+          );
+
+          oldSiblings.forEach((sibling) => {
+            if (sibling.order > oldOrder) {
+              sibling.order--;
+              sibling.updatedAt = now;
+            }
+          });
+        } else {
+          // Old parent was root
+          const oldSiblings = Array.from(state.groups.values()).filter(
+            (g) => g.parentId === undefined && g.id !== groupId
+          );
+
+          oldSiblings.forEach((sibling) => {
+            if (sibling.order > oldOrder) {
+              sibling.order--;
+              sibling.updatedAt = now;
+            }
+          });
+        }
+
+        // Step 2: Determine new order
+        const newSiblings = Array.from(state.groups.values()).filter(
+          (g) => g.parentId === (newParentId ?? undefined) && g.id !== groupId
+        );
+
+        let targetOrder: number;
+        if (newOrder !== undefined) {
+          targetOrder = newOrder;
+        } else {
+          // Default to end of list
+          targetOrder = newSiblings.length;
+        }
+
+        // Clamp order to valid range
+        targetOrder = Math.max(0, Math.min(targetOrder, newSiblings.length));
+
+        // Step 3: Reorder new siblings (make room for the moved group)
+        newSiblings.forEach((sibling) => {
+          if (sibling.order >= targetOrder) {
+            sibling.order++;
+            sibling.updatedAt = now;
+          }
+        });
+
+        // Step 4: Update the moved group
+        const movedGroup = state.groups.get(groupId);
+        if (movedGroup) {
+          movedGroup.parentId = newParentId ?? undefined;
+          movedGroup.order = targetOrder;
+          movedGroup.updatedAt = now;
+        }
+      });
+
       get().persist();
     },
 
