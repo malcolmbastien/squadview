@@ -14,6 +14,7 @@ import { CardComponent } from "@/components/Card";
 import { GroupManager } from "@/components/GroupManager";
 import { OrganizationTree } from "@/components/OrganizationTree";
 import { TeamDetailsPanel } from "@/components/TeamDetailsPanel";
+import { OrganizationSummary } from "@/components/OrganizationSummary";
 import { Category } from "@/types";
 import type { Card, Group } from "@/types";
 
@@ -97,19 +98,8 @@ export function ArchitectView({
 
   const activeCard = activeId ? cards.get(activeId) : null;
 
-  // Initialize selected group on first render if groups exist
-  const effectiveSelectedGroupId = selectedGroupId ?? (groups.size > 0 ? Array.from(groups.values())[0]?.id ?? null : null);
-  
-  // Sync the state value with the effective value if needed
-  if (effectiveSelectedGroupId !== null && effectiveSelectedGroupId !== selectedGroupId) {
-    // Use queueMicrotask to avoid setState during render
-    queueMicrotask(() => {
-      setSelectedGroupId(effectiveSelectedGroupId);
-    });
-  }
-
   // Handle group selection from sidebar
-  const handleSelectGroup = (groupId: string) => {
+  const handleSelectGroup = (groupId: string | null) => {
     setSelectedGroupId(groupId);
   };
 
@@ -137,27 +127,22 @@ export function ArchitectView({
           {/* Left Sidebar - Organization Tree */}
           <aside className="w-72 bg-white dark:bg-[#1a212e] border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0 p-4">
             <OrganizationTree
-              selectedGroupId={effectiveSelectedGroupId}
+              selectedGroupId={selectedGroupId}
               onSelectGroup={handleSelectGroup}
               onEditStructure={onEditStructure}
             />
           </aside>
 
           {/* Right Column - Team Details */}
-          {effectiveSelectedGroupId ? (
+          {selectedGroupId ? (
             <TeamDetailsPanel
-              groupId={effectiveSelectedGroupId}
+              groupId={selectedGroupId}
               onAddCard={handleAddCard}
               onEditCard={handleCardClick}
               onEditGroup={handleEditGroup}
             />
           ) : (
-            <div className="flex-1 flex items-center justify-center text-slate-500 dark:text-slate-400">
-              <div className="text-center">
-                <span className="material-icons text-6xl mb-4">folder_off</span>
-                <p className="text-lg">Select a group to view details</p>
-              </div>
-            </div>
+            <OrganizationSummary onSelectGroup={handleSelectGroup} />
           )}
         </div>
         

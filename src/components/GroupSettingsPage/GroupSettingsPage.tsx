@@ -102,6 +102,7 @@ export function GroupSettingsPage({
 
     updateGroup(group.id, groupData);
     setHasChanges(false);
+    onClose();
   };
 
   const handleDiscard = () => {
@@ -113,6 +114,7 @@ export function GroupSettingsPage({
     setParentId(group.parentId ?? "");
     setError(null);
     setHasChanges(false);
+    onClose();
   };
 
   const handleArchive = () => {

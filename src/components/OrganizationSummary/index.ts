@@ -1,0 +1,1 @@
+export { OrganizationSummary } from './OrganizationSummary';

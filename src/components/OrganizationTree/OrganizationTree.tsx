@@ -1,10 +1,10 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useGroupStore } from "@/stores/groupStore";
 import type { GroupWithChildren } from "@/types";
 
 interface OrganizationTreeProps {
   selectedGroupId: string | null;
-  onSelectGroup: (groupId: string) => void;
+  onSelectGroup: (groupId: string | null) => void;
   onEditStructure?: () => void;
 }
 
@@ -19,7 +19,7 @@ function GroupTreeNode({
   group: GroupWithChildren;
   level: number;
   selectedGroupId: string | null;
-  onSelectGroup: (groupId: string) => void;
+  onSelectGroup: (groupId: string | null) => void;
   expandedGroups: Set<string>;
   toggleExpanded: (groupId: string) => void;
 }) {
@@ -88,7 +88,7 @@ export function OrganizationTree({
   const getGroupHierarchy = useGroupStore((state) => state.getGroupHierarchy);
   
   // Get hierarchy and initialize expanded groups with all parent IDs
-  const hierarchy = getGroupHierarchy();
+  const hierarchy = useMemo(() => getGroupHierarchy(), [getGroupHierarchy]);
   
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => {
     const parentIds = new Set<string>();
@@ -128,9 +128,18 @@ export function OrganizationTree({
   return (
     <div className="flex flex-col h-full justify-between">
       <div className="flex flex-col gap-6">
-        {/* Header */}
-        <div className="flex gap-3 items-center p-2">
-          <div className="bg-primary/10 text-primary rounded-lg p-2 flex items-center justify-center">
+        {/* Header - Global View Action */}
+        <div 
+          onClick={() => onSelectGroup(null)}
+          className={`flex gap-3 items-center p-2 rounded-xl cursor-pointer transition-all ${
+            selectedGroupId === null 
+              ? "bg-slate-100 dark:bg-slate-800 ring-1 ring-slate-200 dark:ring-slate-700" 
+              : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+          }`}
+        >
+          <div className={`rounded-lg p-2 flex items-center justify-center ${
+            selectedGroupId === null ? "bg-primary text-white shadow-md shadow-primary/20" : "bg-primary/10 text-primary"
+          }`}>
             <span className="material-icons">corporate_fare</span>
           </div>
           <div className="flex flex-col">

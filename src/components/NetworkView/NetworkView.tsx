@@ -41,7 +41,11 @@ export function NetworkView({ onNodeClick, editingCardId }: NetworkViewProps) {
           overflow: "hidden",
         }}
       >
-        <WebColaView onNodeClick={onNodeClick} editingCardId={editingCardId} />
+        <WebColaView
+          onNodeClick={onNodeClick}
+          editingCardId={editingCardId}
+          selectedGroupId={selectedGroupId}
+        />
       </div>
     </div>
   );

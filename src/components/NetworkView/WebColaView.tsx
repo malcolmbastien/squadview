@@ -14,6 +14,7 @@ import type { Card, Connection } from "@/types";
 interface WebColaViewProps {
   onNodeClick?: (card: Card) => void;
   editingCardId?: string;
+  selectedGroupId?: string | null;
 }
 
 // Simple node - matches working example
@@ -73,6 +74,7 @@ const COLORS = {
 export const WebColaView = memo(function WebColaView({
   onNodeClick,
   editingCardId,
+  selectedGroupId,
 }: WebColaViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -94,22 +96,51 @@ export const WebColaView = memo(function WebColaView({
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
   const groupsMap = useGroupStore((state) => state.groups);
+  const isDescendantOf = useGroupStore((state) => state.isDescendantOf);
   const isDarkMode = useThemeStore((state) => state.isDarkMode);
 
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
-  // Stable array references for cards and connections
-  const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
+  // Filter cards and connections based on selectedGroupId
+  const cards = useMemo(() => {
+    const allCards = Array.from(cardsMap.values());
+    if (!selectedGroupId) return allCards;
 
-  const connections = useMemo(
-    () => Array.from(connectionsMap.values()),
-    [connectionsMap],
+    return allCards.filter((card) => {
+      if (!card.groupId) return false;
+      return (
+        card.groupId === selectedGroupId ||
+        isDescendantOf(card.groupId, selectedGroupId)
+      );
+    });
+  }, [cardsMap, selectedGroupId, isDescendantOf]);
+
+  const visibleCardIds = useMemo(
+    () => new Set(cards.map((c) => c.id)),
+    [cards],
   );
 
-  const groupsArray = useMemo(
-    () => Array.from(groupsMap.values()),
-    [groupsMap],
-  );
+  const connections = useMemo(() => {
+    const allConnections = Array.from(connectionsMap.values());
+    if (!selectedGroupId) return allConnections;
+
+    return allConnections.filter(
+      (conn) =>
+        visibleCardIds.has(conn.sourceCardId) &&
+        visibleCardIds.has(conn.targetCardId),
+    );
+  }, [connectionsMap, visibleCardIds, selectedGroupId]);
+
+  const groupsArray = useMemo(() => {
+    const allGroups = Array.from(groupsMap.values());
+    if (!selectedGroupId) return allGroups;
+
+    return allGroups.filter(
+      (group) =>
+        group.id === selectedGroupId ||
+        isDescendantOf(group.id, selectedGroupId),
+    );
+  }, [groupsMap, selectedGroupId, isDescendantOf]);
 
   // Build data exactly like the working example
   const data = useMemo(() => {
