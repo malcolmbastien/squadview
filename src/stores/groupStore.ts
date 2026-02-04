@@ -591,7 +591,12 @@ export const useGroupStore = create<GroupStore>()(
     },
 
     resetToDefault: () => {
-      set({ groups: createDefaultGroups() });
+      // Clear localStorage first
+      localStorage.removeItem(STORAGE_KEY);
+      // Create fresh default groups
+      const freshGroups = createDefaultGroups();
+      set({ groups: freshGroups });
+      // Persist the new state
       get().persist();
     },
   }))

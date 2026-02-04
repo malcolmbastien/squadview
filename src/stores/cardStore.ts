@@ -333,15 +333,15 @@ export const useCardStore = create<CardStore>()(
     },
 
     resetToDefault: () => {
-      // Clear existing data first
-      set((state) => {
-        state.cards = new Map();
-        state.connections = new Map();
-      });
-
-      // Add sample cards
-      const titleToId = new Map<string, string>();
+      // Clear localStorage first
+      localStorage.removeItem(STORAGE_KEY);
       
+      // Clear existing data
+      const titleToId = new Map<string, string>();
+      const newCards = new Map<string, Card>();
+      const newConnections = new Map<string, Connection>();
+      
+      // Add sample cards
       SAMPLE_DATA.cards.forEach((cardData) => {
         const id = generateId();
         const now = new Date();
@@ -352,10 +352,7 @@ export const useCardStore = create<CardStore>()(
           updatedAt: now,
         };
         
-        set((state) => {
-          state.cards.set(id, card);
-        });
-        
+        newCards.set(id, card);
         titleToId.set(card.title, id);
       });
 
@@ -375,10 +372,14 @@ export const useCardStore = create<CardStore>()(
             createdAt: new Date(),
           };
           
-          set((state) => {
-            state.connections.set(id, connection);
-          });
+          newConnections.set(id, connection);
         }
+      });
+
+      // Set the new state all at once
+      set({ 
+        cards: newCards, 
+        connections: newConnections 
       });
 
       // Persist the default data

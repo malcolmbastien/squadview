@@ -27,9 +27,26 @@ function App() {
     category: Category;
   } | null>(null);
 
-  const { cards, getCard, resetToDefault } = useCardStore();
-  const { addGroup } = useGroupStore();
+  const cards = useCardStore((state) => state.cards);
+  const getCard = useCardStore((state) => state.getCard);
+  const resetCards = useCardStore((state) => state.resetToDefault);
+  
+  const addGroup = useGroupStore((state) => state.addGroup);
+  const resetGroups = useGroupStore((state) => state.resetToDefault);
+
   const { isDarkMode, toggleDarkMode } = useThemeStore();
+
+  const handleReset = useCallback(() => {
+    if (
+      window.confirm(
+        "Are you sure you want to reset all data to default? This will wipe your current changes.",
+      )
+    ) {
+      resetGroups();
+      resetCards();
+      setSelectedGroupId(null);
+    }
+  }, [resetGroups, resetCards]);
 
   const handleAddCard = useCallback((groupId: string, category: Category) => {
     setCreationContext({ groupId, category });
@@ -179,15 +196,7 @@ function App() {
               </span>
             </button>
             <button
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Are you sure you want to reset all data to default? This will wipe your current changes.",
-                  )
-                ) {
-                  resetToDefault();
-                }
-              }}
+              onClick={handleReset}
               className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
               title="Reset to default"
             >
