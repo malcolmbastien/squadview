@@ -371,8 +371,6 @@ export const useCardStore = create<CardStore>()(
             sourceCardId: sourceId,
             targetCardId: targetId,
             direction: connData.direction,
-            type: connData.type,
-            strength: connData.strength,
             description: connData.description,
             createdAt: new Date(),
           };

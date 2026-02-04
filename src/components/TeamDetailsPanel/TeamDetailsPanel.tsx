@@ -10,7 +10,7 @@ interface TeamDetailsPanelProps {
   onEditGroup?: (groupId: string) => void;
 }
 
-type SortKey = "title" | "category" | "description" | "status" | "ownership";
+type SortKey = "title" | "category" | "description";
 type SortDirection = "asc" | "desc";
 
 const CATEGORY_CONFIG = {
@@ -111,23 +111,6 @@ export function TeamDetailsPanel({
         case "description":
           valA = (a.description || "").toLowerCase();
           valB = (b.description || "").toLowerCase();
-          break;
-        case "status":
-          // Simplified status string extraction for sorting
-          valA =
-            (a.category === Category.RITUALS_MEETINGS
-              ? a.metadata.frequency
-              : "Active") || "";
-          valB =
-            (b.category === Category.RITUALS_MEETINGS
-              ? b.metadata.frequency
-              : "Active") || "";
-          break;
-        case "ownership":
-          valA =
-            a.category === Category.TEAMS_UNITS ? "Team Lead" : "Stakeholder";
-          valB =
-            b.category === Category.TEAMS_UNITS ? "Team Lead" : "Stakeholder";
           break;
       }
 
@@ -271,69 +254,61 @@ export function TeamDetailsPanel({
             <thead>
               <tr className="bg-slate-50 dark:bg-[#1a212e] border-b border-slate-200 dark:border-slate-800">
                 <th className="px-6 py-3 text-[10px] font-bold uppercase text-slate-400 w-12 text-center"></th>
-                <th 
+                <th
                   onClick={() => handleSort("title")}
                   className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
                     <span>Object Name</span>
-                    <span className={`material-icons text-xs transition-opacity ${sortConfig.key === "title" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}>
-                      {sortConfig.key === "title" && sortConfig.direction === "desc" ? "arrow_downward" : "arrow_upward"}
+                    <span
+                      className={`material-icons text-xs transition-opacity ${sortConfig.key === "title" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}
+                    >
+                      {sortConfig.key === "title" &&
+                      sortConfig.direction === "desc"
+                        ? "arrow_downward"
+                        : "arrow_upward"}
                     </span>
                   </div>
                 </th>
-                <th 
+                <th
                   onClick={() => handleSort("category")}
                   className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
                     <span>Category</span>
-                    <span className={`material-icons text-xs transition-opacity ${sortConfig.key === "category" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}>
-                      {sortConfig.key === "category" && sortConfig.direction === "desc" ? "arrow_downward" : "arrow_upward"}
+                    <span
+                      className={`material-icons text-xs transition-opacity ${sortConfig.key === "category" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}
+                    >
+                      {sortConfig.key === "category" &&
+                      sortConfig.direction === "desc"
+                        ? "arrow_downward"
+                        : "arrow_upward"}
                     </span>
                   </div>
                 </th>
-                <th 
+                <th
                   onClick={() => handleSort("description")}
                   className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
                     <span>Context / Description</span>
-                    <span className={`material-icons text-xs transition-opacity ${sortConfig.key === "description" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}>
-                      {sortConfig.key === "description" && sortConfig.direction === "desc" ? "arrow_downward" : "arrow_upward"}
+                    <span
+                      className={`material-icons text-xs transition-opacity ${sortConfig.key === "description" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}
+                    >
+                      {sortConfig.key === "description" &&
+                      sortConfig.direction === "desc"
+                        ? "arrow_downward"
+                        : "arrow_upward"}
                     </span>
                   </div>
                 </th>
-                <th 
-                  onClick={() => handleSort("status")}
-                  className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
-                >
-                  <div className="flex items-center gap-1 min-h-[16px]">
-                    <span>Status / Sync</span>
-                    <span className={`material-icons text-xs transition-opacity ${sortConfig.key === "status" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}>
-                      {sortConfig.key === "status" && sortConfig.direction === "desc" ? "arrow_downward" : "arrow_upward"}
-                    </span>
-                  </div>
-                </th>
-                <th 
-                  onClick={() => handleSort("ownership")}
-                  className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
-                >
-                  <div className="flex items-center gap-1 min-h-[16px]">
-                    <span>Ownership</span>
-                    <span className={`material-icons text-xs transition-opacity ${sortConfig.key === "ownership" ? "opacity-100" : "opacity-0 group-hover/header:opacity-40"}`}>
-                      {sortConfig.key === "ownership" && sortConfig.direction === "desc" ? "arrow_downward" : "arrow_upward"}
-                    </span>
-                  </div>
-                </th>
-                <th className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 w-10"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
               {filteredCards.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={5}
                     className="px-4 py-8 text-center text-slate-400 text-sm"
                   >
                     No items found in this category.
@@ -372,44 +347,6 @@ export function TeamDetailsPanel({
                       <td className="px-4 py-3">
                         <span className="text-xs text-slate-500 line-clamp-1">
                           {card.description || "—"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-1">
-                          {card.category === Category.RITUALS_MEETINGS && (
-                            <span>{card.metadata.frequency || "Weekly"}</span>
-                          )}
-                          {card.category === Category.DELIVERY_BOARDS && (
-                            <span className="text-green-600 dark:text-green-400 font-bold flex items-center gap-1">
-                              <span className="material-symbols-outlined text-xs">
-                                sync
-                              </span>{" "}
-                              Live
-                            </span>
-                          )}
-                          {card.category === Category.WORK_ITEMS && (
-                            <span>Active</span>
-                          )}
-                          {card.category === Category.TEAMS_UNITS && (
-                            <span>Full Staffed</span>
-                          )}
-                          {card.category === Category.SOURCES_OF_DEMAND && (
-                            <span>High Priority</span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
-                        {card.category === Category.TEAMS_UNITS
-                          ? "Team Lead"
-                          : card.category === Category.RITUALS_MEETINGS
-                            ? "Facilitator"
-                            : "Product Mgmt"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="material-symbols-outlined text-slate-300 group-hover:text-slate-500 text-sm">
-                          {card.category === Category.DELIVERY_BOARDS
-                            ? "open_in_new"
-                            : "more_vert"}
                         </span>
                       </td>
                     </tr>
