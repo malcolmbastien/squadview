@@ -432,24 +432,14 @@ export function GroupSettingsPage({
         </div>
 
         {/* Sticky Footer */}
-        <footer className="flex items-center justify-between border-t border-slate-200 bg-white px-10 py-4 dark:border-slate-800 dark:bg-[#1a212e]">
-          {/* Left side - Always enabled close button */}
-          <button
-            onClick={onClose}
-            className="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          >
-            <span className="material-icons text-sm">close</span>
-            Close
-          </button>
-
-          {/* Right side - Save/Discard buttons */}
+        <footer className="flex items-center justify-end border-t border-slate-200 bg-white px-10 py-4 dark:border-slate-800 dark:bg-[#1a212e]">
+          {/* Right side - Save/Cancel buttons */}
           <div className="flex items-center gap-4">
             <button
               onClick={handleDiscard}
-              disabled={!hasChanges}
-              className="rounded-lg px-6 py-2 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed dark:text-slate-300 dark:hover:bg-slate-800"
+              className="rounded-lg px-6 py-2 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              Discard Changes
+              Cancel
             </button>
             <button
               onClick={handleSave}

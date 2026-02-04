@@ -20,46 +20,6 @@ interface ObjectModalProps {
   card?: Card; // If provided, we're in edit mode
 }
 
-interface ObjectTypeOption {
-  id: Category;
-  label: string;
-  icon: string;
-  description: string;
-}
-
-const OBJECT_TYPES: ObjectTypeOption[] = [
-  {
-    id: Category.SOURCES_OF_DEMAND,
-    label: "Demand Source",
-    icon: "target",
-    description: "Track where work requests originate",
-  },
-  {
-    id: Category.WORK_ITEMS,
-    label: "Work Type",
-    icon: "work",
-    description: "Define types of work to be done",
-  },
-  {
-    id: Category.DELIVERY_BOARDS,
-    label: "Kanban Board",
-    icon: "view_kanban",
-    description: "Visualize workflow and track progress",
-  },
-  {
-    id: Category.RITUALS_MEETINGS,
-    label: "Meeting",
-    icon: "groups",
-    description: "Schedule recurring team meetings",
-  },
-  {
-    id: Category.TEAMS_UNITS,
-    label: "Role",
-    icon: "person_pin_circle",
-    description: "Define team roles and responsibilities",
-  },
-];
-
 const PERSPECTIVE_DIRECTIONS = [
   {
     value: "OUTGOING",
@@ -103,9 +63,7 @@ export function ObjectModal({
   const { groups: allGroupsMap } = useGroupStore();
   const isEditMode = !!card;
 
-  const [selectedCategory, setSelectedCategory] = useState<Category>(
-    card?.category ?? initialCategory ?? Category.DELIVERY_BOARDS,
-  );
+  const selectedCategory = card?.category ?? initialCategory ?? Category.DELIVERY_BOARDS;
   const [title, setTitle] = useState(card?.title ?? "");
   const [description, setDescription] = useState(card?.description ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -311,8 +269,8 @@ export function ObjectModal({
 
   const headerIcon = isEditMode ? "edit" : "add_circle";
   const headerTitle = isEditMode
-    ? `Edit ${categoryLabel}`
-    : `Add New ${categoryLabel}`;
+    ? "Edit Item"
+    : "New Item";
   const submitButtonText = isEditMode
     ? "Save Changes"
     : `Create ${categoryLabel}`;
@@ -372,34 +330,6 @@ export function ObjectModal({
                     className="w-full h-11 px-4 border border-gray-200 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white dark:bg-background-dark outline-none transition-all"
                     autoFocus
                   />
-                </div>
-
-                {/* Object Type Selector */}
-                <div className="py-6 border-y border-gray-50 dark:border-gray-800 space-y-3">
-                  <label className="text-sm font-semibold text-[#111318] dark:text-white">
-                    Object Type
-                  </label>
-                  <div className="grid grid-cols-5 gap-3">
-                    {OBJECT_TYPES.map((type) => (
-                      <button
-                        key={type.id}
-                        type="button"
-                        onClick={() => setSelectedCategory(type.id)}
-                        className={`type-card flex flex-col items-center justify-center gap-2 p-3 rounded-xl border transition-all ${
-                          selectedCategory === type.id
-                            ? "border-primary/40 bg-primary/5 text-primary active"
-                            : "border-gray-100 dark:border-gray-800 text-gray-400 hover:border-primary hover:bg-primary/[0.02]"
-                        }`}
-                      >
-                        <span className="material-icons text-xl">
-                          {type.icon}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase text-center">
-                          {type.label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -784,15 +714,6 @@ export function ObjectModal({
       </div>
 
       <style>{`
-        .type-card:hover {
-          border-color: #135bec;
-          background-color: rgba(19, 91, 236, 0.02);
-        }
-        .type-card.active {
-          border-color: #135bec;
-          background-color: rgba(19, 91, 236, 0.05);
-          box-shadow: 0 0 0 1px #135bec;
-        }
         .connection-table-grid {
           display: grid;
           grid-template-columns: 140px 1fr 250px 40px;

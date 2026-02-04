@@ -137,22 +137,6 @@ function App() {
             >
               Network
             </button>
-            <button
-              onClick={() => {
-                if (window.confirm("Are you sure you want to reset all data to default? This will wipe your current changes.")) {
-                  resetToDefault();
-                }
-              }}
-              className="text-slate-600 dark:text-slate-400 text-sm font-medium hover:text-primary transition-colors"
-            >
-              Reset
-            </button>
-            <button
-              onClick={toggleDarkMode}
-              className="text-slate-600 dark:text-slate-400 text-sm font-medium hover:text-primary transition-colors"
-            >
-              {isDarkMode ? "Light" : "Dark"}
-            </button>
           </nav>
         </div>
 
@@ -175,6 +159,15 @@ function App() {
 
           {/* Actions */}
           <div className="flex gap-3 items-center">
+            <button
+              onClick={toggleDarkMode}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            >
+              <span className="material-icons">
+                {isDarkMode ? "light_mode" : "dark_mode"}
+              </span>
+            </button>
             <button
               onClick={() => {
                 if (window.confirm("Are you sure you want to reset all data to default? This will wipe your current changes.")) {

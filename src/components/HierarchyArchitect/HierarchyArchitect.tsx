@@ -12,9 +12,10 @@ interface HierarchyArchitectProps {
 interface HierarchyNodeProps {
   group: GroupWithChildren;
   level: number;
+  isLast: boolean;
   draggedId: string | null;
   dragOverId: string | null;
-  dragOverPosition: 'before' | 'after' | 'child' | null;
+  dragOverPosition: "before" | "after" | "child" | null;
   onEditGroup: (groupId: string) => void;
   onAddGroup: (parentId?: string) => void;
   onDragStart: (id: string) => void;
@@ -26,6 +27,7 @@ interface HierarchyNodeProps {
 function HierarchyNode({
   group,
   level,
+  isLast,
   draggedId,
   dragOverId,
   dragOverPosition,
@@ -38,38 +40,72 @@ function HierarchyNode({
 }: HierarchyNodeProps) {
   const store = useGroupStore();
   const cards = useCardStore((state) => state.cards);
-  
-  const childCardsCount = Array.from(cards.values()).filter(c => c.groupId === group.id).length;
+
+  const childCardsCount = Array.from(cards.values()).filter(
+    (c) => c.groupId === group.id,
+  ).length;
   const childGroupsCount = group.children.length;
 
   const isDragged = draggedId === group.id;
   const isDragOver = dragOverId === group.id && !isDragged;
 
   // Check if dropping would create circular reference
-  const wouldCreateCircularRef = draggedId && store.isDescendantOf(group.id, draggedId);
+  const wouldCreateCircularRef =
+    draggedId && store.isDescendantOf(group.id, draggedId);
   const isValidDropTarget = isDragOver && !wouldCreateCircularRef;
   const isInvalidDropTarget = isDragOver && wouldCreateCircularRef;
-  
-  const isChildDrop = isValidDropTarget && dragOverPosition === 'child';
+
+  const isChildDrop = isValidDropTarget && dragOverPosition === "child";
 
   return (
     <div className="flex flex-col gap-3 relative">
+      {level > 0 && (
+        <div
+          className="absolute pointer-events-none"
+          style={{
+            left: `${(level - 1) * 48 + 24}px`,
+            top: 0,
+            bottom: 0,
+            width: "24px",
+          }}
+        >
+          {/* Vertical Stem */}
+          <div
+            className="absolute w-[2px] bg-slate-200 dark:bg-slate-800"
+            style={{
+              top: "-12px", // Connect to previous sibling/gap center
+              bottom: isLast ? "calc(100% - 36px)" : "-12px", // Stop at center if last, else go to next sibling
+              left: 0,
+            }}
+          ></div>
+          {/* Horizontal Branch */}
+          <div
+            className="absolute h-[2px] bg-slate-200 dark:bg-slate-800"
+            style={{
+              top: "36px", // Center of 72px row
+              left: 0,
+              width: "24px",
+            }}
+          ></div>
+        </div>
+      )}
+
       {/* Drop indicator - before */}
-      {isValidDropTarget && dragOverPosition === 'before' && (
-        <div 
-          className="absolute -top-1.5 left-0 right-0 h-1 bg-blue-500 rounded-full z-10" 
+      {isValidDropTarget && dragOverPosition === "before" && (
+        <div
+          className="absolute -top-1.5 left-0 right-0 h-1 bg-blue-500 rounded-full z-10"
           style={{ marginLeft: `${level * 48}px` }}
         />
       )}
 
       {/* Node Row */}
-      <div 
+      <div
         draggable
         onDragStart={() => onDragStart(group.id)}
         onDragEnd={onDragEnd}
         onDragOver={(e) => onDragOver(e, group.id)}
         onDrop={(e) => onDrop(e, group.id)}
-        className={`flex items-center gap-4 border px-4 min-h-[72px] py-2 justify-between rounded-xl transition-all relative ${
+        className={`flex items-center gap-4 border px-4 min-h-[72px] py-2 justify-between rounded-xl transition-all relative z-10 ${
           isDragged
             ? "opacity-40 bg-blue-50 dark:bg-blue-900/20 border-blue-300 dark:border-blue-700 scale-[1.02] shadow-lg"
             : isChildDrop
@@ -82,30 +118,15 @@ function HierarchyNode({
         } group`}
         style={{ marginLeft: `${level * 48}px` }}
       >
-        {level > 0 && (
-          <>
-            <div 
-              className="absolute top-1/2 -translate-y-1/2 h-[2px] bg-slate-200 dark:bg-slate-800"
-              style={{ width: '24px', left: '-24px' }}
-            ></div>
-            <div 
-              className="absolute w-[2px] bg-slate-200 dark:bg-slate-800"
-              style={{ 
-                height: 'calc(100% + 12px)', 
-                top: '-50%',
-                left: '-24px'
-              }}
-            ></div>
-          </>
-        )}
-        
         <div className="flex items-center gap-4">
           <div className="text-slate-400 group-hover:text-primary flex items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-800 shrink-0 size-10">
             <span className="material-icons">drag_indicator</span>
           </div>
           <div className="flex flex-col justify-center">
             <div className="flex items-center gap-2">
-              <p className={`text-slate-900 dark:text-white text-base font-bold line-clamp-1 ${isChildDrop ? 'text-blue-600' : ''}`}>
+              <p
+                className={`text-slate-900 dark:text-white text-base font-bold line-clamp-1 ${isChildDrop ? "text-blue-600" : ""}`}
+              >
                 {group.name}
               </p>
               {level === 0 && (
@@ -121,14 +142,14 @@ function HierarchyNode({
         </div>
 
         <div className="shrink-0 flex items-center gap-4">
-          <button 
+          <button
             onClick={() => onAddGroup(group.id)}
             className="p-2 text-slate-400 hover:text-primary transition-colors"
             title="Add sub-group"
           >
             <span className="material-icons">add_circle</span>
           </button>
-          <button 
+          <button
             onClick={() => onEditGroup(group.id)}
             className="p-2 text-slate-400 hover:text-primary transition-colors"
             title="Edit group"
@@ -136,8 +157,8 @@ function HierarchyNode({
             <span className="material-icons">edit</span>
           </button>
           <div className="flex size-7 items-center justify-center">
-            <div 
-              className="size-3 rounded-full" 
+            <div
+              className="size-3 rounded-full"
               style={{ backgroundColor: group.color }}
             ></div>
           </div>
@@ -145,11 +166,12 @@ function HierarchyNode({
       </div>
 
       {/* Children */}
-      {group.children.map((child) => (
-        <HierarchyNode 
-          key={child.id} 
-          group={child} 
-          level={level + 1} 
+      {group.children.map((child, index) => (
+        <HierarchyNode
+          key={child.id}
+          group={child}
+          level={level + 1}
+          isLast={index === group.children.length - 1}
           draggedId={draggedId}
           dragOverId={dragOverId}
           dragOverPosition={dragOverPosition}
@@ -320,11 +342,12 @@ export function HierarchyArchitect({
 
       {/* Structure Area */}
       <div className="max-w-5xl mx-auto flex flex-col gap-3">
-        {hierarchy.map((group) => (
-          <HierarchyNode 
-            key={group.id} 
-            group={group} 
-            level={0} 
+        {hierarchy.map((group, index) => (
+          <HierarchyNode
+            key={group.id}
+            group={group}
+            level={0}
+            isLast={index === hierarchy.length - 1}
             draggedId={draggedId}
             dragOverId={dragOverId}
             dragOverPosition={dragOverPosition}
