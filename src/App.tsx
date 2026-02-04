@@ -14,6 +14,7 @@ type ViewMode = "architect" | "network" | "structure";
 
 function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("architect");
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [settingsGroupId, setSettingsGroupId] = useState<string | null>(null);
   const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -58,17 +59,20 @@ function App() {
     setTimeout(() => setSettingsGroupId(null), 300);
   }, []);
 
-  const handleAddGroup = useCallback((parentId?: string) => {
-    const newGroup = addGroup({
-      name: "New Group",
-      color: "#135bec",
-      order: 0,
-      parentId,
-      icon: "folder"
-    });
-    setSettingsGroupId(newGroup.id);
-    setIsGroupSettingsOpen(true);
-  }, [addGroup]);
+  const handleAddGroup = useCallback(
+    (parentId?: string) => {
+      const newGroup = addGroup({
+        name: "New Group",
+        color: "#135bec",
+        order: 0,
+        parentId,
+        icon: "folder",
+      });
+      setSettingsGroupId(newGroup.id);
+      setIsGroupSettingsOpen(true);
+    },
+    [addGroup],
+  );
 
   const handleEditStructure = useCallback(() => {
     setViewMode("structure");
@@ -112,9 +116,11 @@ function App() {
             <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white">
               <span className="material-icons">account_tree</span>
             </div>
-            <h2 className="text-[#111318] dark:text-white text-lg font-bold leading-tight tracking-[-0.015em]">SquadView</h2>
+            <h2 className="text-[#111318] dark:text-white text-lg font-bold leading-tight tracking-[-0.015em]">
+              SquadView
+            </h2>
           </div>
-          
+
           {/* Navigation - Segmented Control */}
           <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl h-10">
             <button
@@ -150,9 +156,9 @@ function App() {
               <div className="text-slate-500 flex items-center justify-center pl-4">
                 <span className="material-icons text-xl">search</span>
               </div>
-              <input 
-                className="flex w-full min-w-0 flex-1 border-none bg-transparent focus:ring-0 text-sm px-3" 
-                placeholder="Search groups or cards..." 
+              <input
+                className="flex w-full min-w-0 flex-1 border-none bg-transparent focus:ring-0 text-sm px-3"
+                placeholder="Search groups or cards..."
                 value=""
                 readOnly
               />
@@ -160,31 +166,33 @@ function App() {
           </label>
 
           {/* Actions */}
-          <div className="flex gap-3 items-center">
+          <div className="flex gap-1 items-center">
             <button
               onClick={toggleDarkMode}
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+              title={
+                isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
+              }
             >
-              <span className="material-icons">
+              <span className="material-icons text-[22px]">
                 {isDarkMode ? "light_mode" : "dark_mode"}
               </span>
             </button>
             <button
               onClick={() => {
-                if (window.confirm("Are you sure you want to reset all data to default? This will wipe your current changes.")) {
+                if (
+                  window.confirm(
+                    "Are you sure you want to reset all data to default? This will wipe your current changes.",
+                  )
+                ) {
                   resetToDefault();
                 }
               }}
-              className="material-icons text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
               title="Reset to default"
             >
-              restart_alt
+              <span className="material-icons text-[22px]">restart_alt</span>
             </button>
-            <span className="material-icons text-slate-500 cursor-pointer hover:text-primary transition-colors">notifications</span>
-            <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white font-bold text-xs border border-slate-200 dark:border-slate-700 cursor-pointer">
-              JD
-            </div>
           </div>
         </div>
       </header>
@@ -192,20 +200,24 @@ function App() {
       {/* Main Content Area */}
       <main className="flex-1 overflow-hidden relative">
         {viewMode === "architect" ? (
-          <ArchitectView 
-            onAddCard={handleAddCard} 
+          <ArchitectView
+            onAddCard={handleAddCard}
             onEditCard={handleEditCard}
             onEditGroup={handleOpenGroupSettings}
             onEditStructure={handleEditStructure}
+            selectedGroupId={selectedGroupId}
+            onSelectGroup={setSelectedGroupId}
           />
         ) : viewMode === "network" ? (
           <NetworkView
             onNodeClick={handleEditCard}
             editingCardId={editingCard?.id}
             onEditStructure={handleEditStructure}
+            selectedGroupId={selectedGroupId}
+            onSelectGroup={setSelectedGroupId}
           />
         ) : (
-          <HierarchyArchitect 
+          <HierarchyArchitect
             onClose={handleCloseStructure}
             onEditGroup={handleOpenGroupSettings}
             onAddGroup={handleAddGroup}
@@ -216,7 +228,7 @@ function App() {
       {/* Modals */}
       <ErrorBoundary>
         <ObjectModal
-          key={editingCard?.id ?? creationContext?.groupId ?? 'new'}
+          key={editingCard?.id ?? creationContext?.groupId ?? "new"}
           isOpen={isModalOpen}
           onClose={handleCloseModal}
           groupId={creationContext?.groupId}

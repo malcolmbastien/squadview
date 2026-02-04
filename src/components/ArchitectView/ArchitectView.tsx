@@ -23,18 +23,21 @@ interface ArchitectViewProps {
   onEditCard?: (card: Card) => void;
   onEditGroup?: (groupId: string) => void;
   onEditStructure?: () => void;
+  selectedGroupId: string | null;
+  onSelectGroup: (groupId: string | null) => void;
 }
 
 export function ArchitectView({ 
   onAddCard, 
   onEditCard, 
   onEditGroup,
-  onEditStructure 
+  onEditStructure,
+  selectedGroupId,
+  onSelectGroup
 }: ArchitectViewProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isGroupManagerOpen, setIsGroupManagerOpen] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | undefined>(undefined);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -80,14 +83,14 @@ export function ArchitectView({
         }
       }
       
-      if (targetGroup) {
+        if (targetGroup) {
         const newGroupId = targetGroup.id;
         const newCategory = overId.replace(`${newGroupId}-`, "") as Category;
 
         updateCard(cardId, { groupId: newGroupId, category: newCategory });
         
         // Update selected group to show the moved card
-        setSelectedGroupId(newGroupId);
+        onSelectGroup(newGroupId);
       }
     }
   };
@@ -100,7 +103,7 @@ export function ArchitectView({
 
   // Handle group selection from sidebar
   const handleSelectGroup = (groupId: string | null) => {
-    setSelectedGroupId(groupId);
+    onSelectGroup(groupId);
   };
 
   // Handle edit group from sidebar
