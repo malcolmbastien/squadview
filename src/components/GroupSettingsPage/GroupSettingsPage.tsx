@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useGroupStore } from "@/stores/groupStore";
 import { useCardStore } from "@/stores/cardStore";
 
@@ -12,7 +13,6 @@ interface GroupSettingsPageProps {
 // Available icons for groups
 const AVAILABLE_ICONS = [
   { id: "groups", label: "Team" },
-  // { id: "monitoring", label: "Analytics" },
   { id: "public", label: "Global" },
   { id: "business", label: "Business" },
   { id: "code", label: "Development" },
@@ -23,6 +23,198 @@ const AVAILABLE_ICONS = [
   { id: "precision_manufacturing", label: "Engineering" },
   { id: "school", label: "Education" },
   { id: "local_hospital", label: "Healthcare" },
+  { id: "folder", label: "Folder" },
+  { id: "folder_open", label: "Open Folder" },
+  { id: "inventory_2", label: "Product" },
+  { id: "shopping_cart", label: "Sales" },
+  { id: "store", label: "Store" },
+  { id: "factory", label: "Operations" },
+  { id: "warehouse", label: "Logistics" },
+  { id: "handshake", label: "Partnerships" },
+  { id: "gavel", label: "Legal" },
+  { id: "security", label: "Security" },
+  { id: "shield", label: "Protection" },
+  { id: "verified", label: "Quality" },
+  { id: "stars", label: "Excellence" },
+  { id: "emoji_events", label: "Achievements" },
+  { id: "workspace_premium", label: "Premium" },
+  { id: "card_membership", label: "Membership" },
+  { id: "badge", label: "Badge" },
+  { id: "military_tech", label: "Awards" },
+  { id: "trending_up", label: "Growth" },
+  { id: "analytics", label: "Analytics" },
+  { id: "insights", label: "Insights" },
+  { id: "query_stats", label: "Statistics" },
+  { id: "monitoring", label: "Monitoring" },
+  { id: "bar_chart", label: "Charts" },
+  { id: "pie_chart", label: "Reports" },
+  { id: "table_chart", label: "Data" },
+  { id: "science", label: "R&D" },
+  { id: "biotech", label: "Biotech" },
+  { id: "psychology", label: "Research" },
+  { id: "hub", label: "Network" },
+  { id: "account_tree", label: "Hierarchy" },
+  { id: "schema", label: "Schema" },
+  { id: "polyline", label: "Connections" },
+  { id: "lan", label: "Infrastructure" },
+  { id: "router", label: "Network" },
+  { id: "dns", label: "Systems" },
+  { id: "storage", label: "Storage" },
+  { id: "cloud", label: "Cloud" },
+  { id: "cloud_upload", label: "Upload" },
+  { id: "cloud_download", label: "Download" },
+  { id: "sync", label: "Sync" },
+  { id: "backup", label: "Backup" },
+  { id: "restore", label: "Restore" },
+  { id: "update", label: "Updates" },
+  { id: "autorenew", label: "Automation" },
+  { id: "build", label: "Build" },
+  { id: "engineering", label: "Engineering" },
+  { id: "construction", label: "Construction" },
+  { id: "architecture", label: "Architecture" },
+  { id: "foundation", label: "Foundation" },
+  { id: "toll", label: "Services" },
+  { id: "bolt", label: "Energy" },
+  { id: "electric_bolt", label: "Power" },
+  { id: "battery_charging_full", label: "Charging" },
+  { id: "lightbulb", label: "Ideas" },
+  { id: "emoji_objects", label: "Solutions" },
+  { id: "extension", label: "Extensions" },
+  { id: "widgets", label: "Widgets" },
+  { id: "apps", label: "Applications" },
+  { id: "web", label: "Web" },
+  { id: "language", label: "Global" },
+  { id: "travel_explore", label: "Explore" },
+  { id: "map", label: "Map" },
+  { id: "location_on", label: "Location" },
+  { id: "place", label: "Place" },
+  { id: "flag", label: "Flag" },
+  { id: "bookmark", label: "Bookmark" },
+  { id: "bookmarks", label: "Bookmarks" },
+  { id: "collections_bookmark", label: "Collection" },
+  { id: "library_books", label: "Library" },
+  { id: "menu_book", label: "Documentation" },
+  { id: "article", label: "Article" },
+  { id: "feed", label: "Feed" },
+  { id: "newspaper", label: "News" },
+  { id: "description", label: "Description" },
+  { id: "sticky_note_2", label: "Notes" },
+  { id: "note_add", label: "Add Note" },
+  { id: "create", label: "Create" },
+  { id: "edit", label: "Edit" },
+  { id: "draw", label: "Draw" },
+  { id: "brush", label: "Brush" },
+  { id: "palette", label: "Palette" },
+  { id: "colorize", label: "Color" },
+  { id: "format_paint", label: "Paint" },
+  { id: "square_foot", label: "Measure" },
+  { id: "straighten", label: "Straight" },
+  { id: "aspect_ratio", label: "Ratio" },
+  { id: "crop_free", label: "Freeform" },
+  { id: "texture", label: "Texture" },
+  { id: "blur_on", label: "Blur" },
+  { id: "opacity", label: "Opacity" },
+  { id: "bubble_chart", label: "Bubble" },
+  { id: "scatter_plot", label: "Scatter" },
+  { id: "stacked_line_chart", label: "Stacked" },
+  { id: "area_chart", label: "Area" },
+  { id: "ssid_chart", label: "SSID" },
+  { id: "candlestick_chart", label: "Candlestick" },
+  { id: "memory", label: "Memory" },
+  { id: "smart_toy", label: "AI" },
+  { id: "chat", label: "Chat" },
+  { id: "forum", label: "Forum" },
+  { id: "chat_bubble", label: "Message" },
+  { id: "sms", label: "SMS" },
+  { id: "email", label: "Email" },
+  { id: "send", label: "Send" },
+  { id: "alternate_email", label: "@" },
+  { id: "mark_as_unread", label: "Unread" },
+  { id: "mail_lock", label: "Secure Mail" },
+  { id: "phonelink", label: "Devices" },
+  { id: "smartphone", label: "Mobile" },
+  { id: "laptop", label: "Laptop" },
+  { id: "desktop_windows", label: "Desktop" },
+  { id: "tablet", label: "Tablet" },
+  { id: "watch", label: "Watch" },
+  { id: "devices_other", label: "Other" },
+  { id: "toys", label: "Toys" },
+  { id: "sports_esports", label: "Gaming" },
+  { id: "gamepad", label: "Gamepad" },
+  { id: "casino", label: "Casino" },
+  { id: "sports", label: "Sports" },
+  { id: "fitness_center", label: "Fitness" },
+  { id: "directions_run", label: "Running" },
+  { id: "directions_bike", label: "Cycling" },
+  { id: "pool", label: "Pool" },
+  { id: "sports_soccer", label: "Soccer" },
+  { id: "sports_basketball", label: "Basketball" },
+  { id: "sports_football", label: "Football" },
+  { id: "sports_baseball", label: "Baseball" },
+  { id: "sports_volleyball", label: "Volleyball" },
+  { id: "sports_martial_arts", label: "Martial Arts" },
+  { id: "emoji_nature", label: "Nature" },
+  { id: "park", label: "Park" },
+  { id: "forest", label: "Forest" },
+  { id: "eco", label: "Eco" },
+  { id: "recycling", label: "Recycling" },
+  { id: "compost", label: "Compost" },
+  { id: "water_drop", label: "Water" },
+  { id: "ac_unit", label: "AC" },
+  { id: "thermostat", label: "Thermostat" },
+  { id: "fireplace", label: "Fireplace" },
+  { id: "cabin", label: "Cabin" },
+  { id: "cottage", label: "Cottage" },
+  { id: "villa", label: "Villa" },
+  { id: "apartment", label: "Apartment" },
+  { id: "location_city", label: "City" },
+  { id: "home_work", label: "Work From Home" },
+  { id: "meeting_room", label: "Meeting Room" },
+  { id: "conference", label: "Conference" },
+  { id: "event_seat", label: "Seating" },
+  { id: "airline_seat_recline_normal", label: "Seat" },
+  { id: "room_preferences", label: "Preferences" },
+  { id: "room_service", label: "Room Service" },
+  { id: "cleaning_services", label: "Cleaning" },
+  { id: "local_laundry_service", label: "Laundry" },
+  { id: "dry_cleaning", label: "Dry Clean" },
+  { id: "local_cafe", label: "Cafe" },
+  { id: "restaurant", label: "Restaurant" },
+  { id: "fastfood", label: "Fast Food" },
+  { id: "bakery_dining", label: "Bakery" },
+  { id: "icecream", label: "Ice Cream" },
+  { id: "cake", label: "Cake" },
+  { id: "local_bar", label: "Bar" },
+  { id: "wine_bar", label: "Wine" },
+  { id: "sports_bar", label: "Sports Bar" },
+  { id: "nightlife", label: "Nightlife" },
+  { id: "music_note", label: "Music" },
+  { id: "piano", label: "Piano" },
+  { id: "graphic_eq", label: "Equalizer" },
+  { id: "mic", label: "Microphone" },
+  { id: "headphones", label: "Headphones" },
+  { id: "videocam", label: "Video" },
+  { id: "movie", label: "Movie" },
+  { id: "theaters", label: "Theater" },
+  { id: "tv", label: "TV" },
+  { id: "live_tv", label: "Live TV" },
+  { id: "radio", label: "Radio" },
+  { id: "podcasts", label: "Podcasts" },
+  { id: "library_music", label: "Music Library" },
+  { id: "video_library", label: "Video Library" },
+  { id: "photo_library", label: "Photo Library" },
+  { id: "image", label: "Image" },
+  { id: "photo_camera", label: "Camera" },
+  { id: "camera_alt", label: "Camera Alt" },
+  { id: "videogame_asset", label: "Game Asset" },
+  { id: "casino", label: "Casino" },
+  { id: "settings", label: "Settings" },
+  { id: "settings_applications", label: "App Settings" },
+  { id: "app_settings_alt", label: "Alt Settings" },
+  { id: "tune", label: "Tune" },
+  { id: "sliders", label: "Sliders" },
+  { id: "tune", label: "Tune" },
+  { id: "tune", label: "Tune" },
 ];
 
 // Available group types
@@ -70,6 +262,7 @@ export function GroupSettingsPage({
   // Searchable Parent Dropdown state
   const [parentSearch, setParentSearch] = useState("");
   const [isParentDropdownOpen, setIsParentDropdownOpen] = useState(false);
+  const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
 
   const handleFieldChange = useCallback(
     <T,>(setter: (value: T) => void, value: T) => {
@@ -393,26 +586,34 @@ export function GroupSettingsPage({
                   <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                     Group Icon
                   </label>
-                  <div className="flex flex-wrap gap-2 max-w-xs">
-                    {AVAILABLE_ICONS.map((iconOption) => (
-                      <button
-                        key={iconOption.id}
-                        onClick={() =>
-                          handleFieldChange(setIcon, iconOption.id)
-                        }
-                        title={iconOption.label}
-                        className={`flex size-12 items-center justify-center rounded-lg border-2 transition-all ${
-                          icon === iconOption.id
-                            ? "border-primary bg-primary/5 text-primary"
-                            : "border-slate-300 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
-                        }`}
-                      >
-                        <span className="material-icons text-2xl">
-                          {iconOption.id}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    id="icon-picker-button"
+                    onClick={() => setIsIconPickerOpen(!isIconPickerOpen)}
+                    className="flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors w-fit"
+                  >
+                    <span className="material-icons text-2xl text-primary">
+                      {icon}
+                    </span>
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                      {AVAILABLE_ICONS.find((i) => i.id === icon)?.label || "Select Icon"}
+                    </span>
+                    <span className="material-icons text-slate-400 ml-2">
+                      {isIconPickerOpen ? "expand_less" : "expand_more"}
+                    </span>
+                  </button>
+
+                  {/* Icon Picker Dropdown - Portal to body */}
+                  {isIconPickerOpen && (
+                    <IconPickerPortal
+                      isOpen={isIconPickerOpen}
+                      onClose={() => setIsIconPickerOpen(false)}
+                      selectedIcon={icon}
+                      onSelect={(iconId) => {
+                        handleFieldChange(setIcon, iconId);
+                        setIsIconPickerOpen(false);
+                      }}
+                    />
+                  )}
                 </div>
 
                 {/* Color Picker */}
@@ -481,6 +682,69 @@ export function GroupSettingsPage({
         </footer>
       </div>
     </div>
+  );
+}
+
+// Icon Picker Portal Component
+interface IconPickerPortalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  selectedIcon: string;
+  onSelect: (iconId: string) => void;
+}
+
+function IconPickerPortal({
+  isOpen,
+  onClose,
+  selectedIcon,
+  onSelect,
+}: IconPickerPortalProps) {
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !dropdownRef.current) return;
+
+    const button = document.getElementById("icon-picker-button");
+    if (button && dropdownRef.current) {
+      const rect = button.getBoundingClientRect();
+      dropdownRef.current.style.top = `${rect.bottom + window.scrollY + 8}px`;
+      dropdownRef.current.style.left = `${rect.left + window.scrollX}px`;
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  return createPortal(
+    <>
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 z-[60]"
+        onClick={onClose}
+      />
+      {/* Dropdown */}
+      <div
+        ref={dropdownRef}
+        className="fixed bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 p-4 w-[360px] max-h-[400px] overflow-y-auto custom-scrollbar z-[70]"
+      >
+        <div className="grid grid-cols-6 gap-2">
+          {AVAILABLE_ICONS.map((iconOption) => (
+            <button
+              key={iconOption.id}
+              onClick={() => onSelect(iconOption.id)}
+              title={iconOption.label}
+              className={`flex aspect-square items-center justify-center rounded-lg border-2 transition-all ${
+                selectedIcon === iconOption.id
+                  ? "border-primary bg-primary/10 text-primary scale-105"
+                  : "border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700"
+              }`}
+            >
+              <span className="material-icons text-lg">{iconOption.id}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </>,
+    document.body
   );
 }
 

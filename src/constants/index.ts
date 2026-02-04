@@ -118,13 +118,42 @@ export const CATEGORY_LABELS = {
   DELIVERY_BOARDS: "Delivery Boards",
 } as const;
 
-// Category Icons (Material Icons)
+// Category Icons (Material Icons) - consistent with TeamDetailsPanel
 export const CATEGORY_ICONS = {
-  SOURCES_OF_DEMAND: "trending_up",
+  SOURCES_OF_DEMAND: "campaign",
   TEAMS_UNITS: "groups",
-  RITUALS_MEETINGS: "event",
-  WORK_ITEMS: "assignment",
-  DELIVERY_BOARDS: "dashboard",
+  RITUALS_MEETINGS: "calendar_month",
+  WORK_ITEMS: "layers",
+  DELIVERY_BOARDS: "view_kanban",
+} as const;
+
+// Category Colors - consistent with TeamDetailsPanel
+export const CATEGORY_DISPLAY_COLORS = {
+  [Category.SOURCES_OF_DEMAND]: {
+    icon: "text-blue-500",
+    badgeBg: "bg-blue-100 dark:bg-blue-900/30",
+    badgeText: "text-blue-700 dark:text-blue-400",
+  },
+  [Category.TEAMS_UNITS]: {
+    icon: "text-emerald-500",
+    badgeBg: "bg-emerald-100 dark:bg-emerald-900/30",
+    badgeText: "text-emerald-700 dark:text-emerald-400",
+  },
+  [Category.RITUALS_MEETINGS]: {
+    icon: "text-rose-500",
+    badgeBg: "bg-rose-100 dark:bg-rose-900/30",
+    badgeText: "text-rose-700 dark:text-rose-400",
+  },
+  [Category.WORK_ITEMS]: {
+    icon: "text-slate-500",
+    badgeBg: "bg-slate-200 dark:bg-slate-700",
+    badgeText: "text-slate-700 dark:text-slate-300",
+  },
+  [Category.DELIVERY_BOARDS]: {
+    icon: "text-indigo-500",
+    badgeBg: "bg-indigo-100 dark:bg-indigo-900/30",
+    badgeText: "text-indigo-700 dark:text-indigo-400",
+  },
 } as const;
 
 // Tier Labels

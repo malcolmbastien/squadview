@@ -9,7 +9,7 @@ import {
 } from "@/types";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
-import { CATEGORY_LABELS, CATEGORY_ICONS } from "@/constants";
+import { CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_DISPLAY_COLORS } from "@/constants";
 
 interface ObjectModalProps {
   isOpen: boolean;
@@ -271,6 +271,9 @@ export function ObjectModal({
   const headerIcon = isEditMode
     ? CATEGORY_ICONS[selectedCategory]
     : "add_circle";
+  const headerIconColor = isEditMode
+    ? CATEGORY_DISPLAY_COLORS[selectedCategory].icon
+    : "text-primary";
   const headerTitle = isEditMode ? "Edit Item" : "New Item";
   const submitButtonText = isEditMode
     ? "Save Changes"
@@ -283,7 +286,7 @@ export function ObjectModal({
         <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 px-8 py-4 shrink-0">
           <div className="flex items-center gap-3">
             <span
-              className={`material-icons text-primary ${isEditMode ? "material-symbols-outlined" : ""}`}
+              className={`material-icons ${headerIconColor} ${isEditMode ? "material-symbols-outlined" : ""}`}
             >
               {headerIcon}
             </span>
@@ -347,7 +350,7 @@ export function ObjectModal({
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-[#111318] dark:text-white tracking-tight text-xl font-bold leading-tight">
-                        Object Connections
+                        Connections
                       </h3>
                       <p className="text-[#616f89] text-xs mt-1">
                         Manage high-density relationships and organizational
@@ -669,14 +672,6 @@ export function ObjectModal({
                     </div>
                   </div>
                 </div>
-
-                <div className="mt-4 flex items-center gap-2 text-[#616f89] text-[11px]">
-                  <span className="material-icons text-sm">info</span>
-                  <span>
-                    High-density view optimized for complex organizational
-                    hierarchies
-                  </span>
-                </div>
               </section>
             )}
           </div>
@@ -684,10 +679,7 @@ export function ObjectModal({
 
         {/* Modal Footer */}
         <div className="border-t border-gray-100 dark:border-gray-800 px-8 py-5 flex items-center justify-between bg-gray-50/30 dark:bg-background-dark/30 shrink-0">
-          <div className="flex items-center gap-2 text-[#616f89] text-xs">
-            <span className="material-icons text-base">info</span>
-            <span>All changes are saved to the workspace</span>
-          </div>
+          <div className="flex items-center gap-2 text-[#616f89] text-xs"></div>
           <div className="flex items-center gap-4">
             <button
               onClick={handleCancel}

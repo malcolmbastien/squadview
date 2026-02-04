@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { Category, type Card } from "@/types";
+import { CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_DISPLAY_COLORS } from "@/constants";
 
 interface TeamDetailsPanelProps {
   groupId: string;
@@ -18,41 +19,43 @@ const CATEGORY_CONFIG = {
     label: "All",
     icon: "grid_view",
     color: "text-primary",
-  },
-  [Category.RITUALS_MEETINGS]: {
-    label: "Meetings",
-    icon: "calendar_month",
-    color: "text-rose-500",
-    badgeBg: "bg-rose-100 dark:bg-rose-900/30",
-    badgeText: "text-rose-700 dark:text-rose-400",
-  },
-  [Category.DELIVERY_BOARDS]: {
-    label: "Boards",
-    icon: "view_kanban",
-    color: "text-indigo-500",
-    badgeBg: "bg-indigo-100 dark:bg-indigo-900/30",
-    badgeText: "text-indigo-700 dark:text-indigo-400",
-  },
-  [Category.WORK_ITEMS]: {
-    label: "Work Types",
-    icon: "layers",
-    color: "text-slate-500",
-    badgeBg: "bg-slate-200 dark:bg-slate-700",
+    badgeBg: "bg-slate-100 dark:bg-slate-800",
     badgeText: "text-slate-700 dark:text-slate-300",
   },
+  [Category.RITUALS_MEETINGS]: {
+    label: CATEGORY_LABELS.RITUALS_MEETINGS,
+    icon: CATEGORY_ICONS.RITUALS_MEETINGS,
+    color: CATEGORY_DISPLAY_COLORS[Category.RITUALS_MEETINGS].icon,
+    badgeBg: CATEGORY_DISPLAY_COLORS[Category.RITUALS_MEETINGS].badgeBg,
+    badgeText: CATEGORY_DISPLAY_COLORS[Category.RITUALS_MEETINGS].badgeText,
+  },
+  [Category.DELIVERY_BOARDS]: {
+    label: CATEGORY_LABELS.DELIVERY_BOARDS,
+    icon: CATEGORY_ICONS.DELIVERY_BOARDS,
+    color: CATEGORY_DISPLAY_COLORS[Category.DELIVERY_BOARDS].icon,
+    badgeBg: CATEGORY_DISPLAY_COLORS[Category.DELIVERY_BOARDS].badgeBg,
+    badgeText: CATEGORY_DISPLAY_COLORS[Category.DELIVERY_BOARDS].badgeText,
+  },
+  [Category.WORK_ITEMS]: {
+    label: CATEGORY_LABELS.WORK_ITEMS,
+    icon: CATEGORY_ICONS.WORK_ITEMS,
+    color: CATEGORY_DISPLAY_COLORS[Category.WORK_ITEMS].icon,
+    badgeBg: CATEGORY_DISPLAY_COLORS[Category.WORK_ITEMS].badgeBg,
+    badgeText: CATEGORY_DISPLAY_COLORS[Category.WORK_ITEMS].badgeText,
+  },
   [Category.TEAMS_UNITS]: {
-    label: "Teams & Roles",
-    icon: "groups",
-    color: "text-emerald-500",
-    badgeBg: "bg-emerald-100 dark:bg-emerald-900/30",
-    badgeText: "text-emerald-700 dark:text-emerald-400",
+    label: CATEGORY_LABELS.TEAMS_UNITS,
+    icon: CATEGORY_ICONS.TEAMS_UNITS,
+    color: CATEGORY_DISPLAY_COLORS[Category.TEAMS_UNITS].icon,
+    badgeBg: CATEGORY_DISPLAY_COLORS[Category.TEAMS_UNITS].badgeBg,
+    badgeText: CATEGORY_DISPLAY_COLORS[Category.TEAMS_UNITS].badgeText,
   },
   [Category.SOURCES_OF_DEMAND]: {
-    label: "Sources of Demand",
-    icon: "campaign",
-    color: "text-blue-500",
-    badgeBg: "bg-blue-100 dark:bg-blue-900/30",
-    badgeText: "text-blue-700 dark:text-blue-400",
+    label: CATEGORY_LABELS.SOURCES_OF_DEMAND,
+    icon: CATEGORY_ICONS.SOURCES_OF_DEMAND,
+    color: CATEGORY_DISPLAY_COLORS[Category.SOURCES_OF_DEMAND].icon,
+    badgeBg: CATEGORY_DISPLAY_COLORS[Category.SOURCES_OF_DEMAND].badgeBg,
+    badgeText: CATEGORY_DISPLAY_COLORS[Category.SOURCES_OF_DEMAND].badgeText,
   },
 } as const;
 
@@ -72,8 +75,10 @@ export function TeamDetailsPanel({
     key: "title",
     direction: "asc",
   });
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
 
   const cards = useCardStore((state) => state.cards);
+  const deleteCard = useCardStore((state) => state.deleteCard);
   const groups = useGroupStore((state) => state.groups);
 
   const group = groups.get(groupId);
@@ -135,6 +140,16 @@ export function TeamDetailsPanel({
 
     return path;
   }, [group, groups]);
+
+  const handleDeleteCard = (card: Card) => {
+    if (
+      window.confirm(
+        `Are you sure you want to delete "${card.title}"? This action cannot be undone.`,
+      )
+    ) {
+      deleteCard(card.id);
+    }
+  };
 
   if (!group) {
     return (
@@ -230,7 +245,10 @@ export function TeamDetailsPanel({
             return (
               <button
                 key={cat}
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  setIsAddMenuOpen(false);
+                }}
                 className={`flex items-center gap-3 px-3 py-2 rounded text-xs transition-colors ${
                   isActive
                     ? "font-bold bg-white dark:bg-slate-800 text-primary shadow-sm ring-1 ring-slate-200 dark:ring-slate-700"
@@ -302,6 +320,7 @@ export function TeamDetailsPanel({
                     </span>
                   </div>
                 </th>
+                <th className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 w-16 text-center"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
@@ -320,34 +339,57 @@ export function TeamDetailsPanel({
                   return (
                     <tr
                       key={card.id}
-                      onClick={() => onEditCard(card)}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors cursor-pointer"
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors"
                     >
-                      <td className="px-6 py-3 text-center">
+                      <td
+                        className="px-6 py-3 text-center"
+                        onClick={() => onEditCard(card)}
+                      >
                         <span
-                          className={`material-symbols-outlined ${config.color} text-xl`}
+                          className={`material-symbols-outlined ${config.color} text-xl cursor-pointer`}
                         >
                           {config.icon}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+                      <td
+                        className="px-4 py-3"
+                        onClick={() => onEditCard(card)}
+                      >
+                        <div className="flex items-center gap-3 cursor-pointer">
                           <span className="font-bold text-slate-900 dark:text-white">
                             {card.title}
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td
+                        className="px-4 py-3"
+                        onClick={() => onEditCard(card)}
+                      >
                         <span
-                          className={`px-2 py-0.5 rounded ${config.badgeBg} ${config.badgeText} text-[10px] font-semibold whitespace-nowrap`}
+                          className={`px-2 py-0.5 rounded ${config.badgeBg} ${config.badgeText} text-[10px] font-semibold whitespace-nowrap cursor-pointer`}
                         >
                           {config.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
-                        <span className="text-xs text-slate-500 line-clamp-1">
+                      <td
+                        className="px-4 py-3"
+                        onClick={() => onEditCard(card)}
+                      >
+                        <span className="text-xs text-slate-500 line-clamp-1 cursor-pointer">
                           {card.description || "—"}
                         </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteCard(card);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors opacity-0 group-hover:opacity-100"
+                          title="Delete item"
+                        >
+                          <span className="material-icons text-lg">delete</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -357,20 +399,66 @@ export function TeamDetailsPanel({
           </table>
 
           {/* Floating Action Button for adding cards */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddCard(
-                groupId,
-                selectedCategory === "ALL"
-                  ? Category.WORK_ITEMS
-                  : selectedCategory,
-              );
-            }}
-            className="fixed bottom-8 right-8 w-12 h-12 rounded-full bg-primary text-white shadow-xl flex items-center justify-center hover:scale-110 transition-transform z-50"
-          >
-            <span className="material-symbols-outlined">add</span>
-          </button>
+          <div className="fixed bottom-8 right-8 z-50">
+            {selectedCategory === "ALL" && isAddMenuOpen && (
+              <>
+                {/* Backdrop */}
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsAddMenuOpen(false)}
+                />
+                {/* Menu */}
+                <div className="absolute bottom-14 right-0 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 py-2 min-w-[200px] z-50">
+                  <p className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700 mb-2">
+                    Add Item
+                  </p>
+                  {[
+                    Category.RITUALS_MEETINGS,
+                    Category.DELIVERY_BOARDS,
+                    Category.WORK_ITEMS,
+                    Category.TEAMS_UNITS,
+                    Category.SOURCES_OF_DEMAND,
+                  ].map((cat) => {
+                    const config = CATEGORY_CONFIG[cat];
+                    return (
+                      <button
+                        key={cat}
+                        onClick={() => {
+                          onAddCard(groupId, cat);
+                          setIsAddMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-lg ${config.color}`}
+                        >
+                          {config.icon}
+                        </span>
+                        <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                          {config.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                if (selectedCategory === "ALL") {
+                  setIsAddMenuOpen(!isAddMenuOpen);
+                } else {
+                  onAddCard(groupId, selectedCategory);
+                }
+              }}
+              className="w-12 h-12 rounded-full bg-primary text-white shadow-xl flex items-center justify-center hover:scale-110 transition-transform"
+            >
+              <span className="material-symbols-outlined">
+                {selectedCategory === "ALL" && isAddMenuOpen ? "close" : "add"}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
