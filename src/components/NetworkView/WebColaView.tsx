@@ -4,7 +4,11 @@ import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
-import { CATEGORY_COLORS, LAYOUT_CONSTANTS } from "@/constants";
+import {
+  CATEGORY_COLORS,
+  CATEGORY_LABELS,
+  LAYOUT_CONSTANTS,
+} from "@/constants";
 import type { Card, Connection } from "@/types";
 
 interface WebColaViewProps {
@@ -73,7 +77,12 @@ export const WebColaView = memo(function WebColaView({
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const nodeElementsRef = useRef<d3.Selection<d3.BaseType, Node, d3.BaseType, unknown> | null>(null);
+  const nodeElementsRef = useRef<d3.Selection<
+    d3.BaseType,
+    Node,
+    d3.BaseType,
+    unknown
+  > | null>(null);
   const editingCardIdRef = useRef<string | undefined>(editingCardId);
   const onNodeClickRef = useRef(onNodeClick);
 
@@ -84,7 +93,6 @@ export const WebColaView = memo(function WebColaView({
 
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
-  const getConnections = useCardStore((state) => state.getConnections);
   const groupsMap = useGroupStore((state) => state.groups);
   const isDarkMode = useThemeStore((state) => state.isDarkMode);
 
@@ -92,20 +100,24 @@ export const WebColaView = memo(function WebColaView({
 
   // Stable array references for cards and connections
   const cards = useMemo(() => Array.from(cardsMap.values()), [cardsMap]);
-  
-  const connections = useMemo(() => Array.from(connectionsMap.values()), [connectionsMap]);
 
-  const groupsArray = useMemo(() => Array.from(groupsMap.values()), [groupsMap]);
+  const connections = useMemo(
+    () => Array.from(connectionsMap.values()),
+    [connectionsMap],
+  );
+
+  const groupsArray = useMemo(
+    () => Array.from(groupsMap.values()),
+    [groupsMap],
+  );
 
   // Build data exactly like the working example
   const data = useMemo(() => {
     // Create nodes
     const nodes: Node[] = cards.map((card, i) => {
-      const connectionCount = getConnections(card.id).length;
-
-      // Fixed rectangular dimensions with text wrapping
-      const width = 100;
-      const height = 50 + connectionCount * 2;
+      // Increased dimensions for rich card design
+      const width = 180;
+      const height = 80;
 
       // Always use initial position - positions are managed by D3/WebCola internally
       return {
@@ -159,7 +171,7 @@ export const WebColaView = memo(function WebColaView({
         groupArray.push({
           id: groupData.id,
           leaves: [],
-          padding: 35, // Increased padding to allow for a gap between group boundaries
+          padding: 50, // Increased from 35 to provide more space inside groups
         });
       }
     });
@@ -194,7 +206,7 @@ export const WebColaView = memo(function WebColaView({
     });
 
     return { nodes, links, groups: groupArray };
-  }, [cards, connections, groupsArray, cardsMap, getConnections, groupsMap]);
+  }, [cards, connections, groupsArray, cardsMap, groupsMap]);
 
   // Create a stable key for the simulation to prevent restarts on non-topological changes
   const layoutKey = useMemo(() => {
@@ -239,8 +251,47 @@ export const WebColaView = memo(function WebColaView({
       .style("user-select", "none")
       .style("-webkit-user-select", "none");
 
-    // Add arrow markers
+    // Add arrow markers and patterns
     const defs = svg.append("defs");
+
+    // Grid pattern
+    defs
+      .append("pattern")
+      .attr("id", "grid-pattern")
+      .attr("width", 24)
+      .attr("height", 24)
+      .attr("patternUnits", "userSpaceOnUse")
+      .append("circle")
+      .attr("cx", 1)
+      .attr("cy", 1)
+      .attr("r", 1)
+      .attr("fill", isDarkMode ? "#334155" : "#cbd5e1");
+
+    // Node shadow filter
+    const filter = defs
+      .append("filter")
+      .attr("id", "node-shadow")
+      .attr("x", "-20%")
+      .attr("y", "-20%")
+      .attr("width", "140%")
+      .attr("height", "140%");
+
+    filter
+      .append("feGaussianBlur")
+      .attr("in", "SourceAlpha")
+      .attr("stdDeviation", 1.5)
+      .attr("result", "blur");
+
+    filter
+      .append("feOffset")
+      .attr("in", "blur")
+      .attr("dx", 0)
+      .attr("dy", 1)
+      .attr("result", "offsetBlur");
+
+    const feMerge = filter.append("feMerge");
+    feMerge.append("feMergeNode").attr("in", "offsetBlur");
+    feMerge.append("feMergeNode").attr("in", "SourceGraphic");
 
     defs
       .append("marker")
@@ -270,6 +321,13 @@ export const WebColaView = memo(function WebColaView({
 
     const g = svg.append("g");
 
+    // Background grid
+    svg
+      .insert("rect", ":first-child")
+      .attr("width", "100%")
+      .attr("height", "100%")
+      .attr("fill", "url(#grid-pattern)");
+
     // Fix 1: Zoom filtering to prevent interference with dragging
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
@@ -284,7 +342,8 @@ export const WebColaView = memo(function WebColaView({
         const target = e.target as HTMLElement;
         // Middle mouse (button 1) works everywhere, left mouse (button 0) only on SVG
         const isMiddleMouse = e.button === 1;
-        const isLeftMouseOnBackground = e.button === 0 && target.tagName === "svg";
+        const isLeftMouseOnBackground =
+          e.button === 0 && target.tagName === "svg";
         return !e.ctrlKey && (isMiddleMouse || isLeftMouseOnBackground);
       })
       .on("zoom", (event) => {
@@ -305,7 +364,8 @@ export const WebColaView = memo(function WebColaView({
     const d3cola = cola
       .d3adaptor(d3)
       .linkDistance(
-        (d) => (d as unknown as Link).length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
+        (d) =>
+          (d as unknown as Link).length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
       )
       .avoidOverlaps(true)
       .handleDisconnected(true)
@@ -327,20 +387,16 @@ export const WebColaView = memo(function WebColaView({
       .data(data.groups)
       .join("rect")
       .attr("class", "group")
-      .attr("rx", 12) // Slightly rounder corners
-      .attr("ry", 12)
-      .attr("x", 0) // Default values
-      .attr("y", 0)
-      .attr("width", 100)
-      .attr("height", 100)
+      .attr("rx", 24) // Match design
+      .attr("ry", 24)
       .attr("stroke", (d: Group) => {
-        // Use group's defined color or the scale
         const groupData = Array.from(groupsMap.values()).find(
           (g) => g.id === d.id,
         );
         return groupData?.color || colorScale(d.id);
       })
       .attr("stroke-width", 2)
+      .attr("stroke-solid", "8,4") // Dashed border like design
       .style("fill", (d: Group) => {
         const groupData = Array.from(groupsMap.values()).find(
           (g) => g.id === d.id,
@@ -354,32 +410,42 @@ export const WebColaView = memo(function WebColaView({
         const b = parseInt(hex.substring(4, 6), 16);
 
         if (isDarkMode) {
-          // Blend with dark background (#0f172a)
-          return `rgb(${Math.round(r * 0.15 + 15)}, ${Math.round(gVal * 0.15 + 23)}, ${Math.round(b * 0.15 + 42)})`;
+          return `rgba(${r}, ${gVal}, ${b}, 0.05)`;
         }
-        // Blend with white background at 10% opacity for a soft tint
-        return `rgb(${Math.round(r * 0.1 + 255 * 0.9)}, ${Math.round(gVal * 0.1 + 255 * 0.9)}, ${Math.round(b * 0.1 + 255 * 0.9)})`;
+        return `rgba(${r}, ${gVal}, ${b}, 0.03)`;
       })
       .style("cursor", "move")
-      .style("pointer-events", "all")
-      .style("opacity", 0.7);
+      .style("pointer-events", "all");
 
-    // Draw group labels
-    const groupLabel = groupsGroup
-      .selectAll(".group-label")
+    // Draw group labels (capsule style)
+    const groupLabelGroup = groupsGroup
+      .selectAll(".group-label-container")
       .data(data.groups)
-      .join("text")
-      .attr("class", "group-label")
-      .attr("text-anchor", "middle")
-      .attr("font-size", "11px")
-      .attr("font-weight", "bold")
+      .join("g")
+      .attr("class", "group-label-container");
+
+    groupLabelGroup
+      .append("rect")
+      .attr("rx", 12)
+      .attr("ry", 12)
+      .attr("height", 24)
       .attr("fill", (d: Group) => {
         const groupData = Array.from(groupsMap.values()).find(
           (g) => g.id === d.id,
         );
-        return groupData?.color || themeColors.labelFill;
+        return groupData?.color || themeColors.background;
       })
+      .style("opacity", 0.9);
+
+    groupLabelGroup
+      .append("text")
+      .attr("class", "group-label")
+      .attr("text-anchor", "middle")
+      .attr("font-size", "12px")
+      .attr("font-weight", "bold")
+      .attr("fill", "#ffffff")
       .attr("text-transform", "uppercase")
+      .attr("dy", "16px")
       .style("pointer-events", "none")
       .style("user-select", "none")
       .text((d: Group) => {
@@ -399,7 +465,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("stroke-width", 2)
       .style(
         "transition",
-        "opacity 0.2s ease-out, stroke 0.15s ease-out, stroke-width 0.15s ease-out",
+        "opacity 0.3s ease-in-out, stroke 0.3s ease-in-out, stroke-width 0.3s ease-in-out",
       )
       .attr("marker-end", (d: Link) => {
         const dir = d.connection.direction;
@@ -420,10 +486,10 @@ export const WebColaView = memo(function WebColaView({
       .data(data.links.filter((d) => d.connection.description))
       .join("text")
       .attr("class", "link-description")
-      .attr("font-size", "9px")
+      .attr("font-size", "11px")
       .attr("fill", themeColors.labelFill)
       .attr("text-anchor", "middle")
-      .attr("dy", -5)
+      .attr("dy", -8)
       .style("pointer-events", "none")
       .style("user-select", "none")
       .style("transition", "opacity 0.2s ease-out")
@@ -437,57 +503,73 @@ export const WebColaView = memo(function WebColaView({
       .join("g")
       .attr("class", "node-group")
       .style("cursor", "move")
-      .style("transition", "opacity 0.25s ease-out");
+      .style("filter", "url(#node-shadow)")
+      .style("transition", "opacity 0.3s ease-in-out");
 
     // Store reference for editing highlight effect
     nodeElementsRef.current = nodeElements;
 
+    // Node body
     nodeElements
       .append("rect")
       .attr("class", "node")
-      .attr("rx", 5)
-      .attr("ry", 5)
+      .attr("rx", 12)
+      .attr("ry", 12)
       .attr("width", (d: Node) => d.width - 2 * pad)
       .attr("height", (d: Node) => d.height - 2 * pad)
       .attr("x", (d: Node) => -d.width / 2 + pad)
       .attr("y", (d: Node) => -d.height / 2 + pad)
-      .attr("stroke", "#fff")
-      .attr("stroke-width", 1.5)
       .style("fill", (d: Node) => {
         const category = d.card.category as keyof typeof CATEGORY_COLORS;
         const colors = CATEGORY_COLORS[category];
         if (!colors) return "#94a3b8";
-        // Use mode-appropriate node color
-        return isDarkMode ? colors.nodeDark : colors.nodeLight;
+        return colors.primary;
+      })
+      .attr("stroke", (d: Node) => {
+        const category = d.card.category as keyof typeof CATEGORY_COLORS;
+        const colors = CATEGORY_COLORS[category];
+        if (!colors) return "#64748b";
+        return colors.primary;
+      })
+      .attr("stroke-width", 2)
+      .style("transition", "stroke 0.3s ease-in-out, stroke-width 0.3s ease-in-out");
+
+    // Card Header (Category Label)
+    nodeElements
+      .append("text")
+      .attr("class", "node-category")
+      .attr("text-anchor", "middle")
+      .attr("font-size", "10px")
+      .attr("font-weight", "bold")
+      .attr("font-family", "monospace")
+      .attr("fill", "#ffffff")
+      .attr("opacity", 0.9)
+      .attr("y", -18)
+      .style("pointer-events", "none")
+      .text((d: Node) => {
+        const label =
+          CATEGORY_LABELS[d.card.category as keyof typeof CATEGORY_LABELS];
+        return label.split(" / ")[0].toUpperCase();
       });
 
-    // Draw labels with word wrapping
+    // Card Title
     nodeElements
       .append("text")
       .attr("class", "label")
       .attr("text-anchor", "middle")
-      .attr("font-size", "10px")
+      .attr("font-size", "13px")
       .attr("font-weight", "bold")
-      .attr("fill", (d: Node) => {
-        const category = d.card.category as keyof typeof CATEGORY_COLORS;
-        const colors = CATEGORY_COLORS[category];
-        if (!colors) return themeColors.labelFill;
-        // Use mode-appropriate text color for better contrast
-        return isDarkMode ? colors.textDark : colors.textLight;
-      })
-      .style("user-select", "none")
+      .attr("fill", "#ffffff")
+      .attr("y", 12)
       .style("pointer-events", "none")
       .each(function (d: Node) {
         const text = d3.select(this);
         const words = d.card.title.split(/\s+/).reverse();
-        const width = d.width - 20; // Padding for text
-        const lineHeight = 1.1; // ems
+        const width = d.width - 30;
 
         let word;
         let line: string[] = [];
         const lines: string[] = [];
-
-        // Temporarily append a tspan to measure text lengths
         const measureTspan = text.append("tspan").attr("x", 0).attr("dy", 0);
 
         while ((word = words.pop())) {
@@ -504,19 +586,16 @@ export const WebColaView = memo(function WebColaView({
           }
         }
         lines.push(line.join(" "));
-        measureTspan.remove(); // Clean up
+        measureTspan.remove();
 
-        // Now render the lines with proper vertical centering
         const numLines = lines.length;
-        // The vertical offset to center multiple lines
-        // 0.35em is the standard correction for the baseline
-        const startDy = 0.35 - ((numLines - 1) * lineHeight) / 2;
+        const startDy = 12 - (numLines - 1) * 7; // Adjusted for fixed height
 
         lines.forEach((lineText, i) => {
           text
             .append("tspan")
             .attr("x", 0)
-            .attr("dy", i === 0 ? `${startDy}em` : `${lineHeight}em`)
+            .attr("y", startDy + i * 14)
             .text(lineText);
         });
       });
@@ -666,7 +745,7 @@ export const WebColaView = memo(function WebColaView({
               .attr("stroke-width", 3);
             element.style("opacity", 1);
           } else {
-            element.style("opacity", 0.35);
+            element.style("opacity", 0.6);
           }
         });
 
@@ -678,12 +757,12 @@ export const WebColaView = memo(function WebColaView({
               .attr("stroke-width", 4)
               .style("opacity", 1);
           } else {
-            element.style("opacity", 0.3);
+            element.style("opacity", 0.5);
           }
         });
 
         linkDescription.style("opacity", (linkData: Link) =>
-          connectedLinkIds.has(linkData.id) ? 1 : 0.3,
+          connectedLinkIds.has(linkData.id) ? 1 : 0.5,
         );
       })
       .on("mouseleave", () => {
@@ -852,12 +931,23 @@ export const WebColaView = memo(function WebColaView({
           Math.max(0, (d.bounds?.height() || 0) - 30),
         );
 
-      groupLabel
-        .attr(
-          "x",
-          (d: Group) => (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2,
-        )
-        .attr("y", (d: Group) => (d.bounds?.y || 0) + 30);
+      groupLabelGroup.attr("transform", (d: Group) => {
+        const x = (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2;
+        const y = (d.bounds?.y || 0) + 15;
+        // Shift up by half the height (12px) to middle align with the top border
+        return `translate(${x},${y - 12})`;
+      });
+
+      groupLabelGroup.each(function () {
+        const gLabel = d3.select(this);
+        const text = gLabel.select("text").node() as SVGTextElement;
+        const textWidth = text ? text.getComputedTextLength() : 0;
+
+        gLabel
+          .select("rect")
+          .attr("width", textWidth + 20)
+          .attr("x", -(textWidth + 20) / 2);
+      });
     });
 
     return () => {

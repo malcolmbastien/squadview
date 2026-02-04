@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Material+Icons&display=swap');
 
 @tailwind base;
@@ -210,4 +211,28 @@ body {
 
 .dark .timeline-container::before {
   background-color: #1e293b;
+}
+
+/* Network Graph Styles */
+.node-shadow {
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.05)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.04));
+}
+
+.connection-line {
+  stroke: #94a3b8;
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.dark .connection-line {
+  stroke: #475569;
+}
+
+.grid-pattern {
+  background-image: radial-gradient(circle, #cbd5e1 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.dark .grid-pattern {
+  background-image: radial-gradient(circle, #334155 1px, transparent 1px);
 }

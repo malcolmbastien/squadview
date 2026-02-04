@@ -14,15 +14,15 @@ import {
 // Category Colors (for card borders) - with mode-specific variants for readability
 export const CATEGORY_COLORS = {
   [Category.SOURCES_OF_DEMAND]: {
-    primary: "#fbbf24", // Amber/Yellow
+    primary: "#d97706", // Amber/Yellow - Updated per user request
     light: "#fcd34d",
     dark: "#d97706",
-    border: "#fbbf24",
+    border: "#d97706",
     // Network view node colors - light mode: bright yellow, dark mode: darker amber
-    nodeLight: "#f59e0b", // amber-500 - darker for better contrast with dark text
-    nodeDark: "#92400e", // amber-800 - darker for white text readability
-    textLight: "#1e293b", // slate-800 - high contrast on amber
-    textDark: "#fef3c7", // amber-100 - high contrast on dark amber
+    nodeLight: "#f59e0b", // amber-500
+    nodeDark: "#b45309", // amber-700
+    textLight: "#1e293b",
+    textDark: "#fef3c7",
   },
   [Category.TEAMS_UNITS]: {
     primary: "#8b5cf6", // Purple
@@ -178,9 +178,9 @@ export const WORK_ITEM_TYPE_LABELS = {
 
 // Layout Constants
 export const LAYOUT_CONSTANTS = {
-  DEFAULT_EDGE_LENGTH: 180, // Increased from 120 to accommodate larger rectangular nodes
-  MIN_EDGE_LENGTH: 140, // Increased from 100
-  D3_FORCE_DISTANCE: 140, // Increased from 100
+  DEFAULT_EDGE_LENGTH: 290, // Increased from 180 to prevent label overlap
+  MIN_EDGE_LENGTH: 230, // Increased from 140
+  D3_FORCE_DISTANCE: 230, // Increased from 140
 } as const;
 
 // Default tier configurations
