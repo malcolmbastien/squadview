@@ -115,29 +115,31 @@ function App() {
             <h2 className="text-[#111318] dark:text-white text-lg font-bold leading-tight tracking-[-0.015em]">SquadView</h2>
           </div>
           
-          {/* Navigation */}
-          <nav className="flex items-center gap-6">
+          {/* Navigation - Segmented Control */}
+          <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl h-10">
             <button
               onClick={() => setViewMode("architect")}
-              className={`text-sm font-semibold py-1 transition-all border-b-2 ${
+              className={`flex items-center gap-2 px-4 rounded-lg text-sm font-bold transition-all ${
                 viewMode === "architect"
-                  ? "text-primary border-primary"
-                  : "text-slate-600 dark:text-slate-400 border-transparent hover:text-primary"
+                  ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
+                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
             >
-              Dashboard
+              <span className="material-icons text-lg">grid_view</span>
+              <span>Modeller</span>
             </button>
             <button
               onClick={() => setViewMode("network")}
-              className={`text-sm font-semibold py-1 transition-all border-b-2 ${
+              className={`flex items-center gap-2 px-4 rounded-lg text-sm font-bold transition-all ${
                 viewMode === "network"
-                  ? "text-primary border-primary"
-                  : "text-slate-600 dark:text-slate-400 border-transparent hover:text-primary"
+                  ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
+                  : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
             >
-              Network
+              <span className="material-icons text-lg">hub</span>
+              <span>Graph</span>
             </button>
-          </nav>
+          </div>
         </div>
 
         {/* Right side - Search and Actions */}
