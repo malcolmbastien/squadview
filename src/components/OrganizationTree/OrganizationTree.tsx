@@ -33,36 +33,45 @@ function GroupTreeNode({
   };
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col">
       <div
         onClick={() => onSelectGroup(group.id)}
-        className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all ${
+        className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-all group/node ${
           isSelected
-            ? "bg-primary/10 text-primary border-r-4 border-primary"
+            ? "bg-primary/10 text-primary"
             : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
         }`}
-        style={{ marginLeft: level > 0 ? "36px" : "0px" }}
+        style={{ marginLeft: `${level * 16}px` }}
       >
-        <div className="flex items-center justify-center w-5">
-          {hasChildren && (
+        <div className="flex items-center justify-center w-4 h-4 shrink-0">
+          {hasChildren ? (
             <span
               onClick={handleToggle}
-              className="material-icons text-[20px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              className="material-icons text-[18px] text-slate-400 hover:text-primary transition-colors"
             >
               {isExpanded ? "keyboard_arrow_down" : "keyboard_arrow_right"}
             </span>
+          ) : (
+            <div className="w-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700" />
           )}
         </div>
-        <span className="material-icons text-[20px]">
+        <span
+          className={`material-icons text-[18px] shrink-0 ${isSelected ? "text-primary" : "text-slate-400"}`}
+        >
           {group.icon || (hasChildren ? "memory" : "description")}
         </span>
-        <p className={`text-sm ${isSelected ? "font-bold" : "font-medium"} truncate`}>
+        <p
+          className={`text-sm ${isSelected ? "font-bold" : "font-medium"} truncate flex-1`}
+        >
           {group.name}
         </p>
+        {isSelected && (
+          <div className="w-1 h-4 bg-primary rounded-full shrink-0" />
+        )}
       </div>
 
       {hasChildren && isExpanded && (
-        <div className="flex flex-col gap-1 mt-1">
+        <div className="flex flex-col mt-0.5">
           {group.children.map((child) => (
             <GroupTreeNode
               key={child.id}

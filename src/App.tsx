@@ -200,6 +200,7 @@ function App() {
           <NetworkView
             onNodeClick={handleEditCard}
             editingCardId={editingCard?.id}
+            onEditStructure={handleEditStructure}
           />
         ) : (
           <HierarchyArchitect 

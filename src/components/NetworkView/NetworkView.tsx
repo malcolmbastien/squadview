@@ -16,9 +16,14 @@ const COLORS = {
 interface NetworkViewProps {
   onNodeClick?: (card: import("@/types").Card) => void;
   editingCardId?: string;
+  onEditStructure?: () => void;
 }
 
-export function NetworkView({ onNodeClick, editingCardId }: NetworkViewProps) {
+export function NetworkView({
+  onNodeClick,
+  editingCardId,
+  onEditStructure,
+}: NetworkViewProps) {
   const isDarkMode = useThemeStore((state) => state.isDarkMode);
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -30,6 +35,7 @@ export function NetworkView({ onNodeClick, editingCardId }: NetworkViewProps) {
         <OrganizationTree
           selectedGroupId={selectedGroupId}
           onSelectGroup={setSelectedGroupId}
+          onEditStructure={onEditStructure}
         />
       </aside>
 
