@@ -376,118 +376,120 @@ export function ObjectModal({
                   </div>
 
                   {/* Table Content */}
-                  <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                    {/* Existing Relationships */}
-                    {existingConnections.map((conn) => {
-                      const otherCardId =
-                        conn.sourceCardId === card.id
-                          ? conn.targetCardId
-                          : conn.sourceCardId;
-                      const otherCard = allCardsMap.get(otherCardId);
-                      if (!otherCard) return null;
+                  <div className="flex flex-col max-h-[320px]">
+                    {/* Existing Relationships - Scrollable */}
+                    <div className="divide-y divide-gray-100 dark:divide-gray-800 flex-1 overflow-y-auto min-h-0">
+                      {existingConnections.map((conn) => {
+                        const otherCardId =
+                          conn.sourceCardId === card.id
+                            ? conn.targetCardId
+                            : conn.sourceCardId;
+                        const otherCard = allCardsMap.get(otherCardId);
+                        if (!otherCard) return null;
 
-                      const perspectiveDir = getPerspectiveDirection(conn);
-                      const visual = PERSPECTIVE_DIRECTIONS.find(
-                        (d) => d.value === perspectiveDir,
-                      )!;
+                        const perspectiveDir = getPerspectiveDirection(conn);
+                        const visual = PERSPECTIVE_DIRECTIONS.find(
+                          (d) => d.value === perspectiveDir,
+                        )!;
 
-                      return (
-                        <div
-                          key={conn.id}
-                          className="connection-table-grid px-4 py-3 hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors"
-                        >
-                          <div className="flex items-center gap-1.5 relative">
-                            <button
-                              onClick={() =>
-                                setEditingConnDirId(
-                                  editingConnDirId === conn.id ? null : conn.id,
-                                )
-                              }
-                              className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                            >
-                              <span
-                                className={`material-icons ${visual.color} text-sm`}
+                        return (
+                          <div
+                            key={conn.id}
+                            className="connection-table-grid px-4 py-3 hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors"
+                          >
+                            <div className="flex items-center gap-1.5 relative">
+                              <button
+                                onClick={() =>
+                                  setEditingConnDirId(
+                                    editingConnDirId === conn.id ? null : conn.id,
+                                  )
+                                }
+                                className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                               >
-                                {visual.icon}
-                              </span>
-                              <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300">
-                                {visual.label}
-                              </span>
-                              <span className="material-icons text-gray-400 text-xs">
-                                expand_more
-                              </span>
-                            </button>
+                                <span
+                                  className={`material-icons ${visual.color} text-sm`}
+                                >
+                                  {visual.icon}
+                                </span>
+                                <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300">
+                                  {visual.label}
+                                </span>
+                                <span className="material-icons text-gray-400 text-xs">
+                                  expand_more
+                                </span>
+                              </button>
 
-                            {editingConnDirId === conn.id && (
-                              <>
-                                <div className="absolute top-full left-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl z-[70] min-w-[140px] py-1">
-                                  {PERSPECTIVE_DIRECTIONS.map((opt) => (
-                                    <button
-                                      key={opt.value}
-                                      onClick={() => {
-                                        handleUpdateConnection(conn, {
-                                          perspectiveDirection:
-                                            opt.value as PerspectiveDirection,
-                                        });
-                                        setEditingConnDirId(null);
-                                      }}
-                                      className="w-full text-left px-3 py-1.5 hover:bg-primary/5 dark:hover:bg-primary/20 flex items-center gap-2 transition-colors"
-                                    >
-                                      <span
-                                        className={`material-icons ${opt.color} text-sm`}
+                              {editingConnDirId === conn.id && (
+                                <>
+                                  <div className="absolute top-full left-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl z-[70] min-w-[140px] py-1">
+                                    {PERSPECTIVE_DIRECTIONS.map((opt) => (
+                                      <button
+                                        key={opt.value}
+                                        onClick={() => {
+                                          handleUpdateConnection(conn, {
+                                            perspectiveDirection:
+                                              opt.value as PerspectiveDirection,
+                                          });
+                                          setEditingConnDirId(null);
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 hover:bg-primary/5 dark:hover:bg-primary/20 flex items-center gap-2 transition-colors"
                                       >
-                                        {opt.icon}
-                                      </span>
-                                      <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300">
-                                        {opt.label}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                                <div
-                                  className="fixed inset-0 z-[65]"
-                                  onClick={() => setEditingConnDirId(null)}
-                                />
-                              </>
-                            )}
+                                        <span
+                                          className={`material-icons ${opt.color} text-sm`}
+                                        >
+                                          {opt.icon}
+                                        </span>
+                                        <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300">
+                                          {opt.label}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <div
+                                    className="fixed inset-0 z-[65]"
+                                    onClick={() => setEditingConnDirId(null)}
+                                  />
+                                </>
+                              )}
+                            </div>
+                            <div className="min-w-0 pr-4">
+                              <p className="text-sm font-semibold text-[#111318] dark:text-white truncate">
+                                {otherCard.title}
+                              </p>
+                              <p className="text-[11px] text-[#616f89] leading-none mt-0.5">
+                                {CATEGORY_LABELS[otherCard.category]}
+                              </p>
+                            </div>
+                            <div className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed pr-4">
+                              <input
+                                type="text"
+                                value={conn.description || ""}
+                                onChange={(e) =>
+                                  handleUpdateConnection(conn, {
+                                    description: e.target.value,
+                                  })
+                                }
+                                placeholder="Add context..."
+                                className="w-full bg-transparent border-none p-0 focus:ring-0 text-sm"
+                              />
+                            </div>
+                            <div className="text-right">
+                              <button
+                                onClick={() => handleRemoveConnection(conn.id)}
+                                className="text-gray-400 hover:text-red-500 transition-colors"
+                              >
+                                <span className="material-icons text-lg">
+                                  delete
+                                </span>
+                              </button>
+                            </div>
                           </div>
-                          <div className="min-w-0 pr-4">
-                            <p className="text-sm font-semibold text-[#111318] dark:text-white truncate">
-                              {otherCard.title}
-                            </p>
-                            <p className="text-[11px] text-[#616f89] leading-none mt-0.5">
-                              {CATEGORY_LABELS[otherCard.category]}
-                            </p>
-                          </div>
-                          <div className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed pr-4">
-                            <input
-                              type="text"
-                              value={conn.description || ""}
-                              onChange={(e) =>
-                                handleUpdateConnection(conn, {
-                                  description: e.target.value,
-                                })
-                              }
-                              placeholder="Add context..."
-                              className="w-full bg-transparent border-none p-0 focus:ring-0 text-sm"
-                            />
-                          </div>
-                          <div className="text-right">
-                            <button
-                              onClick={() => handleRemoveConnection(conn.id)}
-                              className="text-gray-400 hover:text-red-500 transition-colors"
-                            >
-                              <span className="material-icons text-lg">
-                                delete
-                              </span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
 
-                    {/* New Connection Form Row */}
-                    <div className="connection-table-grid px-4 py-3 bg-primary/5 dark:bg-primary/10 border-t border-primary/10 overflow-visible relative">
+                    {/* New Connection Form Row - Fixed at bottom */}
+                    <div className="connection-table-grid px-4 py-3 bg-primary/5 dark:bg-primary/10 border-t border-primary/10 overflow-visible relative flex-shrink-0">
                       <div className="pr-3">
                         <div className="relative">
                           <button

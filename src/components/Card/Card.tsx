@@ -1,11 +1,6 @@
 import { useMemo } from "react";
 import { useCardStore } from "@/stores/cardStore";
-import {
-  TEAM_TYPE_LABELS,
-  FREQUENCY_LABELS,
-  DEMAND_TYPE_LABELS,
-} from "@/constants";
-import { Category, CardType, TeamType, Frequency, DemandType, ConnectionDirection } from "@/types";
+import { Category, CardType, ConnectionDirection } from "@/types";
 import type { Card, Connection } from "@/types";
 
 // Get category color class for card border
@@ -52,24 +47,6 @@ function getCardTypeClasses(type: CardType): string {
   return typeClassMap[type] || "bg-slate-100 text-slate-800";
 }
 
-// Get team type label
-function getTeamTypeLabel(teamType: TeamType | undefined): string | null {
-  if (!teamType) return null;
-  return TEAM_TYPE_LABELS[teamType] || teamType;
-}
-
-// Get frequency label
-function getFrequencyLabel(frequency: Frequency | undefined): string | null {
-  if (!frequency) return null;
-  return FREQUENCY_LABELS[frequency] || frequency;
-}
-
-// Get demand type label
-function getDemandTypeLabel(demandType: DemandType | undefined): string | null {
-  if (!demandType) return null;
-  return DEMAND_TYPE_LABELS[demandType] || demandType;
-}
-
 // Get display label for card type
 function getCardTypeLabel(type: CardType): string {
   const labelMap: Record<CardType, string> = {
@@ -91,137 +68,40 @@ function TypeBadge({ type }: { type: CardType }) {
   );
 }
 
-// Metadata tag component
-function MetadataTag({
-  label,
-  value,
-  colorClass = "text-slate-600 dark:text-slate-400",
-}: {
-  label: string;
-  value: string;
-  colorClass?: string;
-}) {
-  return (
-    <div className="flex items-center gap-1 text-xs">
-      <span className="text-slate-400 dark:text-slate-500">{label}:</span>
-      <span className={`${colorClass} font-medium`}>{value}</span>
-    </div>
-  );
-}
-
-// Member/Attendee chip component
-function MemberChip({ name }: { name: string }) {
-  return (
-    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-50 dark:bg-slate-700 text-[9px] font-bold uppercase text-slate-500 dark:text-slate-400 border border-slate-100 dark:border-slate-600">
-      {name}
-    </span>
-  );
-}
-
-// Team-specific metadata
-function TeamMetadata({ metadata }: { metadata: Card["metadata"] }) {
-  const teamTypeLabel = getTeamTypeLabel(metadata.teamType);
-
-  return (
-    <div className="flex flex-col gap-1">
-      {teamTypeLabel && (
-        <MetadataTag
-          label="Type"
-          value={teamTypeLabel}
-          colorClass="text-indigo-600 dark:text-indigo-400"
-        />
-      )}
-      {metadata.members && metadata.members.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-1">
-          {metadata.members.slice(0, 3).map((member, idx) => (
-            <MemberChip key={idx} name={member} />
-          ))}
-          {metadata.members.length > 3 && (
-            <span className="text-xs text-slate-400 dark:text-slate-500">
-              +{metadata.members.length - 3}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Ritual-specific metadata
-function RitualMetadata({ metadata }: { metadata: Card["metadata"] }) {
-  const frequencyLabel = getFrequencyLabel(metadata.frequency);
-
-  return (
-    <div className="flex flex-col gap-1">
-      {frequencyLabel && (
-        <MetadataTag
-          label="Frequency"
-          value={frequencyLabel}
-          colorClass="text-cyan-600 dark:text-cyan-400"
-        />
-      )}
-      {metadata.attendees && metadata.attendees.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-1">
-          {metadata.attendees.slice(0, 3).map((attendee, idx) => (
-            <MemberChip key={idx} name={attendee} />
-          ))}
-          {metadata.attendees.length > 3 && (
-            <span className="text-xs text-slate-400 dark:text-slate-500">
-              +{metadata.attendees.length - 3}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Demand-specific metadata
-function DemandMetadata({ metadata }: { metadata: Card["metadata"] }) {
-  const demandTypeLabel = getDemandTypeLabel(metadata.demandType);
-
-  return (
-    <div className="flex flex-col gap-1">
-      {demandTypeLabel && (
-        <MetadataTag
-          label="Source"
-          value={demandTypeLabel}
-          colorClass="text-amber-600 dark:text-amber-400"
-        />
-      )}
-    </div>
-  );
-}
-
 // Connection item component
-function ConnectionItem({ 
+function ConnectionItem({
   targetCard,
   description,
   direction,
   isSourcePerspective,
-}: { 
+}: {
   targetCard: Card | undefined;
   description?: string;
   direction?: ConnectionDirection;
   isSourcePerspective?: boolean;
 }) {
   if (!targetCard) return null;
-  
+
   const bgClass = getCategoryBgClass(targetCard.category);
 
   const getDirectionIcon = () => {
     if (!direction) return null;
     switch (direction) {
-      case "BIDIRECTIONAL": return "swap_horiz";
-      case "SOURCE_TO_TARGET": return isSourcePerspective ? "east" : "west";
-      case "TARGET_TO_SOURCE": return isSourcePerspective ? "west" : "east";
-      case "NEUTRAL": return "remove";
-      default: return null;
+      case "BIDIRECTIONAL":
+        return "swap_horiz";
+      case "SOURCE_TO_TARGET":
+        return isSourcePerspective ? "east" : "west";
+      case "TARGET_TO_SOURCE":
+        return isSourcePerspective ? "west" : "east";
+      case "NEUTRAL":
+        return "remove";
+      default:
+        return null;
     }
   };
 
   const icon = getDirectionIcon();
-  
+
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center gap-1.5">
@@ -230,7 +110,9 @@ function ConnectionItem({
           {targetCard.title}
         </span>
         {icon && (
-          <span className="material-icons text-[10px] text-slate-400">{icon}</span>
+          <span className="material-icons text-[10px] text-slate-400">
+            {icon}
+          </span>
         )}
       </div>
       {description && (
@@ -267,15 +149,16 @@ function DependencyPaths({ cardId }: { cardId: string }) {
       </div>
       <div className="flex flex-col gap-1.5">
         {connections.slice(0, 5).map((connection) => {
-          const targetId = connection.sourceCardId === cardId 
-            ? connection.targetCardId 
-            : connection.sourceCardId;
+          const targetId =
+            connection.sourceCardId === cardId
+              ? connection.targetCardId
+              : connection.sourceCardId;
           const isSource = connection.sourceCardId === cardId;
           const dir = connection.direction;
-          
+
           // Only show description if it makes sense from this perspective
           // Actually, since there's only one description, we show it always.
-          
+
           return (
             <ConnectionItem
               key={connection.id}
@@ -294,20 +177,6 @@ function DependencyPaths({ cardId }: { cardId: string }) {
       </div>
     </div>
   );
-}
-
-// Type-specific metadata renderer
-function TypeSpecificMetadata({ card }: { card: Card }) {
-  switch (card.type) {
-    case CardType.TEAM:
-      return <TeamMetadata metadata={card.metadata} />;
-    case CardType.RITUAL:
-      return <RitualMetadata metadata={card.metadata} />;
-    case CardType.DEMAND:
-      return <DemandMetadata metadata={card.metadata} />;
-    default:
-      return null;
-  }
 }
 
 // Main Card component
@@ -366,9 +235,6 @@ export function CardComponent({
           </p>
         </div>
       )}
-
-      {/* Type-specific metadata */}
-      <TypeSpecificMetadata card={card} />
 
       {/* Dependency paths */}
       {showConnections && <DependencyPaths cardId={card.id} />}
