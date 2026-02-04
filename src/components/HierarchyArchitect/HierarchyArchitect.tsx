@@ -185,9 +185,9 @@ function HierarchyNode({
       ))}
 
       {/* Drop indicator - after */}
-      {isValidDropTarget && dragOverPosition === 'after' && (
-        <div 
-          className="absolute -bottom-1.5 left-0 right-0 h-1 bg-blue-500 rounded-full z-10" 
+      {isValidDropTarget && dragOverPosition === "after" && (
+        <div
+          className="absolute -bottom-1.5 left-0 right-0 h-1 bg-blue-500 rounded-full z-10"
           style={{ marginLeft: `${level * 48}px` }}
         />
       )}
@@ -195,10 +195,10 @@ function HierarchyNode({
   );
 }
 
-export function HierarchyArchitect({ 
-  onClose, 
+export function HierarchyArchitect({
+  onClose,
   onEditGroup,
-  onAddGroup 
+  onAddGroup,
 }: HierarchyArchitectProps) {
   const groupsMap = useGroupStore((state) => state.groups);
   const moveGroupToParent = useGroupStore((state) => state.moveGroupToParent);
@@ -229,7 +229,9 @@ export function HierarchyArchitect({
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const [dragOverPosition, setDragOverPosition] = useState<'before' | 'after' | 'child' | null>(null);
+  const [dragOverPosition, setDragOverPosition] = useState<
+    "before" | "after" | "child" | null
+  >(null);
   const [isDragOverRoot, setIsDragOverRoot] = useState(false);
 
   const handleDragStart = useCallback((id: string) => {
@@ -243,83 +245,104 @@ export function HierarchyArchitect({
     setIsDragOverRoot(false);
   }, []);
 
-  const handleDragOver = useCallback((e: React.DragEvent, targetId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    if (!draggedId || draggedId === targetId) {
-      setDragOverId(null);
-      setDragOverPosition(null);
-      return;
-    }
+  const handleDragOver = useCallback(
+    (e: React.DragEvent, targetId: string) => {
+      e.preventDefault();
+      e.stopPropagation();
 
-    if (isDescendantOf(targetId, draggedId)) {
-      setDragOverId(null);
-      setDragOverPosition(null);
-      return;
-    }
-
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const y = e.clientY - rect.top;
-    const height = rect.height;
-    
-    if (y < height * 0.2) {
-      setDragOverPosition('before');
-    } else if (y > height * 0.8) {
-      setDragOverPosition('after');
-    } else {
-      setDragOverPosition('child');
-    }
-    
-    setDragOverId(targetId);
-  }, [draggedId, isDescendantOf]);
-
-  const handleDrop = useCallback((e: React.DragEvent, targetId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    if (!draggedId || draggedId === targetId || !dragOverPosition) return;
-    if (isDescendantOf(targetId, draggedId)) return;
-
-    const targetGroup = getGroup(targetId);
-    if (!targetGroup) return;
-
-    if (dragOverPosition === 'child') {
-      const children = getChildGroups(targetId);
-      moveGroupToParent(draggedId, targetId, children.length);
-    } else {
-      const newParentId = targetGroup.parentId || null;
-      const siblings = Array.from(groupsMap.values())
-        .filter((g) => g.parentId === (newParentId ?? undefined) && g.id !== draggedId)
-        .sort((a, b) => a.order - b.order);
-      
-      const targetIndex = siblings.findIndex(g => g.id === targetId);
-      let newOrder = targetIndex;
-      if (dragOverPosition === 'after') {
-        newOrder = targetIndex + 1;
+      if (!draggedId || draggedId === targetId) {
+        setDragOverId(null);
+        setDragOverPosition(null);
+        return;
       }
-      if (targetIndex === -1) newOrder = siblings.length;
 
-      moveGroupToParent(draggedId, newParentId, newOrder);
-    }
+      if (isDescendantOf(targetId, draggedId)) {
+        setDragOverId(null);
+        setDragOverPosition(null);
+        return;
+      }
 
-    handleDragEnd();
-  }, [draggedId, dragOverPosition, isDescendantOf, getGroup, getChildGroups, groupsMap, moveGroupToParent, handleDragEnd]);
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      const height = rect.height;
 
-  const handleRootDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    if (!draggedId) return;
+      if (y < height * 0.2) {
+        setDragOverPosition("before");
+      } else if (y > height * 0.8) {
+        setDragOverPosition("after");
+      } else {
+        setDragOverPosition("child");
+      }
 
-    const rootGroups = Array.from(groupsMap.values())
-      .filter((g) => !g.parentId && g.id !== draggedId)
-      .sort((a, b) => a.order - b.order);
+      setDragOverId(targetId);
+    },
+    [draggedId, isDescendantOf],
+  );
 
-    moveGroupToParent(draggedId, null, rootGroups.length);
-    handleDragEnd();
-  }, [draggedId, groupsMap, moveGroupToParent, handleDragEnd]);
+  const handleDrop = useCallback(
+    (e: React.DragEvent, targetId: string) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (!draggedId || draggedId === targetId || !dragOverPosition) return;
+      if (isDescendantOf(targetId, draggedId)) return;
+
+      const targetGroup = getGroup(targetId);
+      if (!targetGroup) return;
+
+      if (dragOverPosition === "child") {
+        const children = getChildGroups(targetId);
+        moveGroupToParent(draggedId, targetId, children.length);
+      } else {
+        const newParentId = targetGroup.parentId || null;
+        const siblings = Array.from(groupsMap.values())
+          .filter(
+            (g) =>
+              g.parentId === (newParentId ?? undefined) && g.id !== draggedId,
+          )
+          .sort((a, b) => a.order - b.order);
+
+        const targetIndex = siblings.findIndex((g) => g.id === targetId);
+        let newOrder = targetIndex;
+        if (dragOverPosition === "after") {
+          newOrder = targetIndex + 1;
+        }
+        if (targetIndex === -1) newOrder = siblings.length;
+
+        moveGroupToParent(draggedId, newParentId, newOrder);
+      }
+
+      handleDragEnd();
+    },
+    [
+      draggedId,
+      dragOverPosition,
+      isDescendantOf,
+      getGroup,
+      getChildGroups,
+      groupsMap,
+      moveGroupToParent,
+      handleDragEnd,
+    ],
+  );
+
+  const handleRootDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      if (!draggedId) return;
+
+      const rootGroups = Array.from(groupsMap.values())
+        .filter((g) => !g.parentId && g.id !== draggedId)
+        .sort((a, b) => a.order - b.order);
+
+      moveGroupToParent(draggedId, null, rootGroups.length);
+      handleDragEnd();
+    },
+    [draggedId, groupsMap, moveGroupToParent, handleDragEnd],
+  );
 
   return (
-    <main 
+    <main
       className="flex-1 overflow-y-auto px-8 py-6 bg-slate-50 dark:bg-slate-950 h-full relative"
       onDragOver={(e) => {
         e.preventDefault();
@@ -342,18 +365,20 @@ export function HierarchyArchitect({
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
             <span>Organization</span>
             <span className="material-icons text-xs">chevron_right</span>
-            <span className="text-slate-900 dark:text-white font-medium">Hierarchy Architect</span>
+            <span className="text-slate-900 dark:text-white font-medium">
+              Hierarchy
+            </span>
           </div>
           <h1 className="text-slate-900 dark:text-white text-3xl font-bold tracking-tight">
-            Organization Hierarchy Architect
+            Organization Hierarchy
           </h1>
           <p className="text-slate-500 text-base">
             Drag and drop groups to restructure your organization.
           </p>
         </div>
-        
+
         <div className="flex gap-3">
-          <button 
+          <button
             onClick={onClose}
             className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition-colors shadow-sm"
           >
@@ -385,11 +410,13 @@ export function HierarchyArchitect({
 
         {/* Add New Top Level Button */}
         <div className="mt-8 flex justify-center">
-          <button 
+          <button
             onClick={() => onAddGroup(undefined)}
             className="flex items-center gap-2 px-6 py-4 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-slate-500 hover:text-primary hover:border-primary hover:bg-primary/[0.02] transition-all w-full max-w-md justify-center group"
           >
-            <span className="material-icons group-hover:scale-110 transition-transform">add</span>
+            <span className="material-icons group-hover:scale-110 transition-transform">
+              add
+            </span>
             <span className="font-bold">Add New Top Level Group</span>
           </button>
         </div>

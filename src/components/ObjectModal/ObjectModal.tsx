@@ -9,7 +9,11 @@ import {
 } from "@/types";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
-import { CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_DISPLAY_COLORS } from "@/constants";
+import {
+  CATEGORY_LABELS,
+  CATEGORY_ICONS,
+  CATEGORY_DISPLAY_COLORS,
+} from "@/constants";
 
 interface ObjectModalProps {
   isOpen: boolean;
@@ -352,10 +356,6 @@ export function ObjectModal({
                       <h3 className="text-[#111318] dark:text-white tracking-tight text-xl font-bold leading-tight">
                         Connections
                       </h3>
-                      <p className="text-[#616f89] text-xs mt-1">
-                        Manage high-density relationships and organizational
-                        mapping.
-                      </p>
                     </div>
                   </div>
                 </header>

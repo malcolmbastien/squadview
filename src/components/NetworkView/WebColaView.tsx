@@ -6,7 +6,7 @@ import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
 import {
   CATEGORY_COLORS,
-  CATEGORY_LABELS,
+  CATEGORY_LABELS_SINGULAR,
   LAYOUT_CONSTANTS,
 } from "@/constants";
 import type { Card, Connection } from "@/types";
@@ -579,8 +579,8 @@ export const WebColaView = memo(function WebColaView({
       .style("pointer-events", "none")
       .text((d: Node) => {
         const label =
-          CATEGORY_LABELS[d.card.category as keyof typeof CATEGORY_LABELS];
-        return label.split(" / ")[0].toUpperCase();
+          CATEGORY_LABELS_SINGULAR[d.card.category as keyof typeof CATEGORY_LABELS_SINGULAR];
+        return label.toUpperCase();
       });
 
     // Card Title
