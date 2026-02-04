@@ -94,11 +94,29 @@ export function OrganizationTree({
   onSelectGroup,
   onEditStructure,
 }: OrganizationTreeProps) {
-  const getGroupHierarchy = useGroupStore((state) => state.getGroupHierarchy);
-  
-  // Get hierarchy and initialize expanded groups with all parent IDs
-  const hierarchy = useMemo(() => getGroupHierarchy(), [getGroupHierarchy]);
-  
+  const groupsMap = useGroupStore((state) => state.groups);
+
+  // Re-compute hierarchy whenever the groups map changes
+  const hierarchy = useMemo(() => {
+    const allGroups = Array.from(groupsMap.values());
+
+    const buildTree = (
+      parentId: string | undefined,
+      level: number,
+    ): GroupWithChildren[] => {
+      return allGroups
+        .filter((group) => group.parentId === parentId)
+        .sort((a, b) => a.order - b.order)
+        .map((group) => ({
+          ...group,
+          children: buildTree(group.id, level + 1),
+          level,
+        }));
+    };
+
+    return buildTree(undefined, 0);
+  }, [groupsMap]);
+
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => {
     const parentIds = new Set<string>();
     const collectParentIds = (items: GroupWithChildren[]) => {

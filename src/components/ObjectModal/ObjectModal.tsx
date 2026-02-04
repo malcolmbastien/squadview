@@ -63,7 +63,8 @@ export function ObjectModal({
   const { groups: allGroupsMap } = useGroupStore();
   const isEditMode = !!card;
 
-  const selectedCategory = card?.category ?? initialCategory ?? Category.DELIVERY_BOARDS;
+  const selectedCategory =
+    card?.category ?? initialCategory ?? Category.DELIVERY_BOARDS;
   const [title, setTitle] = useState(card?.title ?? "");
   const [description, setDescription] = useState(card?.description ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -267,16 +268,13 @@ export function ObjectModal({
 
   const categoryLabel = CATEGORY_LABELS[selectedCategory];
 
-  const headerIcon = isEditMode ? "edit" : "add_circle";
-  const headerTitle = isEditMode
-    ? "Edit Item"
-    : "New Item";
+  const headerIcon = isEditMode
+    ? CATEGORY_ICONS[selectedCategory]
+    : "add_circle";
+  const headerTitle = isEditMode ? "Edit Item" : "New Item";
   const submitButtonText = isEditMode
     ? "Save Changes"
     : `Create ${categoryLabel}`;
-  const detailsDescription = isEditMode
-    ? `Update the ${categoryLabel.toLowerCase()} details.`
-    : `Configure the new ${categoryLabel.toLowerCase()} for your team.`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
@@ -284,7 +282,11 @@ export function ObjectModal({
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 px-8 py-4 shrink-0">
           <div className="flex items-center gap-3">
-            <span className="material-icons text-primary">{headerIcon}</span>
+            <span
+              className={`material-icons text-primary ${isEditMode ? "material-symbols-outlined" : ""}`}
+            >
+              {headerIcon}
+            </span>
             <h2 className="text-[#111318] dark:text-white text-xl font-bold leading-tight tracking-[-0.015em]">
               {headerTitle}
             </h2>
@@ -302,15 +304,6 @@ export function ObjectModal({
           <div className="p-8 space-y-12">
             {/* 1. General Details Section */}
             <section className="max-w-4xl mx-auto">
-              <header className="mb-8">
-                <h3 className="text-[#111318] dark:text-white tracking-tight text-2xl font-bold leading-tight">
-                  General Details
-                </h3>
-                <p className="text-[#616f89] text-sm mt-1">
-                  {detailsDescription}
-                </p>
-              </header>
-
               {error && (
                 <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-600 dark:border-red-900 dark:bg-red-950/20">
                   {error}

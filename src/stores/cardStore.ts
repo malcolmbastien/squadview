@@ -36,6 +36,7 @@ interface CardActions {
   getCard: (id: string) => Card | undefined;
   getCardsByGroup: (groupId: string) => Card[];
   getCardsByCategory: (groupId: string, category: Category) => Card[];
+  deleteCardsByGroup: (groupId: string) => void;
 
   // Card ordering
   reorderCards: (groupId: string, category: Category, cardIds: string[]) => void;
@@ -171,6 +172,35 @@ export const useCardStore = create<CardStore>()(
         }
       });
       return cards.sort((a, b) => a.title.localeCompare(b.title));
+    },
+
+    deleteCardsByGroup: (groupId) => {
+      set((state) => {
+        const cardIdsToDelete: string[] = [];
+        state.cards.forEach((card) => {
+          if (card.groupId === groupId) {
+            cardIdsToDelete.push(card.id);
+          }
+        });
+
+        cardIdsToDelete.forEach((id) => {
+          // Remove all connections involving this card
+          const connectionsToRemove: string[] = [];
+          state.connections.forEach((conn) => {
+            if (conn.sourceCardId === id || conn.targetCardId === id) {
+              connectionsToRemove.push(conn.id);
+            }
+          });
+          connectionsToRemove.forEach((connId) => {
+            state.connections.delete(connId);
+          });
+
+          // Remove the card
+          state.cards.delete(id);
+        });
+      });
+
+      get().persist();
     },
 
     reorderCards: (groupId, category, cardIds) => {

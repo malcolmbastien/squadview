@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useGroupStore } from "@/stores/groupStore";
 import { useCardStore } from "@/stores/cardStore";
 import type { GroupWithChildren } from "@/types";
@@ -200,9 +200,32 @@ export function HierarchyArchitect({
   onEditGroup,
   onAddGroup 
 }: HierarchyArchitectProps) {
-  const store = useGroupStore();
-  const { getGroupHierarchy, moveGroupToParent } = store;
-  const hierarchy = getGroupHierarchy();
+  const groupsMap = useGroupStore((state) => state.groups);
+  const moveGroupToParent = useGroupStore((state) => state.moveGroupToParent);
+  const isDescendantOf = useGroupStore((state) => state.isDescendantOf);
+  const getGroup = useGroupStore((state) => state.getGroup);
+  const getChildGroups = useGroupStore((state) => state.getChildGroups);
+
+  // Re-compute hierarchy whenever the groups map changes
+  const hierarchy = useMemo(() => {
+    const allGroups = Array.from(groupsMap.values());
+
+    const buildTree = (
+      parentId: string | undefined,
+      level: number,
+    ): GroupWithChildren[] => {
+      return allGroups
+        .filter((group) => group.parentId === parentId)
+        .sort((a, b) => a.order - b.order)
+        .map((group) => ({
+          ...group,
+          children: buildTree(group.id, level + 1),
+          level,
+        }));
+    };
+
+    return buildTree(undefined, 0);
+  }, [groupsMap]);
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -230,7 +253,7 @@ export function HierarchyArchitect({
       return;
     }
 
-    if (store.isDescendantOf(targetId, draggedId)) {
+    if (isDescendantOf(targetId, draggedId)) {
       setDragOverId(null);
       setDragOverPosition(null);
       return;
@@ -249,24 +272,24 @@ export function HierarchyArchitect({
     }
     
     setDragOverId(targetId);
-  }, [draggedId, store]);
+  }, [draggedId, isDescendantOf]);
 
   const handleDrop = useCallback((e: React.DragEvent, targetId: string) => {
     e.preventDefault();
     e.stopPropagation();
     
     if (!draggedId || draggedId === targetId || !dragOverPosition) return;
-    if (store.isDescendantOf(targetId, draggedId)) return;
+    if (isDescendantOf(targetId, draggedId)) return;
 
-    const targetGroup = store.getGroup(targetId);
+    const targetGroup = getGroup(targetId);
     if (!targetGroup) return;
 
     if (dragOverPosition === 'child') {
-      const children = store.getChildGroups(targetId);
+      const children = getChildGroups(targetId);
       moveGroupToParent(draggedId, targetId, children.length);
     } else {
       const newParentId = targetGroup.parentId || null;
-      const siblings = Array.from(store.groups.values())
+      const siblings = Array.from(groupsMap.values())
         .filter((g) => g.parentId === (newParentId ?? undefined) && g.id !== draggedId)
         .sort((a, b) => a.order - b.order);
       
@@ -281,19 +304,19 @@ export function HierarchyArchitect({
     }
 
     handleDragEnd();
-  }, [draggedId, dragOverPosition, store, moveGroupToParent, handleDragEnd]);
+  }, [draggedId, dragOverPosition, isDescendantOf, getGroup, getChildGroups, groupsMap, moveGroupToParent, handleDragEnd]);
 
   const handleRootDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     if (!draggedId) return;
 
-    const rootGroups = Array.from(store.groups.values())
+    const rootGroups = Array.from(groupsMap.values())
       .filter((g) => !g.parentId && g.id !== draggedId)
       .sort((a, b) => a.order - b.order);
 
     moveGroupToParent(draggedId, null, rootGroups.length);
     handleDragEnd();
-  }, [draggedId, store, moveGroupToParent, handleDragEnd]);
+  }, [draggedId, groupsMap, moveGroupToParent, handleDragEnd]);
 
   return (
     <main 

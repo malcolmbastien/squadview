@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { useGroupStore } from "@/stores/groupStore";
+import { useCardStore } from "@/stores/cardStore";
 
 interface GroupSettingsPageProps {
   isOpen: boolean;
@@ -54,6 +55,8 @@ export function GroupSettingsPage({
 }: GroupSettingsPageProps) {
   const { groups, updateGroup, deleteGroup } = useGroupStore();
   const group = groups.get(groupId);
+
+  const { deleteCardsByGroup } = useCardStore();
 
   const [name, setName] = useState(group?.name ?? "");
   const [description, setDescription] = useState(group?.description ?? "");
@@ -120,14 +123,35 @@ export function GroupSettingsPage({
     onClose();
   };
 
-  const handleArchive = () => {
+  const handleDelete = () => {
     if (!group) return;
     if (
       window.confirm(
-        "Are you sure you want to archive this group? This action cannot be undone.",
+        `Are you sure you want to delete "${group.name}"? This will permanently remove the group, all its sub-groups, and all items within them. This action cannot be undone.`
       )
     ) {
-      deleteGroup(group.id, true);
+      // 1. Collect all descendant group IDs
+      const descendantIds: string[] = [];
+      const collectDescendants = (parentId: string) => {
+        Array.from(groups.values()).forEach((g) => {
+          if (g.parentId === parentId) {
+            descendantIds.push(g.id);
+            collectDescendants(g.id);
+          }
+        });
+      };
+      collectDescendants(group.id);
+      
+      const allIdsToDelete = [group.id, ...descendantIds];
+
+      // 2. Delete cards for all these groups
+      allIdsToDelete.forEach(id => {
+        deleteCardsByGroup(id);
+      });
+
+      // 3. Delete the groups (non-recursive in loop, or just use recursive delete on root)
+      deleteGroup(group.id, false); // false means don't reparent, delete children
+      
       onClose();
     }
   };
@@ -419,18 +443,17 @@ export function GroupSettingsPage({
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-base font-bold text-red-600 dark:text-red-400">
-                      Archive Group
+                      Delete Group
                     </p>
                     <p className="text-sm text-red-500/70 dark:text-red-400/60">
-                      Archiving will disable all current member access and
-                      remove it from active views.
+                      Permanently remove this group, all nested sub-groups, and all items within them.
                     </p>
                   </div>
                   <button
-                    onClick={handleArchive}
+                    onClick={handleDelete}
                     className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-bold text-red-600 hover:bg-red-50 dark:border-red-800 dark:bg-slate-900 dark:hover:bg-red-950/30"
                   >
-                    Archive
+                    Delete
                   </button>
                 </div>
               </div>
