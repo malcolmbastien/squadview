@@ -156,8 +156,9 @@ export const WebColaView = memo(function WebColaView({
         card,
         width: width,
         height: height,
-        x: 100 + ((i * 50) % 800),
-        y: 100 + ((i * 70) % 600),
+        // Start nodes closer together to reduce travel distance
+        x: 100 + ((i * 10) % 400),
+        y: 100 + ((i * 10) % 300),
       };
     });
 
@@ -409,6 +410,11 @@ export const WebColaView = memo(function WebColaView({
       d3cola.groups(data.groups as unknown as cola.Group[]);
     }
 
+    // Apply "stress" layout (symmetric difference link lengths)
+    // This calculates the ideal length for each link based on the graph structure
+    // to prevent clumping and spread nodes out, similar to ELK Stress
+    d3cola.symmetricDiffLinkLengths(LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH);
+
     // Create a categorical color scale for groups to ensure they are distinct
     const colorScale = d3.scaleOrdinal(d3.schemeTableau10);
 
@@ -563,7 +569,10 @@ export const WebColaView = memo(function WebColaView({
         return colors.primary;
       })
       .attr("stroke-width", 2)
-      .style("transition", "stroke 0.3s ease-in-out, stroke-width 0.3s ease-in-out");
+      .style(
+        "transition",
+        "stroke 0.3s ease-in-out, stroke-width 0.3s ease-in-out",
+      );
 
     // Card Header (Category Label)
     nodeElements
@@ -579,7 +588,9 @@ export const WebColaView = memo(function WebColaView({
       .style("pointer-events", "none")
       .text((d: Node) => {
         const label =
-          CATEGORY_LABELS_SINGULAR[d.card.category as keyof typeof CATEGORY_LABELS_SINGULAR];
+          CATEGORY_LABELS_SINGULAR[
+            d.card.category as keyof typeof CATEGORY_LABELS_SINGULAR
+          ];
         return label.toUpperCase();
       });
 
@@ -946,7 +957,8 @@ export const WebColaView = memo(function WebColaView({
 
     // Start with tiered iterations for smoother convergence:
     // Increased iterations to "fast-forward" to a more stable initial state
-    d3cola.start(50, 30, 20);
+    // Using more iterations for the "stress" layout to converge
+    d3cola.start(200, 50, 50);
 
     // Tick handler - use reusable updateLinks function
     d3cola.on("tick", () => {

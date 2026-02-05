@@ -157,7 +157,7 @@ export const CATEGORIES = [
 
 // Layout Constants
 export const LAYOUT_CONSTANTS = {
-  DEFAULT_EDGE_LENGTH: 290, // Increased from 180 to prevent label overlap
-  MIN_EDGE_LENGTH: 230, // Increased from 140
-  D3_FORCE_DISTANCE: 230, // Increased from 140
+  DEFAULT_EDGE_LENGTH: 100, // Reduced from 290 to keep nodes closer
+  MIN_EDGE_LENGTH: 100, // Reduced from 230
+  D3_FORCE_DISTANCE: 100, // Reduced from 230
 } as const;
