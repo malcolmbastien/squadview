@@ -9,6 +9,7 @@ interface TeamDetailsPanelProps {
   onAddCard: (groupId: string, category: Category) => void;
   onEditCard: (card: Card) => void;
   onEditGroup?: (groupId: string) => void;
+  onSelectGroup?: (groupId: string) => void;
 }
 
 type SortKey = "title" | "category" | "description";
@@ -64,6 +65,7 @@ export function TeamDetailsPanel({
   onAddCard,
   onEditCard,
   onEditGroup,
+  onSelectGroup,
 }: TeamDetailsPanelProps) {
   const [selectedCategory, setSelectedCategory] = useState<Category | "ALL">(
     "ALL",
@@ -173,15 +175,18 @@ export function TeamDetailsPanel({
               {index > 0 && (
                 <span className="text-slate-300 dark:text-slate-600">/</span>
               )}
-              <span
-                className={`text-[10px] font-bold uppercase tracking-wider ${
-                  index === breadcrumbPath.length - 1
-                    ? "text-slate-900 dark:text-white"
-                    : "text-slate-400 hover:text-primary cursor-pointer"
-                }`}
-              >
-                {item.name}
-              </span>
+              {index === breadcrumbPath.length - 1 ? (
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  {item.name}
+                </span>
+              ) : (
+                <button
+                  onClick={() => onSelectGroup?.(item.id)}
+                  className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-primary transition-colors"
+                >
+                  {item.name}
+                </button>
+              )}
             </span>
           ))}
         </div>

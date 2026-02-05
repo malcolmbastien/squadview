@@ -143,6 +143,7 @@ export function ArchitectView({
               onAddCard={handleAddCard}
               onEditCard={handleCardClick}
               onEditGroup={handleEditGroup}
+              onSelectGroup={handleSelectGroup}
             />
           ) : (
             <OrganizationSummary onSelectGroup={handleSelectGroup} />

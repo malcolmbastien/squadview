@@ -75,16 +75,23 @@ export function OrganizationSummary({
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <div
-                              className="w-8 h-8 rounded flex items-center justify-center text-white text-xs shadow-sm"
+                              className="w-8 h-8 rounded flex items-center justify-center text-white text-xs shadow-sm flex-shrink-0"
                               style={{ backgroundColor: group.color }}
                             >
                               <span className="material-icons text-base">
                                 {group.icon || "folder"}
                               </span>
                             </div>
-                            <span className="font-bold text-slate-900 dark:text-white group-hover:text-primary">
-                              {group.name}
-                            </span>
+                            <div className="flex flex-col">
+                              <span className="font-bold text-slate-900 dark:text-white group-hover:text-primary">
+                                {group.name}
+                              </span>
+                              {group.description && (
+                                <span className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                  {group.description}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </td>
                         <td className="px-6 py-4">
