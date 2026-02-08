@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   Category,
   CardType,
@@ -82,6 +83,35 @@ export function ObjectModal({
   const [selectedPerspectiveDirection, setSelectedPerspectiveDirection] =
     useState<PerspectiveDirection>("OUTGOING");
   const [connectionDescription, setConnectionDescription] = useState("");
+
+  // Refs for dropdown positioning
+  const directionButtonRef = useRef<HTMLButtonElement>(null);
+  const objectInputRef = useRef<HTMLInputElement>(null);
+  const [directionDropdownPos, setDirectionDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [objectDropdownPos, setObjectDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
+
+  // Update dropdown positions when opened
+  useEffect(() => {
+    if (isDirectionDropdownOpen && directionButtonRef.current) {
+      const rect = directionButtonRef.current.getBoundingClientRect();
+      setDirectionDropdownPos({
+        top: rect.bottom + window.scrollY,
+        left: rect.left + window.scrollX,
+        width: rect.width,
+      });
+    }
+  }, [isDirectionDropdownOpen]);
+
+  useEffect(() => {
+    if (isObjectDropdownOpen && objectInputRef.current) {
+      const rect = objectInputRef.current.getBoundingClientRect();
+      setObjectDropdownPos({
+        top: rect.bottom + window.scrollY,
+        left: rect.left + window.scrollX,
+        width: rect.width,
+      });
+    }
+  }, [isObjectDropdownOpen]);
 
   const allCards = Array.from(allCardsMap.values());
   const filteredObjects = allCards
@@ -493,6 +523,7 @@ export function ObjectModal({
                       <div className="pr-3">
                         <div className="relative">
                           <button
+                            ref={directionButtonRef}
                             onClick={() =>
                               setIsDirectionDropdownOpen(
                                 !isDirectionDropdownOpen,
@@ -525,9 +556,16 @@ export function ObjectModal({
                             </span>
                           </button>
 
-                          {isDirectionDropdownOpen && (
+                          {isDirectionDropdownOpen && directionDropdownPos && createPortal(
                             <>
-                              <div className="absolute bottom-full left-0 mt-1 mb-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl z-[70] min-w-[140px] py-1">
+                              <div
+                                className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl z-[100] min-w-[140px] py-1"
+                                style={{
+                                  top: `${directionDropdownPos.top}px`,
+                                  left: `${directionDropdownPos.left}px`,
+                                  minWidth: `${directionDropdownPos.width}px`,
+                                }}
+                              >
                                 {PERSPECTIVE_DIRECTIONS.map((opt) => (
                                   <button
                                     key={opt.value}
@@ -551,18 +589,20 @@ export function ObjectModal({
                                 ))}
                               </div>
                               <div
-                                className="fixed inset-0 z-[65]"
+                                className="fixed inset-0 z-[95]"
                                 onClick={() =>
                                   setIsDirectionDropdownOpen(false)
                                 }
                               />
-                            </>
+                            </>,
+                            document.body
                           )}
                         </div>
                       </div>
                       <div className="pr-3 relative">
                         <div className="relative">
                           <input
+                            ref={objectInputRef}
                             type="text"
                             value={
                               selectedObject
@@ -596,60 +636,66 @@ export function ObjectModal({
                           )}
                         </div>
 
-                        {isObjectDropdownOpen && (
-                          <div className="absolute bottom-full left-0 right-3 mb-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl z-[70] max-h-48 overflow-y-auto custom-scrollbar text-left">
-                            {filteredObjects.length > 0 ? (
-                              filteredObjects.map((obj) => {
-                                const objGroup = obj.groupId
-                                  ? allGroupsMap.get(obj.groupId)
-                                  : null;
-                                return (
-                                  <button
-                                    key={obj.id}
-                                    onClick={() => {
-                                      setSelectedObject(obj.id);
-                                      setObjectSearch(obj.title);
-                                      setIsObjectDropdownOpen(false);
-                                    }}
-                                    className="w-full text-left px-3 py-2 hover:bg-primary/5 dark:hover:bg-primary/20 flex items-center gap-3 transition-colors border-b border-gray-50 dark:border-gray-700 last:border-0"
-                                  >
-                                    <div className="shrink-0 text-gray-400">
-                                      <span className="material-icons text-sm">
-                                        {CATEGORY_ICONS[obj.category]}
-                                      </span>
-                                    </div>
-                                    <div className="flex-1 min-w-0 flex flex-col">
-                                      <div className="flex items-center gap-2">
-                                        <span className="text-[11px] font-bold text-gray-900 dark:text-white truncate">
-                                          {obj.title}
-                                        </span>
-                                        <span className="text-[9px] text-gray-400 font-medium uppercase tracking-wider">
-                                          • {CATEGORY_LABELS[obj.category]}
+                        {isObjectDropdownOpen && objectDropdownPos && createPortal(
+                          <>
+                            <div
+                              className="fixed bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-2xl z-[100] max-h-48 overflow-y-auto custom-scrollbar text-left"
+                              style={{
+                                top: `${objectDropdownPos.top}px`,
+                                left: `${objectDropdownPos.left}px`,
+                                width: `${objectDropdownPos.width}px`,
+                              }}
+                            >
+                              {filteredObjects.length > 0 ? (
+                                filteredObjects.map((obj) => {
+                                  const objGroup = obj.groupId
+                                    ? allGroupsMap.get(obj.groupId)
+                                    : null;
+                                  return (
+                                    <button
+                                      key={obj.id}
+                                      onClick={() => {
+                                        setSelectedObject(obj.id);
+                                        setObjectSearch(obj.title);
+                                        setIsObjectDropdownOpen(false);
+                                      }}
+                                      className="w-full text-left px-3 py-2 hover:bg-primary/5 dark:hover:bg-primary/20 flex items-center gap-3 transition-colors border-b border-gray-50 dark:border-gray-700 last:border-0"
+                                    >
+                                      <div className="shrink-0 text-gray-400">
+                                        <span className="material-icons text-sm">
+                                          {CATEGORY_ICONS[obj.category]}
                                         </span>
                                       </div>
-                                      {objGroup && (
-                                        <span className="text-[9px] text-primary/70 font-semibold truncate">
-                                          Group: {objGroup.name}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </button>
-                                );
-                              })
-                            ) : (
-                              <div className="px-3 py-4 text-[11px] text-gray-500 text-center italic">
-                                No matching objects found
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Close dropdown when clicking outside */}
-                        {isObjectDropdownOpen && (
-                          <div
-                            className="fixed inset-0 z-[65] cursor-default"
-                            onClick={() => setIsObjectDropdownOpen(false)}
-                          />
+                                      <div className="flex-1 min-w-0 flex flex-col">
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-[11px] font-bold text-gray-900 dark:text-white truncate">
+                                            {obj.title}
+                                          </span>
+                                          <span className="text-[9px] text-gray-400 font-medium uppercase tracking-wider">
+                                            • {CATEGORY_LABELS[obj.category]}
+                                          </span>
+                                        </div>
+                                        {objGroup && (
+                                          <span className="text-[9px] text-primary/70 font-semibold truncate">
+                                            Group: {objGroup.name}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </button>
+                                  );
+                                })
+                              ) : (
+                                <div className="px-3 py-4 text-[11px] text-gray-500 text-center italic">
+                                  No matching objects found
+                                </div>
+                              )}
+                            </div>
+                            <div
+                              className="fixed inset-0 z-[95] cursor-default"
+                              onClick={() => setIsObjectDropdownOpen(false)}
+                            />
+                          </>,
+                          document.body
                         )}
                       </div>
                       <div className="flex gap-2 items-center">
