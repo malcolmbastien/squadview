@@ -61,12 +61,14 @@ const COLORS = {
     background: "#f8fafc",
     edgeStroke: "#94a3b8",
     labelFill: "#334155",
+    labelBackground: "rgba(255, 255, 255, 0.95)",
     highlight: "#fbbf24",
   },
   dark: {
     background: "#0f172a",
     edgeStroke: "#475569",
     labelFill: "#e2e8f0",
+    labelBackground: "rgba(15, 23, 42, 0.95)",
     highlight: "#fbbf24",
   },
 };
@@ -517,19 +519,33 @@ export const WebColaView = memo(function WebColaView({
           : "none";
       });
 
-    // Draw link descriptions
-    const linkDescription = linksGroup
-      .selectAll(".link-description")
+    // Draw link descriptions with background
+    const linkDescriptionGroup = linksGroup
+      .selectAll(".link-description-group")
       .data(data.links.filter((d) => d.connection.description))
-      .join("text")
+      .join("g")
+      .attr("class", "link-description-group")
+      .style("pointer-events", "none")
+      .style("user-select", "none")
+      .style("transition", "opacity 0.2s ease-out");
+
+    // Add background rect for better readability
+    linkDescriptionGroup
+      .append("rect")
+      .attr("class", "link-description-bg")
+      .attr("rx", 4)
+      .attr("ry", 4)
+      .attr("fill", themeColors.labelBackground)
+      .style("filter", "drop-shadow(0 1px 2px rgba(0,0,0,0.1))");
+
+    // Add text label
+    linkDescriptionGroup
+      .append("text")
       .attr("class", "link-description")
       .attr("font-size", "14px")
       .attr("fill", themeColors.labelFill)
       .attr("text-anchor", "middle")
-      .attr("dy", -8)
-      .style("pointer-events", "none")
-      .style("user-select", "none")
-      .style("transition", "opacity 0.2s ease-out")
+      .attr("dy", "0.35em")
       .text((d) => d.connection.description || "");
 
     // Draw nodes
@@ -803,7 +819,7 @@ export const WebColaView = memo(function WebColaView({
           }
         });
 
-        linkDescription.style("opacity", (linkData: Link) =>
+        linkDescriptionGroup.style("opacity", (linkData: Link) =>
           connectedLinkIds.has(linkData.id) ? 1 : 0.5,
         );
       })
@@ -833,7 +849,7 @@ export const WebColaView = memo(function WebColaView({
           .attr("stroke-width", 2)
           .style("opacity", 1);
 
-        linkDescription.style("opacity", 1);
+        linkDescriptionGroup.style("opacity", 1);
       });
 
     // Helper function to calculate intersection point for edge placement
@@ -938,20 +954,26 @@ export const WebColaView = memo(function WebColaView({
             : "none";
         });
 
-      linkDescription
-        .attr("x", (d: Link) => {
+      linkDescriptionGroup
+        .attr("transform", (d: Link) => {
           const source = d.source as unknown as Node;
           const target = d.target as unknown as Node;
           const p1 = getIntersect(source, target, false);
           const p2 = getIntersect(source, target, true);
-          return (p1.x + p2.x) / 2;
+          const x = (p1.x + p2.x) / 2;
+          const y = (p1.y + p2.y) / 2 - 12;
+          return `translate(${x},${y})`;
         })
-        .attr("y", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          return (p1.y + p2.y) / 2;
+        .each(function() {
+          const group = d3.select(this);
+          const text = group.select("text");
+          const rect = group.select("rect");
+          const bbox = (text.node() as SVGTextElement).getBBox();
+          rect
+            .attr("x", bbox.x - 6)
+            .attr("y", bbox.y - 4)
+            .attr("width", bbox.width + 12)
+            .attr("height", bbox.height + 8);
         });
     };
 
