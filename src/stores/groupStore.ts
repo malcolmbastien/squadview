@@ -6,32 +6,11 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { enableMapSet } from 'immer';
-import type { Group, GroupWithChildren } from '@/types';
+import { useCardStore } from './cardStore';
+import type { Group, Result } from '@/types';
 
 // Enable MapSet plugin for Immer
 enableMapSet();
-
-// Default groups (migrated from old tier system)
-export const DEFAULT_GROUPS: Omit<Group, 'id' | 'createdAt' | 'updatedAt'>[] = [
-  {
-    name: 'STRATEGIC',
-    color: '#ef4444', // Red
-    order: 0,
-    icon: 'diamond',
-  },
-  {
-    name: 'PORTFOLIO',
-    color: '#8b5cf6', // Violet
-    order: 1,
-    icon: 'diamond',
-  },
-  {
-    name: 'TEAM',
-    color: '#06b6d4', // Cyan
-    order: 2,
-    icon: 'diamond',
-  },
-];
 
 // Storage key
 const STORAGE_KEY = 'squadview-groups';
@@ -39,8 +18,6 @@ const STORAGE_KEY = 'squadview-groups';
 // Store state interface
 interface GroupState {
   groups: Map<string, Group>;
-  isLoading: boolean;
-  error: string | null;
 }
 
 // Store actions interface
@@ -48,27 +25,16 @@ interface GroupActions {
   // Group CRUD operations
   addGroup: (group: Omit<Group, 'id' | 'createdAt' | 'updatedAt'>) => Group;
   updateGroup: (id: string, updates: Partial<Omit<Group, 'id' | 'createdAt'>>) => void;
-  deleteGroup: (id: string, reparentChildren?: boolean) => void;
+  deleteGroup: (id: string, reparentChildren?: boolean) => Result<void, string>;
   getGroup: (id: string) => Group | undefined;
-  getGroupByName: (name: string) => Group | undefined;
 
   // Parent-child relationship management
-  setParentGroup: (childId: string, parentId: string) => void;
-  removeParentGroup: (childId: string) => void;
-  moveGroupToParent: (groupId: string, newParentId: string | null, newOrder?: number) => void;
+  moveGroupToParent: (groupId: string, newParentId: string | null, newOrder?: number) => Result<void, string>;
   getChildGroups: (parentId: string) => Group[];
-  getGroupHierarchy: () => GroupWithChildren[];
-  getGroupLevel: (groupId: string) => number;
   isDescendantOf: (groupId: string, ancestorId: string) => boolean;
 
-  // Ordering
-  reorderGroups: (groupIds: string[]) => void;
-  moveGroup: (groupId: string, newOrder: number) => void;
-  getGroupsInOrder: () => Group[];
-
-  // Utility
-  getAllRootGroups: () => Group[];
-  getGroupTree: (groupId: string) => GroupWithChildren | undefined;
+  // Bulk replacement (import)
+  replaceGroups: (groups: Group[]) => void;
 
   // Persistence
   persist: () => void;
@@ -80,10 +46,8 @@ interface GroupActions {
 // Combined store type
 type GroupStore = GroupState & GroupActions;
 
-// Generate unique ID
-const generateId = (): string => {
-  return `group-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-};
+// Generate collision-safe unique ID
+const generateId = (): string => `group-${crypto.randomUUID()}`;
 
 // Create default groups with IDs
 const createDefaultGroups = (): Map<string, Group> => {
@@ -218,8 +182,6 @@ const createDefaultGroups = (): Map<string, Group> => {
 // Initial state
 const initialState: GroupState = {
   groups: createDefaultGroups(),
-  isLoading: false,
-  error: null,
 };
 
 // Create the store
@@ -257,116 +219,61 @@ export const useGroupStore = create<GroupStore>()(
     },
 
     deleteGroup: (id, reparentChildren = true) => {
-      set((state) => {
-        const groupToDelete = state.groups.get(id);
-        if (!groupToDelete) return;
+      const groupToDelete = get().groups.get(id);
+      if (!groupToDelete) {
+        return { success: false, error: 'Group not found' };
+      }
 
-        // Handle children
-        if (reparentChildren && groupToDelete.parentId) {
-          // Reparent children to the deleted group's parent
+      // Collect every descendant before mutating, so a deep hierarchy cannot be
+      // left behind with dangling parentId references.
+      const descendantIds: string[] = [];
+      const collectDescendants = (parentId: string): void => {
+        get().groups.forEach((group) => {
+          if (group.parentId === parentId) {
+            descendantIds.push(group.id);
+            collectDescendants(group.id);
+          }
+        });
+      };
+      collectDescendants(id);
+
+      const reparent = reparentChildren && !!groupToDelete.parentId;
+      set((state) => {
+        if (reparent) {
+          const newParentId = groupToDelete.parentId;
           state.groups.forEach((group) => {
             if (group.parentId === id) {
-              group.parentId = groupToDelete.parentId;
+              group.parentId = newParentId;
               group.updatedAt = new Date();
             }
           });
         } else {
-          // Or delete all children recursively
-          const childrenToDelete: string[] = [];
-          state.groups.forEach((group) => {
-            if (group.parentId === id) {
-              childrenToDelete.push(group.id);
-            }
-          });
-          childrenToDelete.forEach((childId) => {
-            state.groups.delete(childId);
-          });
+          const toDelete = new Set([id, ...descendantIds]);
+          toDelete.forEach((groupId) => state.groups.delete(groupId));
         }
-
+        // The group itself is removed in both branches.
         state.groups.delete(id);
       });
+
+      // Cards belong to the card store: remove cards in every deleted group and
+      // their connections so callers cannot leave orphans behind.
+      if (!reparent) {
+        useCardStore.getState().deleteCardsByGroups([id, ...descendantIds]);
+      }
+
       get().persist();
+      return { success: true, data: undefined };
     },
 
     getGroup: (id) => {
       return get().groups.get(id);
     },
 
-    getGroupByName: (name) => {
-      return Array.from(get().groups.values()).find(
-        (group) => group.name.toLowerCase() === name.toLowerCase()
-      );
-    },
-
     // Parent-child relationship management
-    setParentGroup: (childId, parentId) => {
-      // Prevent circular references
-      if (get().isDescendantOf(parentId, childId)) {
-        console.error('Cannot set parent: would create circular reference');
-        return;
-      }
-
-      set((state) => {
-        const child = state.groups.get(childId);
-        if (child) {
-          child.parentId = parentId;
-          child.updatedAt = new Date();
-        }
-      });
-      get().persist();
-    },
-
-    removeParentGroup: (childId) => {
-      set((state) => {
-        const child = state.groups.get(childId);
-        if (child) {
-          child.parentId = undefined;
-          child.updatedAt = new Date();
-        }
-      });
-      get().persist();
-    },
-
     getChildGroups: (parentId) => {
       return Array.from(get().groups.values()).filter(
         (group) => group.parentId === parentId
       );
-    },
-
-    getGroupHierarchy: () => {
-      const groups = Array.from(get().groups.values());
-      const buildTree = (parentId: string | undefined, level: number): GroupWithChildren[] => {
-        return groups
-          .filter((group) => group.parentId === parentId)
-          .sort((a, b) => a.order - b.order)
-          .map((group) => ({
-            ...group,
-            children: buildTree(group.id, level + 1),
-            level,
-          }));
-      };
-      return buildTree(undefined, 0);
-    },
-
-    getGroupLevel: (groupId) => {
-      let level = 0;
-      let currentId: string | undefined = groupId;
-      const visited = new Set<string>();
-
-      while (currentId) {
-        if (visited.has(currentId)) {
-          // Circular reference detected, break
-          break;
-        }
-        visited.add(currentId);
-
-        const group = get().groups.get(currentId);
-        if (!group || !group.parentId) break;
-        level++;
-        currentId = group.parentId;
-      }
-
-      return level;
     },
 
     isDescendantOf: (groupId, ancestorId) => {
@@ -386,67 +293,16 @@ export const useGroupStore = create<GroupStore>()(
       return false;
     },
 
-    // Ordering
-    reorderGroups: (groupIds) => {
-      set((state) => {
-        groupIds.forEach((id, index) => {
-          const group = state.groups.get(id);
-          if (group) {
-            group.order = index;
-            group.updatedAt = new Date();
-          }
-        });
-      });
-      get().persist();
-    },
-
-    moveGroup: (groupId, newOrder) => {
-      set((state) => {
-        const group = state.groups.get(groupId);
-        if (!group) return;
-
-        const oldOrder = group.order;
-        const siblings = Array.from(state.groups.values()).filter(
-          (g) => g.parentId === group.parentId
-        );
-
-        // Update other groups' orders
-        siblings.forEach((sibling) => {
-          if (sibling.id === groupId) return;
-
-          if (oldOrder < newOrder) {
-            // Moving down: decrease orders of groups in between
-            if (sibling.order > oldOrder && sibling.order <= newOrder) {
-              sibling.order--;
-              sibling.updatedAt = new Date();
-            }
-          } else {
-            // Moving up: increase orders of groups in between
-            if (sibling.order >= newOrder && sibling.order < oldOrder) {
-              sibling.order++;
-              sibling.updatedAt = new Date();
-            }
-          }
-        });
-
-        group.order = newOrder;
-        group.updatedAt = new Date();
-      });
-      get().persist();
-    },
-
     moveGroupToParent: (groupId, newParentId, newOrder) => {
       // Validate that the group exists
       const group = get().groups.get(groupId);
       if (!group) {
-        console.error('Cannot move group: group not found');
-        return;
+        return { success: false, error: 'Cannot move group: group not found' };
       }
 
       // Prevent circular reference: newParentId cannot be a descendant of groupId
       if (newParentId && get().isDescendantOf(newParentId, groupId)) {
-        console.error('Cannot move group: would create circular reference');
-        return;
+        return { success: false, error: 'Cannot move group: would create a circular reference' };
       }
 
       const oldParentId = group.parentId;
@@ -515,44 +371,14 @@ export const useGroupStore = create<GroupStore>()(
       });
 
       get().persist();
+      return { success: true, data: undefined };
     },
 
-    getGroupsInOrder: () => {
-      return Array.from(get().groups.values()).sort((a, b) => {
-        // First sort by parent (root groups first)
-        if (!a.parentId && b.parentId) return -1;
-        if (a.parentId && !b.parentId) return 1;
-        // Then by order
-        return a.order - b.order;
+    replaceGroups: (groupsData) => {
+      set((state) => {
+        state.groups = new Map(groupsData.map((group) => [group.id, group]));
       });
-    },
-
-    // Utility
-    getAllRootGroups: () => {
-      return Array.from(get().groups.values())
-        .filter((group) => !group.parentId)
-        .sort((a, b) => a.order - b.order);
-    },
-
-    getGroupTree: (groupId) => {
-      const group = get().groups.get(groupId);
-      if (!group) return undefined;
-
-      const buildTree = (id: string, level: number): GroupWithChildren => {
-        const g = get().groups.get(id)!;
-        const children = get()
-          .getChildGroups(id)
-          .sort((a, b) => a.order - b.order)
-          .map((child) => buildTree(child.id, level + 1));
-
-        return {
-          ...g,
-          children,
-          level,
-        };
-      };
-
-      return buildTree(groupId, 0);
+      get().persist();
     },
 
     // Persistence
@@ -579,9 +405,14 @@ export const useGroupStore = create<GroupStore>()(
             });
           });
           set({ groups });
+        } else {
+          // Persist the defaults on first load too, so cards always reference
+          // groups that exist in storage after a reload.
+          get().resetToDefault();
         }
       } catch (error) {
         console.error('Failed to hydrate groups:', error);
+        get().resetToDefault();
       }
     },
 
@@ -602,5 +433,7 @@ export const useGroupStore = create<GroupStore>()(
   }))
 );
 
-// Auto-hydrate on import
-useGroupStore.getState().hydrate();
+// Auto-hydrate on import in the browser; tests call hydrate() explicitly.
+if (typeof window !== 'undefined' && !import.meta.env.VITEST) {
+  useGroupStore.getState().hydrate();
+}

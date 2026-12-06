@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Environment (keep .env.example committed; local .env must not be tracked)
+.env
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

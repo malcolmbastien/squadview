@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
+import { useConfirmStore } from "@/stores/confirmStore";
+import { impactDescription, previewCardDeletion } from "@/utils/impactPreview";
 import { Category, type Card } from "@/types";
 import { CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_DISPLAY_COLORS } from "@/constants";
 
@@ -60,6 +63,78 @@ const CATEGORY_CONFIG = {
   },
 } as const;
 
+// Persisted data can contain an unknown category — never crash the panel.
+function getCategoryConfig(category: Category) {
+  return CATEGORY_CONFIG[category] ?? CATEGORY_CONFIG[Category.TEAMS_UNITS];
+}
+
+/** Compact one-line summary of the type-specific fields for table rows. */
+function metadataSummary(card: Card): string {
+  const m = card.metadata;
+  const parts: string[] = [];
+  if (m.teamType) parts.push(m.teamType.replace(/_/g, " "));
+  if (m.members?.length) parts.push(`${m.members.length} members`);
+  if (m.frequency) parts.push(m.frequency.replace(/_/g, " "));
+  if (m.attendees?.length) parts.push(m.attendees.join(", "));
+  if (m.demandType) parts.push(m.demandType);
+  if (m.boardType) parts.push(m.boardType);
+  if (m.status) parts.push(m.status);
+  return parts.join(" · ");
+}
+
+/** Drag handle for a card row. Carries a structured payload, not a string id. */
+function CardDragHandle({ cardId, children }: { cardId: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: cardId,
+    data: { cardId },
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={`cursor-grab active:cursor-grabbing ${isDragging ? "opacity-40" : ""}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Category chip that accepts a dropped card. */
+function CategoryDropButton({
+  groupId,
+  category,
+  active,
+  onClick,
+  children,
+}: {
+  groupId: string;
+  category: Category;
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `category-drop-${groupId}-${category}`,
+    data: { groupId, category },
+  });
+  return (
+    <button
+      ref={setNodeRef}
+      onClick={onClick}
+      className={`flex items-center gap-3 px-3 py-2 rounded text-xs transition-colors ${
+        isOver
+          ? "ring-2 ring-primary bg-primary/10"
+          : active
+            ? "font-bold bg-white dark:bg-slate-800 text-primary shadow-sm ring-1 ring-slate-200 dark:ring-slate-700"
+            : "font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function TeamDetailsPanel({
   groupId,
   onAddCard,
@@ -92,6 +167,24 @@ export function TeamDetailsPanel({
     }));
   };
 
+  const sortHeaderProps = (key: SortKey) => ({
+    role: "button" as const,
+    tabIndex: 0,
+    "aria-sort":
+      sortConfig.key === key
+        ? sortConfig.direction === "asc"
+          ? ("ascending" as const)
+          : ("descending" as const)
+        : ("none" as const),
+    onClick: () => handleSort(key),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        handleSort(key);
+      }
+    },
+  });
+
   const filteredCards = useMemo(() => {
     const groupCards = Array.from(cards.values()).filter(
       (card) => card.groupId === groupId,
@@ -112,8 +205,8 @@ export function TeamDetailsPanel({
           valB = b.title.toLowerCase();
           break;
         case "category":
-          valA = CATEGORY_CONFIG[a.category].label.toLowerCase();
-          valB = CATEGORY_CONFIG[b.category].label.toLowerCase();
+          valA = getCategoryConfig(a.category).label.toLowerCase();
+          valB = getCategoryConfig(b.category).label.toLowerCase();
           break;
         case "description":
           valA = (a.description || "").toLowerCase();
@@ -144,13 +237,15 @@ export function TeamDetailsPanel({
   }, [group, groups]);
 
   const handleDeleteCard = (card: Card) => {
-    if (
-      window.confirm(
-        `Are you sure you want to delete "${card.title}"? This action cannot be undone.`,
-      )
-    ) {
-      deleteCard(card.id);
-    }
+    const impact = previewCardDeletion(card.id);
+    useConfirmStore.getState().open({
+      title: `Delete ${card.title}?`,
+      description: "The card and all its connections will be removed. You can undo this with Ctrl/Cmd+Z.",
+      findings: impact.newFindings,
+      criticalityNote: impactDescription(impact),
+      confirmLabel: "Delete card",
+      onConfirm: () => deleteCard(card.id),
+    });
   };
 
   if (!group) {
@@ -246,27 +341,47 @@ export function TeamDetailsPanel({
             const config =
               cat === "ALL" ? CATEGORY_CONFIG.ALL : CATEGORY_CONFIG[cat];
             const isActive = selectedCategory === cat;
-
-            return (
-              <button
-                key={cat}
-                onClick={() => {
-                  setSelectedCategory(cat);
-                  setIsAddMenuOpen(false);
-                }}
-                className={`flex items-center gap-3 px-3 py-2 rounded text-xs transition-colors ${
-                  isActive
-                    ? "font-bold bg-white dark:bg-slate-800 text-primary shadow-sm ring-1 ring-slate-200 dark:ring-slate-700"
-                    : "font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                }`}
-              >
+            const select = () => {
+              setSelectedCategory(cat);
+              setIsAddMenuOpen(false);
+            };
+            const content = (
+              <>
                 <span
                   className={`material-symbols-outlined text-lg ${isActive ? "text-primary" : config.color}`}
                 >
                   {config.icon}
                 </span>
                 <span>{config.label}</span>
-              </button>
+              </>
+            );
+
+            if (cat === "ALL") {
+              return (
+                <button
+                  key={cat}
+                  onClick={select}
+                  className={`flex items-center gap-3 px-3 py-2 rounded text-xs transition-colors ${
+                    isActive
+                      ? "font-bold bg-white dark:bg-slate-800 text-primary shadow-sm ring-1 ring-slate-200 dark:ring-slate-700"
+                      : "font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {content}
+                </button>
+              );
+            }
+
+            return (
+              <CategoryDropButton
+                key={cat}
+                groupId={groupId}
+                category={cat}
+                active={isActive}
+                onClick={select}
+              >
+                {content}
+              </CategoryDropButton>
             );
           })}
         </aside>
@@ -278,7 +393,7 @@ export function TeamDetailsPanel({
               <tr className="bg-slate-50 dark:bg-[#1a212e] border-b border-slate-200 dark:border-slate-800">
                 <th className="px-6 py-3 text-[10px] font-bold uppercase text-slate-400 w-12 text-center"></th>
                 <th
-                  onClick={() => handleSort("title")}
+                  {...sortHeaderProps("title")}
                   className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
@@ -294,7 +409,7 @@ export function TeamDetailsPanel({
                   </div>
                 </th>
                 <th
-                  onClick={() => handleSort("category")}
+                  {...sortHeaderProps("category")}
                   className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
@@ -310,7 +425,7 @@ export function TeamDetailsPanel({
                   </div>
                 </th>
                 <th
-                  onClick={() => handleSort("description")}
+                  {...sortHeaderProps("description")}
                   className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
@@ -340,30 +455,35 @@ export function TeamDetailsPanel({
                 </tr>
               ) : (
                 filteredCards.map((card) => {
-                  const config = CATEGORY_CONFIG[card.category];
+                  const config = getCategoryConfig(card.category);
                   return (
                     <tr
                       key={card.id}
                       className="hover:bg-slate-50 dark:hover:bg-slate-800/50 group transition-colors"
                     >
-                      <td
-                        className="px-6 py-3 text-center"
-                        onClick={() => onEditCard(card)}
-                      >
-                        <span
-                          className={`material-symbols-outlined ${config.color} text-xl cursor-pointer`}
-                        >
-                          {config.icon}
-                        </span>
+                      <td className="px-6 py-3 text-center">
+                        <CardDragHandle cardId={card.id}>
+                          <span
+                            title="Drag to another category or group"
+                            className={`material-symbols-outlined ${config.color} text-xl`}
+                          >
+                            {config.icon}
+                          </span>
+                        </CardDragHandle>
                       </td>
                       <td
                         className="px-4 py-3"
                         onClick={() => onEditCard(card)}
                       >
-                        <div className="flex items-center gap-3 cursor-pointer">
+                        <div className="flex flex-col cursor-pointer">
                           <span className="font-bold text-slate-900 dark:text-white">
                             {card.title}
                           </span>
+                          {metadataSummary(card) && (
+                            <span className="text-[10px] uppercase tracking-wide text-slate-400">
+                              {metadataSummary(card)}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td

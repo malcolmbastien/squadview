@@ -26,12 +26,24 @@ function buildAdjacencyList(
     adjacency.set(id, new Set());
   });
 
-  // Populate with connections
+  // Populate with connections. BIDIRECTIONAL / NEUTRAL (and unspecified)
+  // connections represent an undirected relationship; only the explicitly
+  // one-way directions remain directed.
   connections.forEach((conn) => {
-    const neighbors = adjacency.get(conn.sourceCardId);
-    if (neighbors) {
-      neighbors.add(conn.targetCardId);
+    const sourceNeighbors = adjacency.get(conn.sourceCardId);
+    const targetNeighbors = adjacency.get(conn.targetCardId);
+    const isOneWay =
+      conn.direction === 'SOURCE_TO_TARGET' || conn.direction === 'TARGET_TO_SOURCE';
+
+    if (isOneWay) {
+      const from = conn.direction === 'SOURCE_TO_TARGET' ? conn.sourceCardId : conn.targetCardId;
+      const to = conn.direction === 'SOURCE_TO_TARGET' ? conn.targetCardId : conn.sourceCardId;
+      adjacency.get(from)?.add(to);
+      return;
     }
+
+    if (sourceNeighbors) sourceNeighbors.add(conn.targetCardId);
+    if (targetNeighbors) targetNeighbors.add(conn.sourceCardId);
   });
 
   return adjacency;
@@ -112,12 +124,13 @@ export function calculateAveragePathLength(
     const distances = new Map<string, number>();
     const visited = new Set<string>();
     const queue: string[] = [startId];
+    let queueHead = 0;
 
     distances.set(startId, 0);
     visited.add(startId);
 
-    while (queue.length > 0) {
-      const current = queue.shift()!;
+    while (queueHead < queue.length) {
+      const current = queue[queueHead++];
       const currentDistance = distances.get(current)!;
       const neighbors = adjacency.get(current);
 
@@ -141,6 +154,13 @@ export function calculateAveragePathLength(
     });
   });
 
+  // A disconnected graph has no path between some pairs: report Infinity rather
+  // than silently averaging only the reachable pairs (which would contradict
+  // the Criticality metric's disconnection check).
+  if (pathCount < cardIds.length * (cardIds.length - 1)) {
+    return Infinity;
+  }
+
   return pathCount > 0 ? totalPathLength / pathCount : Infinity;
 }
 
@@ -161,7 +181,8 @@ export function calculateDensity(
   // Count unique undirected edges
   const uniqueEdges = new Set<string>();
   connections.forEach((conn) => {
-    const edgeKey = [conn.sourceCardId, conn.targetCardId].sort().join('-');
+    // JSON-encoded pairs cannot collide even when IDs contain hyphens.
+    const edgeKey = JSON.stringify([conn.sourceCardId, conn.targetCardId].sort());
     uniqueEdges.add(edgeKey);
   });
 
@@ -190,8 +211,8 @@ export function calculateCriticality(
   const cardIds = Array.from(cards.keys());
   const n = cardIds.length;
 
-  if (n <= 2) {
-    return n === 0 ? 'Stable' : 'Volatile';
+  if (n <= 1) {
+    return 'Stable';
   }
 
   // Check if graph is connected

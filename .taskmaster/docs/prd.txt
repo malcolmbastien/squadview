@@ -1,315 +1,123 @@
 SquadView Product Requirements Document (PRD)
+Version 1.1 — "As Built" refresh
+Date: 2026-11-26
+Status: Living document
+
 1. Executive Summary
-Product Name: SquadView
-Version: 1.0
-Date: January 2025
-Status: Draft
 1.1 Vision
-SquadView is an organizational mapping and visualization platform that enables enterprises to model their operational architecture across strategic, coordination, and operational levels. It provides dual perspectives: a structured "Architect" view for building organizational systems and a dynamic "Network" view for visualizing connections and dependencies.
-1.2 Problem Statement
-Organizations struggle to maintain visibility across complex, multi-level operational structures. Strategic initiatives disconnect from daily execution, dependencies between teams remain hidden, and governance rituals lack clear ownership. Existing tools are either too rigid (org charts) or too chaotic (whiteboards).
+SquadView is a local-first organizational mapping tool. It models an organization
+as a hierarchy of user-defined Groups containing Cards (teams, rituals, demand
+sources, work items, delivery boards) connected by typed relationships, and offers
+two complementary perspectives: a structured Modeller for editing and a
+force-directed Graph for exploring dependencies.
+
+1.2 Problem
+Strategy, teams, rituals and delivery work are modeled in disconnected tools.
+Dependencies between them stay invisible; governance ownership is unclear. Static
+org charts are too rigid, whiteboards too chaotic.
+
 1.3 Solution
-A structured yet flexible framework that mirrors how modern organizations actually work—acknowledging that work flows through distinct governance tiers (Strategic, Portfolio/Coordination, Team/Operational) and that each tier has consistent structural components (demand sources, rituals, teams, delivery mechanisms).
-2. Product Overview
-2.1 Core Value Propositions
-Unified Organizational Truth: Single source of truth for how strategy translates to execution
-Dependency Visualization: See hidden connections between teams, meetings, and work streams
-Governance Clarity: Explicit mapping of who decides what, where, and how often
-Adaptive Modeling: Framework that accommodates change without structural collapse
-2.2 Target Users
-Primary: Enterprise Architects, Transformation Leads, Agile Coaches
-Secondary: C-Suite executives, Portfolio Managers, Engineering Managers
-Tertiary: Team Leads seeking to understand their broader context
-2.3 Key Differentiators
-Flight Levels Integration: Native support for three-tier governance model (Strategy/Coordination/Operational)
-Bidirectional Linking: Automatic connection symmetry (A→B implies B→A)
-Dual-Mode Visualization: Toggle between structured editing and organic network exploration
-Living System: Real-time updates and network dynamics monitoring
-3. User Experience & Interface Design
-3.1 Global Navigation & Layout
-Header Bar
-Left: View toggle tabs ("ARCHITECTURAL OVERVIEW" | "ORGANIC FORCE NETWORK")
-Right:
-System status indicator ("SYSTEM LIVE" with green dot)
-Dark mode toggle (icon + "dark_mode" label)
-User profile/avatar
-View-Specific Controls
-Architect View:
-Add buttons (+) on each category column header
-Card-specific action menus (implied by hover states)
-Network View:
-Filter pills: "NATURAL FLOW" (active), "STRATEGIC CLUSTERS", "PORTFOLIO GROUPS", "EXECUTION DENSITY"
-Force scale toggle: "LOOSE" | "TENSE"
-Zoom controls: "zoom_in", "zoom_out"
-Bottom toolbar: "hub CONCENTRIC", "bubble_chart ORGANIC", "account_tree LOGIC FLOW"
-Filter/settings buttons: "filter_tilt_shift", "settings"
-4. Architect View: Detailed Specifications
-4.1 Structural Framework
-The Architect View implements a 3x4 matrix structure:
-Governance Tiers (Rows)
-Each tier is visually distinct with a colored diamond icon and uppercase label:
-Table
-Copy
-Tier	Color Coding	Purpose
-STRATEGIC GOVERNANCE TIER	Red/Orange diamond	Portfolio management, strategic themes, executive alignment
-PORTFOLIO GOVERNANCE TIER	Purple diamond	Product/Initiative coordination, dependency management
-TEAM GOVERNANCE TIER	Teal/Cyan diamond	Daily execution, team operations, delivery
-Category Columns (per tier)
-Each tier contains four standardized categories:
-SOURCES OF DEMAND — Where work originates
-TEAMS / UNITS — Organizational structure at this level
-RITUALS / MEETINGS — Cadence and governance events
-DELIVERY BOARDS — Work management and tracking surfaces
-4.2 Card System
-Card Types & Visual Language
-Generic Card Structure:
-Left border: 3px solid color indicating tier (Red/Strategic, Purple/Portfolio, Teal/Operational)
-Header row: Title (bold, uppercase) + Type badge (colored pill)
-Content area: Role tags, metadata, description
-Footer: Dependency paths section with bullet list
-Hover state: Cursor indicator (hand icon) for interactive elements
-Card Type Specifications:
-Table
-Copy
-Type	Badge Color	Usage	Special Fields
-DEMAND	Yellow/Gold (#F4D03F)	Sources of demand cards	Origin description, upstream connections
-TEAM	Purple (#9B59B6)	Teams/Units cards	Member roles (e.g., "CEO", "CPO", "CTO"), Team type tag
-RITUAL	Cyan (#00BCD4)	Meetings/Ceremonies	Frequency badge (e.g., "MONTHLY", "BI-WEEKLY", "DAILY"), Attendee roles
-WORK	Blue (#2196F3)	Delivery boards	Board type, active status
-Team Type Tags (sub-badges under TEAM cards):
-"STREAM-ALIGNED" — Aligned to value streams
-"ENABLING" — Platform/capability teams
-"PLATFORM" — Technical platform teams
-[Extensible for future types]
-Card Content Fields
-Standard Fields (all cards):
-title (string, required) — Card name
-type (enum: DEMAND/TEAM/RITUAL/WORK) — Determines badge and placement
-description (text, optional) — Rich text description
-connections (array) — Bidirectional links to other cards
-Type-Specific Fields:
-TEAM cards:
-members (array of role strings) — e.g., ["CEO", "CPO", "CTO"]
-team_type (enum) — STREAM-ALIGNED, ENABLING, PLATFORM, COMPLICATED-SUBSYSTEM
-RITUAL cards:
-frequency (enum) — DAILY, BI-WEEKLY, WEEKLY, MONTHLY, QUARTERLY, AD-HOC
-attendees (array of role/team references) — Who participates
-DEMAND cards:
-origin_tier (reference) — Which tier generates this demand
-demand_type (enum) — REGULATORY, MARKET, STRATEGIC, OPERATIONAL
-WORK cards:
-board_type (string) — e.g., "Kanban", "Scrum", "Portfolio"
-status (enum) — ACTIVE, PLANNED, ARCHIVED
-Dependency Paths Section
-Visual list showing connections:
-Format: Bullet point + linked card name
-Indication of connection strength (solid dot = strong, hollow = weak)
-Directional context (e.g., "feeds into", "informed by", "manages")
-4.3 Interaction Patterns
-Card Creation:
-Click (+) button on column header → Opens creation modal
-Modal pre-fills: Tier (from row), Category (from column), Type (inferred)
-Card Editing:
-Click card body → Opens edit modal with all fields
-Inline editing for description (click to edit)
-Connection Management:
-Drag from card "connection handle" (implied UI) to target card
-Or: Use "Add Connection" button in edit modal with search interface
-Visual confirmation: Connection appears in both cards' dependency lists immediately
-Card Positioning:
-Cards stack vertically within their column
-Drag-to-reorder within column (priority ordering)
-5. Network View: Detailed Specifications
-5.1 Visualization Modes
-The Network View provides four distinct lenses on the organizational data:
-1. NATURAL FLOW (Default)
-Organic force-directed layout
-Nodes cluster by connection strength
-Gravity wells around high-connectivity nodes
-Visual aesthetic: Soft gradients, curved connections, floating labels
-2. STRATEGIC CLUSTERS
-Hierarchical grouping by strategic themes
-Concentric circles around strategic core
-Emphasis on strategy-to-execution paths
-3. PORTFOLIO GROUPS
-Grouped by product/initiative boundaries
-Visual separation of portfolio domains
-Cross-portfolio dependencies highlighted
-4. EXECUTION DENSITY
-Heat-map style visualization
-Node size = work volume/team size
-Connection thickness = dependency criticality
-Color intensity = activity level
-5.2 Visual Encoding
-Node Specifications
-Color: Tier-based (Red=Strategic, Purple=Portfolio, Teal=Operational)
-Size: Dynamic based on connection count or work volume (mode-dependent)
-Label: Card title, positioned to avoid overlap
-Shape: Circle (default), with potential for shape variation by type
-Connection Specifications
-Color: Gradient matching source node tier, or neutral gray
-Thickness: Weighted by connection strength/importance
-Style: Solid (strong), dashed (indirect), curved (organic flow)
-Directionality: Optional arrowheads for asymmetric relationships
-Special Zones/Overlays
-STRATEGY HUB: Labeled area around strategic tier nodes
-HIGH-DENSITY CLUSTER: Auto-detected and labeled concentration of operational nodes
-Connection arcs: Faded circular guides showing relationship radii
-5.3 Physics & Interaction
-Force Simulation Parameters
-Repulsion: Nodes push apart to prevent overlap
-Spring length: Connection distance based on tier separation
-Gravity: Tier-based gravitational centers (strategic=top, operational=bottom)
-Friction: Damping for smooth settling
-Force Scale Toggle:
-LOOSE: Longer springs, more spread out, clearer individual relationships
-TENSE: Shorter springs, tighter clustering, emphasis on groups
-User Interactions
-Pan: Click and drag background
-Zoom: Mouse wheel or zoom buttons (+/- 25% increments)
-Node drag: Pull nodes to reposition (physics continues around them)
-Click node: Highlight connected subgraph, show details panel
-Hover node: Show tooltip with key metadata
-5.4 Network Dynamics Panel
-Location: Bottom-left overlay card
-Title: "NETWORK DYNAMICS" with "REAL-TIME" badge
-Metrics Display:
-Table
-Copy
-Metric	Value	Visualization
-CLUSTERING	0.000-1.000	Mini bar chart (colored by tier)
-AVG PATH	X.XX	Numeric
-DENSITY	Low/Medium/Medium-High/High	Text + qualitative indicator
-CRITICALITY	Stable/Volatile/Critical	Text + color (green/yellow/red)
-Interpretation:
-Clustering: How tightly grouped the organization is (high = siloed, low = distributed)
-Avg Path: Average steps between any two nodes (lower = more connected)
-Density: Overall connection richness
-Criticality: System stability based on single points of failure
-6. Data Model & Relationships
-6.1 Core Entities
-TypeScript
-Copy
-// Tier (Governance Level)
-interface Tier {
-  id: string;
-  name: "STRATEGIC" | "PORTFOLIO" | "TEAM";
-  order: number; // 1, 2, 3
-  color: string; // hex code
-  icon: string;  // diamond variant
-}
+A single local model with two views: structured editing (Modeller) and organic
+network exploration (Graph). Data is stored in the browser: zero setup, no account,
+no server.
 
-// Card (Primary Entity)
-interface Card {
-  id: string;
-  tierId: string;
-  category: "SOURCES_OF_DEMAND" | "TEAMS_UNITS" | "RITUALS_MEETINGS" | "DELIVERY_BOARDS";
-  type: "DEMAND" | "TEAM" | "RITUAL" | "WORK";
-  title: string;
-  description?: string;
-  metadata: CardMetadata; // Type-specific fields
-  createdAt: Date;
-  updatedAt: Date;
-}
+2. Product As Built
+2.1 Shell
+- Header with Modeller / Graph segmented control, functional search over groups
+  and cards, dark-mode toggle, and a Reset-to-sample action.
+- "Edit Structure" button opens the group hierarchy editor.
+- No URL routing: views are switched with local state. No SYSTEM LIVE indicator
+  (there is no realtime system to indicate) — intentionally cut in v1.1.
 
-// Connection (Bidirectional Relationship)
-interface Connection {
-  id: string;
-  sourceCardId: string;
-  targetCardId: string;
-  strength: "STRONG" | "WEAK";
-  type: "ATTENDS" | "INFORMS" | "DEPENDS_ON" | "MANAGES";
-  createdAt: Date;
-}
+2.2 Modeller
+- Left sidebar: collapsible organization tree of groups; selecting a group shows
+  its details; the global view shows an Organization Summary table.
+- Detail panel: filter by category; table of cards with title, type, description;
+  create/edit via the ObjectModal.
+- Drag a card by its handle onto a category chip (same group) or a group in the
+  tree (cross-group move). Drop payloads are structured, not string-parsed ids.
 
-// Bidirectional enforcement: Creating A→B automatically creates B→A with inverse type
-6.2 Relationship Types
-Table
-Copy
-Type	Inverse	Description
-ATTENDS	HOSTED_BY	Meeting attendance
-INFORMS	INFORMED_BY	Information flow
-DEPENDS_ON	REQUIRED_BY	Work dependencies
-MANAGES	MANAGED_BY	Governance relationships
-6.3 Validation Rules
-Tier Consistency: Cards must belong to exactly one tier
-Category-Type Mapping: Certain types restricted to specific categories (e.g., RITUAL only in RITUALS_MEETINGS)
-No Self-Loops: Cards cannot connect to themselves
-Bidirectional Integrity: All connections must have valid inverse
-Cross-Tier Allowance: Connections allowed between any tiers, but frequency tracked
-7. Functional Requirements
-7.1 Must-Have (MVP)
-Architect View
-[ ] Create, read, update, delete cards for all 12 category slots (3 tiers × 4 categories)
-[ ] Type-specific field rendering (frequency for rituals, members for teams, etc.)
-[ ] Bidirectional connection creation with visual feedback
-[ ] Dependency paths visualization on cards
-[ ] Drag-to-reorder cards within columns
-Network View
-[ ] Force-directed graph visualization of all cards and connections
-[ ] Color coding by tier (red/purple/teal)
-[ ] Four view modes: Natural Flow, Strategic Clusters, Portfolio Groups, Execution Density
-[ ] Zoom and pan interactions
-[ ] Basic network metrics (clustering, avg path, density, criticality)
-[ ] Real-time physics simulation with loose/tense toggle
-System
-[ ] Dark mode toggle
-[ ] Persistent data storage
-[ ] Real-time collaboration indicators ("SYSTEM LIVE")
-7.2 Should-Have (Post-MVP)
-[ ] Import from existing tools (Jira, Azure DevOps, spreadsheets)
-[ ] Templates for common organizational patterns (SAFe, Team Topologies, etc.)
-[ ] Advanced filtering and search
-[ ] Export to PNG/SVG/PDF
-[ ] Version history and audit log
-[ ] Comments and annotations on cards
-[ ] Permission tiers (view vs. edit access by tier)
-7.3 Could-Have (Future)
-[ ] AI-suggested connections based on naming similarity
-[ ] Simulation mode ("what if we restructure?")
-[ ] Integration with calendar systems for ritual scheduling
-[ ] Metrics dashboard with trends over time
-[ ] Mobile-responsive view
-[ ] API for external integrations
-8. Technical Considerations
-8.1 Frontend Architecture
-Framework: React/Vue with TypeScript
-Visualization: D3.js or Force Graph for network view
-State Management: Redux/Zustand for complex card/connection state
-Styling: Tailwind CSS or styled-components for precise visual control
-8.2 Performance Requirements
-Support up to 500 cards with smooth interaction
-Network view physics: 60fps with <100 nodes, 30fps with <500 nodes
-Initial load: <3 seconds for full organizational model
-8.3 Data Persistence
-Real-time sync (Firebase/Supabase/WebSockets)
-Offline capability with local-first architecture
-Conflict resolution for concurrent edits
-9. Success Metrics
-9.1 Adoption Metrics
-Organizations onboarded (target: 10 pilot orgs in Q1)
-Cards created per organization (target: median 50)
-Connection density (target: avg 3 connections per card)
-9.2 Engagement Metrics
-Time spent in Network view vs. Architect view (target: 40/60 split)
-Frequency of view switching (indicates iterative refinement)
-Return visit rate (target: 3+ sessions per week)
-9.3 Outcome Metrics
-User-reported clarity improvement (survey-based)
-Reduction in "who owns this?" type inquiries
-Speed of onboarding new team members to org structure
-10. Appendix
-10.1 Glossary
-Flight Level: Governance tier (borrowed from Flight Levels framework)
-Stream-Aligned Team: Team organized around value stream (Team Topologies)
-Enabling Team: Team that helps others adopt new capabilities
-Ritual: Regular recurring meeting or ceremony
-10.2 Design References
-Visual style: Clean, enterprise SaaS with subtle depth (shadows, layering)
-Color palette: Professional but distinctive (red/purple/teal tier coding)
-Typography: Sans-serif, uppercase for labels, mixed case for content
-10.3 Related Frameworks
-Flight Levels (Klaus Leopold)
-Team Topologies (Matthew Skelton, Manuel Pais)
-Wardley Mapping (Simon Wardley)
-Agile Portfolio Management
+2.3 Group editor
+- Create/rename groups, set color/icon/description/parent, delete a group with a
+  full recursive cascade (descendants, their cards and connections).
+- Structure editor supports reparenting and ordering via drag-and-drop.
+
+2.4 Graph
+- D3 + WebCola force layout with nested group boundaries, category-colored nodes,
+  node type glyphs, degree-based node sizing, directional markers, and titled
+  connection descriptions. Links are colored by relationship type (amber MANAGES,
+  violet HOSTS, sky INFORMS, rose DEPENDS_ON).
+- Pan, zoom, node/group drag, hover highlighting, keyboard-selectable nodes.
+  Selection-first interaction: click selects and opens a details panel with Edit,
+  Inspect in Modeller, Trace in Flow and Ritual details actions; selection is in
+  the URL (/graph/card/:id). Shift-drag node-to-node creates a connection.
+- Toolbar: zoom in/out, fit, relayout, PNG/SVG export, boundary/label toggles,
+  connection hint. Filters for categories/types/relationships and focus dimming
+  are URL-encoded (?hide, ?rel, ?focus); groups collapse via ?collapsed.
+- Level-of-detail labels, rAF-coalesced tick rendering.
+- Dragged node positions persist in localStorage; Reset clears them and relayouts.
+
+2.5 Navigation
+History API routing (src/hooks/useAppRoute.ts): view, group/card selection and
+open dialogs are encoded in the URL (/modeller, /graph, /flow, /matrix, /cadence,
+/structure plus ?edit / ?new / ?settings). Browser Back/Forward navigate
+within the app; deep links are shareable and reloadable. Production static hosts
+need an SPA fallback rewrite to index.html.
+
+2.6 ObjectModal
+- Create/edit card title and description; add/edit/remove connections with
+  perspective direction, type (INFORMS / MANAGES / DEPENDS_ON / HOSTS) and
+  description.
+- Accessible dialog: role/aria-modal, Escape to close, Tab focus trap.
+
+3. Data Model (actual implementation)
+Group: id, name, color, order, parentId?, icon?, description?, createdAt, updatedAt.
+Card: id, groupId, category, type, title, description?, metadata, createdAt, updatedAt.
+  Categories: SOURCES_OF_DEMAND, TEAMS_UNITS, RITUALS_MEETINGS, WORK_ITEMS,
+  DELIVERY_BOARDS (five — the original four-column matrix no longer applies).
+  Types: DEMAND, TEAM, RITUAL, WORK_ITEM, WORK.
+Connection: id, sourceCardId, targetCardId, direction, type?, description?,
+  createdAt. A single record encodes the relationship; the original
+  two-record inverse-pair design was replaced by the direction enum.
+Validation: no self-loops, no duplicate pair in either direction, group
+hierarchy cycles prevented.
+
+4. Persistence
+Local-first: localStorage only. No backend, no realtime sync, no collaboration.
+This was a deliberate product decision (2026-11-26): the target workflow is a
+single-user modeling tool. Data portability (JSON export/import) and backup are
+tracked in the Task Master backlog. If collaboration becomes a requirement, the
+backend decision task must be reopened.
+
+5. Feature Status
+Shipped: Modeller, Graph, Structure editor, GroupSettings, ObjectModal with
+connections, dark mode, search, recursive deletion, persistence of
+cards/groups/theme/node positions, drag-and-drop.
+Deliberately cut (2026-11-26): four graph visualization modes (NATURAL_FLOW /
+STRATEGIC_CLUSTERS / PORTFOLIO_GROUPS / EXECUTION_DENSITY), LOOSE/TENSE force
+toggle, SYSTEM LIVE indicator, URL routes, fixed Strategic/Portfolio/Team tiers.
+Shipped in v1.2: versioned JSON export/import with validation; type-specific card
+metadata (team topology, members, ritual frequency/attendees, demand type, board
+type/status/WIP); typed relationship suggestions and inverse labels; Flow lens,
+Matrix lens, Cadence lens with app-styled ritual brief details; starter templates
+(Team Topologies, Flight Levels, SAFe);
+CSV/Jira/Azure DevOps bulk intake; undo/redo and impact previews.
+Explicitly not built: RACI/decision-rights matrix and narrative one-pager export.
+Removed during model development (2026-11-27): Network Dynamics overlay and the
+Model Health lens/report — judged confusing and not yet actionable. The pure
+analysis utilities remain internally (impact previews, cadence warnings) but no
+user-facing panel exists. Revisit once the model is stable.
+Deferred: backend/realtime sync, PDF export, comments, permissions, AI suggestions.
+
+6. Technical Architecture
+React 19 + strict TypeScript + Vite 8; Tailwind 4 (class-based dark mode); Zustand
++ Immer stores; @dnd-kit/core for drag-and-drop; D3 + WebCola for the graph (in a
+lazy-loaded chunk). Tests: Vitest + React Testing Library with a Map-backed
+localStorage mock. Task tracking: Task Master AI CLI/MCP in .taskmaster/.
+
+7. Non-Functional Requirements
+- Type-safe domain model (no `any` in application code).
+- Build must pass `npm run build`, `npm run lint`, `npm run test`.
+- Initial JS bundle < 400 KB minified; graph chunk loaded on demand.
+- Graph interaction remains responsive for the sample model (~13 cards); the
+  simulation does one intersection computation per link per tick.

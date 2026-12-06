@@ -1,7 +1,11 @@
 import { useState, useCallback, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useGroupStore } from "@/stores/groupStore";
-import { useCardStore } from "@/stores/cardStore";
+import { useConfirmStore } from "@/stores/confirmStore";
+import {
+  impactDescription,
+  previewGroupDeletion,
+} from "@/utils/impactPreview";
 
 interface GroupSettingsPageProps {
   isOpen: boolean;
@@ -207,24 +211,11 @@ const AVAILABLE_ICONS = [
   { id: "photo_camera", label: "Camera" },
   { id: "camera_alt", label: "Camera Alt" },
   { id: "videogame_asset", label: "Game Asset" },
-  { id: "casino", label: "Casino" },
   { id: "settings", label: "Settings" },
   { id: "settings_applications", label: "App Settings" },
   { id: "app_settings_alt", label: "Alt Settings" },
   { id: "tune", label: "Tune" },
   { id: "sliders", label: "Sliders" },
-  { id: "tune", label: "Tune" },
-  { id: "tune", label: "Tune" },
-];
-
-// Available group types
-const GROUP_TYPES = [
-  "Department",
-  "Team",
-  "Division",
-  "Business Unit",
-  "Project",
-  "Functional Area",
 ];
 
 // Preset colors
@@ -248,13 +239,10 @@ export function GroupSettingsPage({
   const { groups, updateGroup, deleteGroup } = useGroupStore();
   const group = groups.get(groupId);
 
-  const { deleteCardsByGroup } = useCardStore();
-
   const [name, setName] = useState(group?.name ?? "");
   const [description, setDescription] = useState(group?.description ?? "");
   const [color, setColor] = useState(group?.color ?? "#3b82f6");
   const [icon, setIcon] = useState(group?.icon ?? "groups");
-  const [groupType, setGroupType] = useState("Team");
   const [parentId, setParentId] = useState<string>(group?.parentId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
@@ -318,35 +306,20 @@ export function GroupSettingsPage({
 
   const handleDelete = () => {
     if (!group) return;
-    if (
-      window.confirm(
-        `Are you sure you want to delete "${group.name}"? This will permanently remove the group, all its sub-groups, and all items within them. This action cannot be undone.`
-      )
-    ) {
-      // 1. Collect all descendant group IDs
-      const descendantIds: string[] = [];
-      const collectDescendants = (parentId: string) => {
-        Array.from(groups.values()).forEach((g) => {
-          if (g.parentId === parentId) {
-            descendantIds.push(g.id);
-            collectDescendants(g.id);
-          }
-        });
-      };
-      collectDescendants(group.id);
-      
-      const allIdsToDelete = [group.id, ...descendantIds];
-
-      // 2. Delete cards for all these groups
-      allIdsToDelete.forEach(id => {
-        deleteCardsByGroup(id);
-      });
-
-      // 3. Delete the groups (non-recursive in loop, or just use recursive delete on root)
-      deleteGroup(group.id, false); // false means don't reparent, delete children
-      
-      onClose();
-    }
+    const impact = previewGroupDeletion(group.id);
+    useConfirmStore.getState().open({
+      title: `Delete ${group.name}?`,
+      description:
+        "The group, all its sub-groups and their items will be removed. You can undo this with Ctrl/Cmd+Z.",
+      findings: impact.newFindings,
+      criticalityNote: impactDescription(impact),
+      confirmLabel: "Delete group",
+      onConfirm: () => {
+        const result = deleteGroup(group.id, false);
+        if (!result.success) setError(result.error);
+        else onClose();
+      },
+    });
   };
 
   if (!isOpen) return null;
@@ -439,25 +412,6 @@ export function GroupSettingsPage({
                     />
                   </div>
 
-                  {/* Dropdown: Group Type */}
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                      Group Type
-                    </label>
-                    <select
-                      value={groupType}
-                      onChange={(e) =>
-                        handleFieldChange(setGroupType, e.target.value)
-                      }
-                      className="h-12 w-full rounded-lg border border-slate-300 bg-white px-4 text-base text-slate-900 focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                    >
-                      {GROUP_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {type}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
 
                 {/* TextField: Description */}
@@ -707,8 +661,9 @@ function IconPickerPortal({
     const button = document.getElementById("icon-picker-button");
     if (button && dropdownRef.current) {
       const rect = button.getBoundingClientRect();
-      dropdownRef.current.style.top = `${rect.bottom + window.scrollY + 8}px`;
-      dropdownRef.current.style.left = `${rect.left + window.scrollX}px`;
+      // Portal is position: fixed — viewport coordinates, no scroll offset.
+      dropdownRef.current.style.top = `${rect.bottom + 8}px`;
+      dropdownRef.current.style.left = `${rect.left}px`;
     }
   }, [isOpen]);
 

@@ -1,6 +1,30 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef, lazy, Suspense } from "react";
 import { ArchitectView } from "./components/ArchitectView/ArchitectView";
-import { NetworkView } from "./components/NetworkView/NetworkView.tsx";
+
+// The force-graph stack (d3 + webcola) is only needed in the Graph view.
+const NetworkView = lazy(() =>
+  import("./components/NetworkView/NetworkView").then((module) => ({
+    default: module.NetworkView,
+  }))
+);
+// Secondary lenses and import/template dialogs are loaded on demand.
+const FlowLens = lazy(() =>
+  import("./components/FlowLens/FlowLens").then((m) => ({ default: m.FlowLens }))
+);
+const MatrixLens = lazy(() =>
+  import("./components/MatrixLens/MatrixLens").then((m) => ({ default: m.MatrixLens }))
+);
+const CadenceLens = lazy(() =>
+  import("./components/CadenceLens/CadenceLens").then((m) => ({ default: m.CadenceLens }))
+);
+const TemplatePicker = lazy(() =>
+  import("./components/TemplatePicker/TemplatePicker").then((m) => ({
+    default: m.TemplatePicker,
+  }))
+);
+const BulkImport = lazy(() =>
+  import("./components/BulkImport/BulkImport").then((m) => ({ default: m.BulkImport }))
+);
 import { HierarchyArchitect } from "./components/HierarchyArchitect";
 import { ObjectModal } from "./components/ObjectModal";
 import { GroupSettingsPage } from "./components/GroupSettingsPage";
@@ -8,73 +32,196 @@ import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary";
 import { useCardStore } from "./stores/cardStore";
 import { useGroupStore } from "./stores/groupStore";
 import { useThemeStore } from "./stores/themeStore";
-import { Category } from "./types";
-
-type ViewMode = "architect" | "network" | "structure";
+import { useHistoryStore } from "./stores/history";
+import { useConfirmStore } from "./stores/confirmStore";
+import { ConfirmDialog } from "./components/ConfirmDialog/ConfirmDialog";
+import {
+  applyImport,
+  downloadData,
+  parseImport,
+  type ExportPayload,
+} from "./utils/dataPortability";
+import {
+  Category,
+  ConnectionDirection,
+  ConnectionType,
+  type Card,
+} from "./types";
+import { useAppRoute, type AppView } from "./hooks/useAppRoute";
 
 function App() {
-  const [viewMode, setViewMode] = useState<ViewMode>("architect");
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
-  const [settingsGroupId, setSettingsGroupId] = useState<string | null>(null);
-  const [isGroupSettingsOpen, setIsGroupSettingsOpen] = useState(false);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingCard, setEditingCard] = useState<{
-    id: string;
-    title: string;
-  } | null>(null);
-  const [creationContext, setCreationContext] = useState<{
-    groupId: string;
-    category: Category;
-  } | null>(null);
+  // The URL is the source of truth: Back/Forward move between views, selections
+  // and dialogs instead of leaving the application.
+  const [route, navigate] = useAppRoute();
+  const viewMode = route.view;
+  const selectedGroupId = route.groupId ?? null;
+  const settingsGroupId = route.settingsGroupId ?? null;
+  const isGroupSettingsOpen = !!settingsGroupId;
+  const creationContext = route.create ?? null;
+  const isModalOpen = !!(route.editCardId || route.create);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [pendingImport, setPendingImport] = useState<ExportPayload | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [lensesOpen, setLensesOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const lensesRef = useRef<HTMLDivElement>(null);
 
   const cards = useCardStore((state) => state.cards);
-  const getCard = useCardStore((state) => state.getCard);
   const resetCards = useCardStore((state) => state.resetToDefault);
-  
+  const groups = useGroupStore((state) => state.groups);
+
   const addGroup = useGroupStore((state) => state.addGroup);
   const resetGroups = useGroupStore((state) => state.resetToDefault);
 
   const { isDarkMode, toggleDarkMode } = useThemeStore();
 
+  const setViewMode = useCallback(
+    (view: AppView) => navigate({ view }),
+    [navigate]
+  );
+  const selectGroup = useCallback(
+    (groupId: string | null) =>
+      navigate({
+        ...route,
+        groupId: groupId ?? undefined,
+        editCardId: undefined,
+        create: undefined,
+        settingsGroupId: undefined,
+      }),
+    [navigate, route]
+  );
+
   const handleReset = useCallback(() => {
-    if (
-      window.confirm(
-        "Are you sure you want to reset all data to default? This will wipe your current changes.",
-      )
-    ) {
-      resetGroups();
-      resetCards();
-      setSelectedGroupId(null);
-    }
-  }, [resetGroups, resetCards]);
+    useConfirmStore.getState().open({
+      title: "Reset to sample data?",
+      description: "This replaces all groups, cards and connections with the sample organization.",
+      criticalityNote: "You can undo this change with Ctrl/Cmd+Z.",
+      confirmLabel: "Reset",
+      onConfirm: () => {
+        resetGroups();
+        resetCards();
+        navigate({ view: "modeller" });
+      },
+    });
+  }, [resetGroups, resetCards, navigate]);
 
-  const handleAddCard = useCallback((groupId: string, category: Category) => {
-    setCreationContext({ groupId, category });
-    setEditingCard(null);
-    setIsModalOpen(true);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) useHistoryStore.getState().redo();
+        else useHistoryStore.getState().undo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const handleEditCard = useCallback((card: { id: string; title: string }) => {
-    setCreationContext(null);
-    setEditingCard(card);
-    setIsModalOpen(true);
+  // Dismiss the Views menu on any outside click or Escape.
+  useEffect(() => {
+    if (!lensesOpen) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (lensesRef.current?.contains(event.target as Node)) return;
+      setLensesOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLensesOpen(false);
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [lensesOpen]);
+
+  const handleAddCard = useCallback(
+    (groupId: string, category: Category) =>
+      navigate({ ...route, create: { groupId, category }, editCardId: undefined }),
+    [navigate, route]
+  );
+
+  const handleEditCard = useCallback(
+    (card: { id: string; title: string }) =>
+      navigate({
+        ...route,
+        editCardId: card.id,
+        create: undefined,
+        // Close the graph details drawer so it cannot sit above the edit modal.
+        cardId: route.view === "graph" ? undefined : route.cardId,
+      }),
+    [navigate, route]
+  );
+
+  // Flow-lens actions: inspect in place, highlight in the graph, or edit explicitly.
+  const inspectCard = useCallback(
+    (card: Card) => navigate({ view: "modeller", groupId: card.groupId }),
+    [navigate]
+  );
+
+  const showInGraph = useCallback(
+    (card: Card) => navigate({ view: "graph", cardId: card.id }),
+    [navigate]
+  );
+
+  const selectGraphCard = useCallback(
+    (card: Card) => navigate({ ...route, cardId: card.id }),
+    [navigate, route]
+  );
+  const clearGraphSelection = useCallback(
+    () => navigate({ ...route, cardId: undefined }),
+    [navigate, route]
+  );
+  const traceFlow = useCallback(
+    (card: Card) => navigate({ view: "flow", cardId: card.id }),
+    [navigate]
+  );
+  const openCanvas = useCallback(
+    (card: Card) => navigate({ view: "cadence", cardId: card.id }),
+    [navigate]
+  );
+  const createConnection = useCallback((sourceId: string, targetId: string) => {
+    const result = useCardStore.getState().addConnection(
+      sourceId,
+      targetId,
+      ConnectionDirection.BIDIRECTIONAL,
+      ConnectionType.INFORMS
+    );
+    setNotice(
+      result.success
+        ? "Connection created (informs)"
+        : `Could not connect: ${result.error}`
+    );
   }, []);
 
-  const handleCloseModal = useCallback(() => {
-    setIsModalOpen(false);
-    setEditingCard(null);
-    setCreationContext(null);
-  }, []);
+  const toggleInList = <T,>(list: T[] | undefined, value: T): T[] | undefined => {
+    const next = new Set(list ?? []);
+    if (next.has(value)) next.delete(value);
+    else next.add(value);
+    return Array.from(next);
+  };
+  const toggleGroupCollapse = (groupId: string) =>
+    navigate({ ...route, collapsedGroupIds: toggleInList(route.collapsedGroupIds, groupId) });
 
-  const handleOpenGroupSettings = useCallback((groupId: string) => {
-    setSettingsGroupId(groupId);
-    setIsGroupSettingsOpen(true);
-  }, []);
+  const handleCloseModal = useCallback(
+    () => navigate({ ...route, editCardId: undefined, create: undefined }),
+    [navigate, route]
+  );
 
-  const handleCloseGroupSettings = useCallback(() => {
-    setIsGroupSettingsOpen(false);
-    setTimeout(() => setSettingsGroupId(null), 300);
-  }, []);
+  const handleOpenGroupSettings = useCallback(
+    (groupId: string) => navigate({ ...route, settingsGroupId: groupId }),
+    [navigate, route]
+  );
+
+  const handleCloseGroupSettings = useCallback(
+    () => navigate({ ...route, settingsGroupId: undefined }),
+    [navigate, route]
+  );
 
   const handleAddGroup = useCallback(
     (parentId?: string) => {
@@ -85,39 +232,116 @@ function App() {
         parentId,
         icon: "folder",
       });
-      setSettingsGroupId(newGroup.id);
-      setIsGroupSettingsOpen(true);
+      navigate({ ...route, settingsGroupId: newGroup.id });
     },
-    [addGroup],
+    [addGroup, navigate, route]
   );
 
-  const handleEditStructure = useCallback(() => {
-    setViewMode("structure");
-  }, []);
+  const handleEditStructure = useCallback(
+    () => navigate({ view: "structure" }),
+    [navigate]
+  );
 
-  const handleCloseStructure = useCallback(() => {
-    setViewMode("architect");
-  }, []);
+  const handleCloseStructure = useCallback(
+    () => navigate({ view: "modeller", groupId: route.groupId }),
+    [navigate, route]
+  );
 
-  const handleViewHierarchy = useCallback(() => {
-    setIsGroupSettingsOpen(false);
-    setViewMode("network");
-  }, []);
+  const handleViewHierarchy = useCallback(
+    () => navigate({ view: "graph" }),
+    [navigate]
+  );
 
-  const hasCards = cards.size > 0;
+  const searchResults = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (query.length < 2) return [];
+    const cardHits = Array.from(cards.values())
+      .filter(
+        (c) =>
+          c.title.toLowerCase().includes(query) ||
+          c.description?.toLowerCase().includes(query),
+      )
+      .slice(0, 6)
+      .map((c) => ({
+        kind: "card" as const,
+        id: c.id,
+        title: c.title,
+        subtitle: groups.get(c.groupId)?.name ?? "",
+        card: c,
+      }));
+    const groupHits = Array.from(groups.values())
+      .filter((g) => g.name.toLowerCase().includes(query))
+      .slice(0, 3)
+      .map((g) => ({
+        kind: "group" as const,
+        id: g.id,
+        title: g.name,
+        subtitle: "Group",
+      }));
+    return [...cardHits, ...groupHits];
+  }, [cards, groups, searchQuery]);
 
-  if (!hasCards) {
-    return (
-      <div className="w-screen h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center">
-          <h1 className="text-2xl font-semibold mb-2">SquadView</h1>
-          <p className="text-slate-500">Loading network data...</p>
-        </div>
-      </div>
-    );
-  }
+  const selectSearchResult = useCallback(
+    (result: (typeof searchResults)[number]) => {
+      setSearchQuery("");
+      setSearchFocused(false);
+      if (result.kind === "card") {
+        navigate({
+          view: "modeller",
+          groupId: result.card.groupId,
+          editCardId: result.card.id,
+        });
+      } else {
+        navigate({ view: "modeller", groupId: result.id });
+      }
+    },
+    [navigate]
+  );
 
-  const cardToEdit = editingCard ? (getCard(editingCard.id) ?? null) : null;
+  const handleImportFile = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+      const result = parseImport(await file.text());
+      if (!result.success) {
+        setNotice(`Import failed: ${result.error}`);
+        return;
+      }
+      setPendingImport(result.data);
+    },
+    []
+  );
+
+  const confirmImport = useCallback(() => {
+    if (!pendingImport) return;
+    applyImport(pendingImport);
+    setPendingImport(null);
+    navigate({ view: "modeller" });
+    setNotice("Data imported successfully");
+  }, [pendingImport, navigate]);
+
+  const applyPayload = useCallback(
+    (payload: ExportPayload) => {
+      applyImport(payload);
+      setTemplatesOpen(false);
+      setBulkOpen(false);
+      navigate({ view: "modeller" });
+      setNotice("Template or imported model applied");
+    },
+    [navigate]
+  );
+
+  // Auto-dismiss the import notice.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  // An empty workspace is a valid state: the views handle zero cards and the
+  // user can still create the first card from a group's detail panel.
+  const cardToEdit = route.editCardId ? cards.get(route.editCardId) ?? null : null;
 
   return (
     <div
@@ -141,9 +365,9 @@ function App() {
           {/* Navigation - Segmented Control */}
           <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl h-10">
             <button
-              onClick={() => setViewMode("architect")}
+              onClick={() => setViewMode("modeller")}
               className={`flex items-center gap-2 px-4 rounded-lg text-sm font-bold transition-all ${
-                viewMode === "architect"
+                viewMode === "modeller"
                   ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
                   : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
@@ -152,9 +376,9 @@ function App() {
               <span>Modeller</span>
             </button>
             <button
-              onClick={() => setViewMode("network")}
+              onClick={() => setViewMode("graph")}
               className={`flex items-center gap-2 px-4 rounded-lg text-sm font-bold transition-all ${
-                viewMode === "network"
+                viewMode === "graph"
                   ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
                   : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
               }`}
@@ -163,27 +387,143 @@ function App() {
               <span>Graph</span>
             </button>
           </div>
+
+          {/* Additional views */}
+          <div className="relative" ref={lensesRef}>
+            <button
+              onClick={() => setLensesOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={lensesOpen}
+              title="Switch view"
+              className={`flex items-center gap-2 rounded-lg px-3 h-10 text-sm font-bold transition-all ${
+                ["flow", "matrix", "cadence"].includes(viewMode)
+                  ? "bg-primary text-white"
+                  : "bg-slate-100 text-slate-500 hover:text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              }`}
+            >
+              <span className="material-icons text-lg">dashboard</span>
+              <span>Views</span>
+              <span
+                className={`material-icons text-base transition-transform ${
+                  lensesOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              >
+                expand_more
+              </span>
+            </button>
+            {lensesOpen && (
+              <div
+                role="menu"
+                className="absolute top-full left-0 z-[60] mt-1 w-72 rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-800"
+              >
+                {([
+                  [
+                    "flow",
+                    "account_tree",
+                    "Flow",
+                    "Trace demand through teams and boards",
+                  ],
+                  [
+                    "matrix",
+                    "grid_view",
+                    "Matrix",
+                    "Compare groups against card categories",
+                  ],
+                  [
+                    "cadence",
+                    "calendar_month",
+                    "Cadence",
+                    "See rituals by frequency and their briefs",
+                  ],
+                ] as const).map(([mode, icon, label, description]) => (
+                  <button
+                    key={mode}
+                    role="menuitem"
+                    onClick={() => {
+                      setViewMode(mode);
+                      setLensesOpen(false);
+                    }}
+                    className="flex w-full items-start gap-2 rounded px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-700"
+                  >
+                    <span className="material-icons mt-0.5 text-base text-slate-400">
+                      {icon}
+                    </span>
+                    <span className="flex flex-col">
+                      <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                        {label}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {description}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right side - Search and Actions */}
         <div className="flex flex-1 justify-end gap-6 items-center">
           {/* Search */}
-          <label className="flex flex-col min-w-40 h-10 max-w-64">
-            <div className="flex w-full flex-1 items-stretch rounded-lg h-full bg-slate-100 dark:bg-slate-800">
+          <div className="relative w-64">
+            <div className="flex w-full items-stretch rounded-lg h-10 bg-slate-100 dark:bg-slate-800">
               <div className="text-slate-500 flex items-center justify-center pl-4">
                 <span className="material-icons text-xl">search</span>
               </div>
               <input
-                className="flex w-full min-w-0 flex-1 border-none bg-transparent focus:ring-0 text-sm px-3"
+                aria-label="Search groups or cards"
+                className="flex w-full min-w-0 flex-1 border-none bg-transparent focus:ring-0 text-sm px-3 outline-none"
                 placeholder="Search groups or cards..."
-                value=""
-                readOnly
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
               />
             </div>
-          </label>
+            {searchFocused && searchResults.length > 0 && (
+              <div className="absolute top-full right-0 z-[60] mt-1 w-80 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-800">
+                {searchResults.map((result) => (
+                  <button
+                    key={`${result.kind}-${result.id}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => selectSearchResult(result)}
+                    className="flex w-full items-center gap-3 rounded px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-700"
+                  >
+                    <span className="material-icons text-sm text-slate-400">
+                      {result.kind === "card" ? "description" : "folder"}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                        {result.title}
+                      </span>
+                      <span className="block truncate text-[11px] text-slate-500">
+                        {result.subtitle}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Actions */}
           <div className="flex gap-1 items-center">
+            <button
+              onClick={() => useHistoryStore.getState().undo()}
+              title="Undo (Ctrl/Cmd+Z)"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <span className="material-icons text-[22px]">undo</span>
+            </button>
+            <button
+              onClick={() => useHistoryStore.getState().redo()}
+              title="Redo (Ctrl/Cmd+Shift+Z)"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <span className="material-icons text-[22px]">redo</span>
+            </button>
             <button
               onClick={toggleDarkMode}
               className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
@@ -196,6 +536,41 @@ function App() {
               </span>
             </button>
             <button
+              onClick={() => downloadData()}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+              title="Export data to JSON"
+            >
+              <span className="material-icons text-[22px]">download</span>
+            </button>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+              title="Import data from JSON"
+            >
+              <span className="material-icons text-[22px]">upload</span>
+            </button>
+            <button
+              onClick={() => setBulkOpen(true)}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+              title="Bulk import (CSV / Jira / Azure DevOps)"
+            >
+              <span className="material-icons text-[22px]">upload_file</span>
+            </button>
+            <button
+              onClick={() => setTemplatesOpen(true)}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+              title="Start from a template"
+            >
+              <span className="material-icons text-[22px]">auto_awesome</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={handleImportFile}
+            />
+            <button
               onClick={handleReset}
               className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
               title="Reset to default"
@@ -206,38 +581,86 @@ function App() {
         </div>
       </header>
 
+      {/* Views and modals share a boundary: the imperative graph code is the
+          most crash-prone part of the app and must not blank-screen it. */}
+      <ErrorBoundary>
       {/* Main Content Area */}
       <main className="flex-1 overflow-hidden relative">
-        {viewMode === "architect" ? (
+       <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500">Loading view…</div>}>
+        {viewMode === "modeller" && (
           <ArchitectView
             onAddCard={handleAddCard}
             onEditCard={handleEditCard}
             onEditGroup={handleOpenGroupSettings}
             onEditStructure={handleEditStructure}
             selectedGroupId={selectedGroupId}
-            onSelectGroup={setSelectedGroupId}
+            onSelectGroup={selectGroup}
           />
-        ) : viewMode === "network" ? (
-          <NetworkView
-            onNodeClick={handleEditCard}
-            editingCardId={editingCard?.id}
-            onEditStructure={handleEditStructure}
-            selectedGroupId={selectedGroupId}
-            onSelectGroup={setSelectedGroupId}
+        )}
+        {viewMode === "graph" && (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                Loading graph…
+              </div>
+            }
+          >
+            <NetworkView
+              editingCardId={route.editCardId}
+              selectedCardId={route.cardId}
+              onSelectCard={selectGraphCard}
+              onClearSelection={clearGraphSelection}
+              onInspectCard={inspectCard}
+              onTraceFlow={traceFlow}
+              onOpenCanvas={openCanvas}
+              onEditCard={handleEditCard}
+              onCreateConnection={createConnection}
+              onToggleGroup={toggleGroupCollapse}
+              filters={{
+                hiddenCategories: route.hiddenCategories,
+                hiddenTypes: route.hiddenTypes,
+                hiddenRelations: route.hiddenRelations,
+                collapsedGroupIds: route.collapsedGroupIds,
+                focusCardId: route.focusCardId,
+              }}
+              onEditStructure={handleEditStructure}
+              selectedGroupId={selectedGroupId}
+              onSelectGroup={selectGroup}
+            />
+          </Suspense>
+        )}
+        {viewMode === "flow" && (
+          <FlowLens
+            selectedCardId={route.cardId}
+            onSelectDemand={(card) => navigate({ ...route, cardId: card.id })}
+            onInspectCard={inspectCard}
+            onShowInGraph={showInGraph}
+            onEditCard={handleEditCard}
           />
-        ) : (
+        )}
+        {viewMode === "matrix" && (
+          <MatrixLens onEditCard={handleEditCard} onAddCard={handleAddCard} />
+        )}
+        {viewMode === "cadence" && (
+          <CadenceLens
+            selectedCardId={route.cardId}
+            onSelectRitual={(card) => navigate({ ...route, cardId: card.id })}
+            onClearSelection={() => navigate({ view: "cadence" })}
+          />
+        )}
+        {viewMode === "structure" && (
           <HierarchyArchitect
             onClose={handleCloseStructure}
             onEditGroup={handleOpenGroupSettings}
             onAddGroup={handleAddGroup}
           />
         )}
+       </Suspense>
       </main>
 
       {/* Modals */}
-      <ErrorBoundary>
         <ObjectModal
-          key={editingCard?.id ?? creationContext?.groupId ?? "new"}
+          key={route.editCardId ?? creationContext?.groupId ?? "new"}
           isOpen={isModalOpen}
           onClose={handleCloseModal}
           groupId={creationContext?.groupId}
@@ -246,13 +669,74 @@ function App() {
         />
         {settingsGroupId && (
           <GroupSettingsPage
+            key={settingsGroupId}
             isOpen={isGroupSettingsOpen}
             groupId={settingsGroupId}
             onClose={handleCloseGroupSettings}
             onViewHierarchy={handleViewHierarchy}
           />
         )}
+        <Suspense fallback={null}>
+          <TemplatePicker
+            isOpen={templatesOpen}
+            onClose={() => setTemplatesOpen(false)}
+            onApply={applyPayload}
+          />
+          <BulkImport
+            isOpen={bulkOpen}
+            onClose={() => setBulkOpen(false)}
+            onApply={applyPayload}
+          />
+        </Suspense>
       </ErrorBoundary>
+
+      {/* Import confirmation */}
+      {pendingImport && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm import"
+            className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl dark:bg-slate-900"
+          >
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Replace current data?
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              This will replace {pendingImport.groups.length} groups,{" "}
+              {pendingImport.cards.length} cards and{" "}
+              {pendingImport.connections.length} connections with the imported
+              data. Export first if you want a backup.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setPendingImport(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmImport}
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white"
+              >
+                Import
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transient notice */}
+      {notice && (
+        <div
+          role="status"
+          className="fixed bottom-6 right-6 z-[80] rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          {notice}
+        </div>
+      )}
+
+      <ConfirmDialog />
     </div>
   );
 }

@@ -9,8 +9,9 @@
         "testStrategy": "1. **Build Verification:** Run `npm run build` to ensure the TypeScript project compiles without errors. \n2. **Type Validation:** Manually inspect the generated type definition files or use `tsc --noEmit` to confirm the data models align strictly with the PRD. \n3. **Runtime Verification:** Launch the development server (`npm run dev`). Verify that the basic application shell renders the header correctly. Check the browser console for any setup-related errors. Navigate between the `/architect` and `/network` routes to confirm routing is functional.",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
-        "subtasks": []
+        "status": "cancelled",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:29:07.149Z"
       },
       {
         "id": "24",
@@ -20,8 +21,9 @@
         "testStrategy": "Verify that the project compiles without TypeScript errors. Check that all interfaces and enums correctly match the specifications in PRD section 6.1. Ensure all required dependencies are listed in `package.json`.",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
-        "subtasks": []
+        "status": "cancelled",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:29:09.614Z"
       },
       {
         "id": "25",
@@ -33,8 +35,9 @@
         "dependencies": [
           "24"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "cancelled",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:50:44.360Z"
       },
       {
         "id": "26",
@@ -46,8 +49,9 @@
         "dependencies": [
           "24"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.537Z"
       },
       {
         "id": "27",
@@ -60,8 +64,9 @@
           "25",
           "26"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.642Z"
       },
       {
         "id": "28",
@@ -73,8 +78,9 @@
         "dependencies": [
           "27"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.646Z"
       },
       {
         "id": "29",
@@ -86,8 +92,9 @@
         "dependencies": [
           "28"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.647Z"
       },
       {
         "id": "30",
@@ -99,8 +106,9 @@
         "dependencies": [
           "25"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.648Z"
       },
       {
         "id": "31",
@@ -112,8 +120,9 @@
         "dependencies": [
           "30"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.649Z"
       },
       {
         "id": "32",
@@ -125,8 +134,9 @@
         "dependencies": [
           "31"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.650Z"
       },
       {
         "id": "33",
@@ -139,8 +149,9 @@
           "26",
           "30"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T03:28:49.651Z"
       },
       {
         "id": "34",
@@ -153,52 +164,52 @@
         "status": "done",
         "subtasks": [
           {
-            "id": 34.1,
+            "id": 1,
             "title": "Update Type Definitions for Groups",
             "description": "Create new Group interface with parentId and order fields. Update Card and other related types to use groupId instead of tierId.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 34.2,
+            "id": 2,
             "title": "Create Group Management Store",
             "description": "Implement useGroupStore with Zustand including CRUD operations, parent management, and group hierarchy computation.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 34.3,
+            "id": 3,
             "title": "Create Group Management UI Components",
             "description": "Build GroupManager, GroupList, GroupForm, and GroupItem components for managing groups in the UI.",
             "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 34.4,
+            "id": 4,
             "title": "Update ArchitectView for Groups",
             "description": "Replace tier-based columns with group-based columns while maintaining the same layout structure.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 34.5,
+            "id": 5,
             "title": "Update NetworkView for Hierarchical Groups",
             "description": "Implement nested sub-group rendering in Network View with parent-child visual relationships and non-overlapping logic.",
             "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 34.6,
+            "id": 6,
             "title": "Data Migration and Backward Compatibility",
             "description": "Create migration utilities to convert tierIds to groupIds and ensure existing data works with new system.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 34.7,
+            "id": 7,
             "title": "Update All Components and Clean Up",
             "description": "Update all remaining components that reference tiers, update legends, and remove deprecated tier code.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           }
         ],
@@ -217,42 +228,484 @@
         "status": "done",
         "subtasks": [
           {
-            "id": 35.1,
+            "id": 1,
             "title": "Create hierarchical group boundary calculation",
             "description": "Implement logic to calculate parent boundaries that encompass child groups and their nodes.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 35.2,
+            "id": 2,
             "title": "Update D3 rendering for nested groups",
             "description": "Modify the D3 visualization to render child groups as nested SVG elements within parent groups.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 35.3,
+            "id": 3,
             "title": "Implement visual hierarchy styling",
             "description": "Add visual indicators (indentation, borders, colors) to distinguish parent vs child groups.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           },
           {
-            "id": 35.4,
+            "id": 4,
             "title": "Update force simulation for nested boundaries",
             "description": "Adjust the physics simulation to keep child nodes within parent group boundaries.",
-            "status": "pending",
+            "status": "done",
             "parentId": "undefined"
           }
         ],
         "updatedAt": "2026-02-02T04:08:55.187Z"
+      },
+      {
+        "id": "36",
+        "title": "Fix persistence and data-integrity bugs in stores",
+        "description": "cardStore, groupStore and themeStore have correctness bugs around localStorage persistence.",
+        "details": "1. cardStore.hydrate (cardStore.ts L315-318) does not revive createdAt/updatedAt from ISO strings, so after reload Card.createdAt is a string despite the Date typing; groupStore.hydrate does this correctly - make both consistent. 2. groupStore never persists on first load (squadview-groups is absent until the first edit), so squadview-data can reference groups that do not exist in storage - call persist() after creating defaults. 3. themeStore.ts L58 parses localStorage JSON unguarded; a corrupt value crashes app startup. 4. App.tsx L109-118 returns a fake permanent Loading-network-data screen when cards.size === 0 - deleting all cards bricks the app; implement a real empty state. 5. cardStore.ts L401 uses a window.location.href.includes(__vitest__) hack while groupStore hydrates unconditionally in tests - unify initialization. 6. reorderCards (cardStore.ts L206-219) forges updatedAt and is never called; either implement real persisted ordering or remove it, since getCardsByCategory sorts alphabetically anyway. 7. Replace Date.now-based generateId with crypto.randomUUID in both stores.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:04:38.841Z"
+      },
+      {
+        "id": "37",
+        "title": "Make group deletion cascade-safe in groupStore",
+        "description": "Deleting a group leaves ghost groups and does not clean up cards reliably.",
+        "details": "1. groupStore.deleteGroup (groupStore.ts L259-289) only deletes direct children; grandchildren survive with a dangling parentId and pollute OrganizationSummary and localStorage forever. Make the delete branch truly recursive: collect all descendants first, delete their cards via deleteCardsByGroup, then remove groups in one set() transaction. 2. GroupSettingsPage.handleDelete (L319-350) manually pre-sweeps descendant cards from the UI - move that responsibility into the store so every caller gets the same semantics. 3. setParentGroup and moveGroupToParent report failure only via console.error (L305, L442, L448) - surface failures to the UI (return Result types as per AGENTS.md). 4. DEFAULT_GROUPS (L15-34) is a stale STRATEGIC/PORTFOLIO/TEAM competitor to createDefaultGroups - delete it.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:04:38.843Z"
+      },
+      {
+        "id": "38",
+        "title": "Fix ObjectModal form submission, per-keystroke store writes, and modal a11y",
+        "description": "The card editor form is incorrect HTML and re-renders the whole app on every keystroke.",
+        "details": "1. ObjectModal.tsx L350-377: the form has no onSubmit and the Save button lives outside it; pressing Enter in the single Object Name input triggers native GET form submission and a full page reload, losing view state. Add onSubmit={handleSubmit} to the form and make Save type=submit. 2. L494-504: connection description writes to the card store on every keystroke, re-rendering all subscribers - keep it in local state and commit on blur/save. 3. L220 groupId! silently creates a card with undefined groupId when invoked with neither card nor groupId - validate. 4. L59-68 useCardStore()/useGroupStore() without selectors re-render the modal on every store change - use narrow selectors. 5. a11y: add role=dialog, aria-modal, focus trap and Escape handling. 6. Unify the three dropdown implementations (L452-483 one is clipped by max-h scroll, others use portals; fixed positioning adds window.scrollY incorrectly at L97-99 and GroupSettingsPage L710-711).",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:08:28.241Z"
+      },
+      {
+        "id": "39",
+        "title": "Fix WebColaView rendering bugs (dashed borders, stroke resets, layout restarts)",
+        "description": "The graph view has four rendering bugs that visibly degrade it.",
+        "details": "1. WebColaView.tsx L438 uses the invalid attribute stroke-solid=8,4 (comment says dashed border) - use stroke-dasharray so group dashed borders actually render. 2. mouseleave (L839-843) and the editing effect (L1050-1055) reset every node stroke to #fff, permanently destroying the category-colored borders set at L581-587 after the first hover - restore the original per-node category stroke instead. 3. layoutKey (L246-271) includes isDarkMode and card titles, so toggling dark mode or renaming a card tears down the SVG and re-randomizes all positions (contradicting the comment at L1025); split theme restyling into a separate effect that does not restart the layout, and stop including titles. 4. Dead layout code: per-link length at L179 and linkDistance accessor at L400-403 are overwritten by symmetricDiffLinkLengths at L418 (verified against webcola source) - remove the misleading dead code. 5. Resize handler (L1060-1068) updates SVG attrs but never updates d3cola.size - add a ResizeObserver. 6. L765-768 uses drag as any twice with eslint-disables - type it properly.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:32:36.511Z"
+      },
+      {
+        "id": "40",
+        "title": "Fix networkMetrics to treat bidirectional/neutral connections as undirected",
+        "description": "All network metrics are computed on a directed graph even though most connections are bidirectional, so clustering, avg path and criticality misrepresent the org topology.",
+        "details": "1. networkMetrics.ts buildAdjacencyList (L30-35) only adds source to target; for BIDIRECTIONAL and NEUTRAL connections add both directions (keep directed edges one-way). 2. BFS at L120 uses queue.shift - O(n squared); use an index cursor. 3. calculateAvgPath (L144) averages only reachable pairs for disconnected graphs while calculateCriticality flags disconnection as Critical - make them agree. 4. L193-195: a 1-2 card org reports Volatile - handle trivially small graphs. 5. Fix the edge key [a,b].sort().join(-) collision risk (IDs containing hyphens) here and in NetworkDynamicsPanel L61 - use JSON.stringify([a,b].sort()).",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:08:28.243Z"
+      },
+      {
+        "id": "41",
+        "title": "Integrate NetworkDynamicsPanel into NetworkView",
+        "description": "The PRD requires a live network metrics panel; the component was built (330 lines + networkMetrics util) but is imported by nothing and never rendered.",
+        "details": "1. Mount NetworkDynamicsPanel in NetworkView/WebColaView per PRD section 5.4 (bottom-left overlay, NETWORK DYNAMICS title, REAL-TIME badge). 2. Fix its hardcoded light-mode inline styles (L73, L91, L99) - restyle with Tailwind dark: classes to match the app. 3. Fix Infinity bar rendering (L216/L237: avgPath renders the infinity glyph but the bar computes 100 percent). 4. If the team decides to cut this feature instead, delete NetworkDynamicsPanel and networkMetrics together and record the decision in the PRD - do not leave it orphaned.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "40"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:32:36.512Z"
+      },
+      {
+        "id": "42",
+        "title": "Purge dead code and unused dependencies",
+        "description": "An entire second editor implementation and five unused multi-MB graph libraries ship in the bundle.",
+        "details": "Remove after verifying zero imports: 1. CardDrawer.tsx (557 lines) - a full competing editor never mounted; ObjectModal does the same job. 2. Runtime deps unused anywhere: cytoscape, cytoscape-cola, cytoscape-cose-bilkent, cytoscape-elk, elkjs, @dnd-kit/sortable, @dnd-kit/utilities; plus stub files src/types/cytoscape-*.d.ts and @types/webcola (which also belongs in devDependencies, not dependencies). 3. migration.ts - dead, never imported, and writes mixed-shape data back into the legacy key if ever run; the tier-to-group migration already happened in the data model. 4. Dead store exports: cardStore isLoading/error state, groupStore getGroupLevel/getGroupByName/getGroupTree. 5. Dead constants: TIER_COLORS, CARD_TYPE_COLORS, CATEGORIES, LAYOUT_CONSTANTS.MIN_EDGE_LENGTH and D3_FORCE_DISTANCE, unused CATEGORY_COLORS subfields (only primary is consumed). 6. Dead UI: GroupManager fallback branch in ArchitectView (L110-119, L166-174 - App always passes onEditGroup), Card.tsx unreachable fallbacks (L15/L27/L47/L59) and never-passed isDragTarget prop, Card.tsx slice(0,5) cap. 7. Files: src/App.css (template leftover), src/assets/react.svg, ~90 lines of dead CSS in index.css (.tier-label*, .dep-path*, .connection-line etc.), duplicate font loading (index.css L1-3 + index.html), firebase-debug.log at repo root. 8. Decide NetworkDynamicsPanel/networkStore separately (see metrics tasks) - networkStore is the intended persistence layer for node positions.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:37:16.253Z"
+      },
+      {
+        "id": "43",
+        "title": "Reduce graph re-renders and WebCola tick overhead",
+        "description": "The app re-renders globally on small edits and the force layout does 12x redundant DOM work per link per tick.",
+        "details": "1. updateLinks (WebColaView.tsx L886-978) computes getIntersect 12 times per link per tick (2 per attribute x 6 attributes) and getBBox per description label per tick, x300 synchronous iterations via d3cola.start(200,50,50) - compute intersection points once per link per tick and cache label boxes; consider requestAnimationFrame batching instead of a fully synchronous start. 2. O(n squared) group lookups: L224 allGroups.find inside forEach; L432/L440/L472/L491 Array.from(groupsMap.values()).find inside D3 accessors - use groupsMap.get(id). 3. Whole-store subscriptions re-render on every change: ObjectModal L59-68, GroupSettingsPage L248/L251, HierarchyNode L41, GroupManager components, App.tsx L37 - use narrow zustand selectors. 4. OrganizationSummary L18-31/L68: O(groups x cards) stats and groups.find inside map - precompute a Map. 5. Persist node positions using the currently-unused networkStore (zustand persist middleware, squadview-network-storage) so relayouts stop discarding user-dragged positions.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:32:36.513Z"
+      },
+      {
+        "id": "44",
+        "title": "Fix Modeller view issues: category color drift, dnd payload parsing, GroupSettingsPage form bugs",
+        "description": "The same category renders in different colors across views, drag-drop parsing mis-resolves IDs, and the group settings form silently discards input.",
+        "details": "1. Color system drift: Card.tsx colors borders via tailwind category-* classes (tailwind.config.js) while WebColaView uses CATEGORY_COLORS hex in constants/index.ts, and they disagree per category (TEAMS_UNITS: #14b8a6 teal vs #8b5cf6 purple; RITUALS: #ec4899 vs #3b82f6). Make constants/index.ts the single source of truth and generate tailwind colors from it (or vice versa). 2. ArchitectView L74-94: overId.startsWith(group.id) resolves to the first matching group in Map order - group-a matches group-abc-category; category is then derived by string replace. Pass a structured payload via dnd-kit data instead of the string protocol. 3. GroupSettingsPage: Group Type (L257/L294-300/L443-460) is never initialized from the group and never saved - load it or remove the fake field. 4. GroupSettingsPage stale-form race: state seeded once (L253-259), component not keyed by groupId, and App clears settingsGroupId after 300ms (App.tsx L74-77) - reopening another group in that window shows the previous group while saving to the new id; key the component by groupId (ObjectModal already does this correctly at App.tsx L240). 5. AVAILABLE_ICONS (L14-218) has duplicate ids producing duplicate React keys (casino, tune x3) - dedupe and move the 204-line list to constants. 6. Unify delete-confirmation wording (three different window.confirm texts) and replace window.confirm with styled dialogs to match the UI.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:18:31.754Z"
+      },
+      {
+        "id": "45",
+        "title": "Code-split the NetworkView to shrink the initial bundle",
+        "description": "Production build is a single 718KB JS chunk (227KB gzip) and Vite warns; the heavy graph stack loads even for users who never open the Graph view.",
+        "details": "1. Lazy-load the network view: React.lazy(() => import(...)) for NetworkView/WebColaView in App.tsx with a Suspense fallback, so d3+webcola land in a separate chunk. 2. Optionally set build.rollupOptions.output.manualChunks to isolate vendor graph libs. 3. Re-measure with npm run build and record before/after initial chunk sizes. 4. Also update the 10-month-old caniuse-lite browserslist data (npx update-browserslist-db@latest).",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:32:36.514Z"
+      },
+      {
+        "id": "46",
+        "title": "Expand test coverage beyond cardStore",
+        "description": "The entire app has one test file (8 tests, cardStore only); the most complex logic - group hierarchy operations and network metrics - is untested.",
+        "details": "1. groupStore tests: add/update/delete, recursive cascade delete (catches the orphan bug), moveGroupToParent order renumbering, isDescendantOf cycle prevention, hydrate round-trip. 2. networkMetrics tests: undirected adjacency, clustering, avgPath on disconnected graphs, criticality thresholds. 3. Component smoke tests with React Testing Library (already a devDependency, unused): ArchitectView renders groups/cards from a seeded store, ObjectModal creates a card, ErrorBoundary catches. 4. Fix the localStorage mock (src/test/setup.ts): vi.fn() stubs return undefined where real localStorage returns null - use a faithful Map-backed implementation so hydrate paths are actually exercised. 5. Update cardStore.spec.ts fixtures still using legacy groupId tier-strategic.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:39:17.355Z"
+      },
+      {
+        "id": "47",
+        "title": "Replace template README and refresh the stale PRD",
+        "description": "README.md is the untouched Vite template; the PRD describes a product the app has evolved away from.",
+        "details": "1. Write a real README: what SquadView is, the two views (Modeller and Graph), data model (Groups/Cards/Connections), localStorage persistence, dev commands, architecture map, screenshots. 2. PRD (.taskmaster/docs/prd.txt) has drifted from reality: the app boots into an Enterprise Manager department explorer with Organization Summary sidebar, not the PRD 3x4 matrix; user-defined hierarchical Groups replaced the fixed Strategic/Portfolio/Team tiers; connections use a single record with a direction enum instead of the PRD two-record inverse pairs; five categories exist, not four; CardType has both WORK and WORK_ITEM. Update the PRD to document the product as built, and mark unbuilt sections explicitly (see the PRD parity task) rather than presenting them as specs. 3. Also update AGENTS.md Tech Stack section (react-force-graph, cytoscape, Redux mentions do not match reality).",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:44:44.838Z"
+      },
+      {
+        "id": "48",
+        "title": "PRD parity triage: implement or cut the unbuilt features",
+        "description": "Several PRD MVP items were never built or exist only as dead types; decide deliberately instead of leaving them half-alive.",
+        "details": "For each item, decide implement vs cut, then either build it or remove the dead code and update the PRD: 1. LOOSE/TENSE force scale toggle (ForceScale type exists, used nowhere). 2. Four network visualization modes - NATURAL_FLOW, STRATEGIC_CLUSTERS, PORTFOLIO_GROUPS, EXECUTION_DENSITY (NetworkViewMode type unused). 3. SYSTEM LIVE indicator from the PRD header spec (absent from the UI; there is no realtime system to indicate). 4. Connection type and strength fields (ConnectionType/ConnectionStrength enums; sample data has none; UI exposes direction and description only). 5. Type-specific metadata: members, teamType, attendees, demandType are in CardMetadata but sample data uses empty metadata and most fields are unedited in the UI. 6. Header search (App.tsx L176-181 value empty + readOnly). 7. react-router-based routes (currently local state switching; deep links and browser back button do not work).",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "low",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:43:48.299Z"
+      },
+      {
+        "id": "49",
+        "title": "Upgrade outdated dependencies",
+        "description": "Dependencies are 9+ months behind; several majors are available.",
+        "details": "Staged rollout with npm run build + test + typecheck after each stage: 1. Safe stage: patch/minor updates within semver (npm outdated shows react 19.3, zustand 5.1, immer 11.2, typescript-eslint 8.74, d3 7.9.2, vitest 4.1, eslint 9.39 etc.). 2. Major stage, one at a time with verification: eslint 10, vite 8, vitest 5, @vitejs/plugin-react 6, tailwindcss 4 (breaking config migration - the app uses the JS config with darkMode class strategy), typescript 7 assessment, globals 17. 3. Remove the dependency-reduction wins first (see the purge task) so the upgrade surface is smaller. Record any pinned blockers in the task details.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "low",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T13:20:31.717Z"
+      },
+      {
+        "id": "50",
+        "title": "Refactor oversized components and structural cleanup",
+        "description": "Three files exceed 700 lines and several structural patterns are duplicated across the codebase.",
+        "details": "1. Split for maintainability: WebColaView.tsx (1103 lines) into layout-building, rendering, and interaction modules; ObjectModal.tsx (760) into form sections and the three dropdown components; GroupSettingsPage.tsx (751) into form, icon picker, and delete-confirm modules. 2. ErrorBoundary currently wraps only the modals (App.tsx L238-255) while the imperative D3/webcola code - the most crash-prone code in the app - is unprotected; move the boundary to wrap the main views, and make the retry actually remount children (key reset). 3. buildTree exists three times: HierarchyArchitect L210-228, OrganizationTree L100-118, groupStore.getGroupHierarchy L336-349 - extract one shared utility. 4. COLORS duplicated between NetworkView.tsx L6-13 and WebColaView. 5. a11y pass: SVG nodes and tree rows have no keyboard access; clickable td/th in TeamDetailsPanel lack button semantics and aria-sort; add focus handling for the two main views. 6. Magic numbers in WebColaView (180x80 nodes, seed positions L162-163, paddings) and HierarchyArchitect (48/24/36/72) - name them.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "low",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T04:50:44.366Z"
+      },
+      {
+        "id": "51",
+        "title": "Local-first data portability: JSON export/import",
+        "description": "With localStorage-only persistence, users need a way to back up and move their model between browsers/machines.",
+        "details": "1. Add Export action in the header: serialize groups, cards, connections, node positions and theme to a versioned JSON file download (use Blob + anchor). 2. Add Import action: file input that validates the schema (arrays/shapes, no self-loops, group references resolve), then replaces store state via hydrate-like setters and persists. 3. Show a confirm dialog before replacing existing data and a success/error toast. 4. Guard against malformed files (try/catch, shape validation) and schema version mismatches. 5. Add tests for round-trip export/import and rejection of invalid data.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T12:53:31.681Z"
+      },
+      {
+        "id": "52",
+        "title": "Type-specific card editor (capture how work is organized)",
+        "description": "Make the 'work' half of the model capturable: ObjectModal currently creates an empty metadata object for every card.",
+        "details": "1. src/types/index.ts CardMetadata already defines members, teamType (STREAM_ALIGNED/ENABLING/PLATFORM/COMPLICATED_SUBSYSTEM), frequency, attendees, demandType and originGroupId, but ObjectModal.tsx writes const metadata: CardMetadata = {} for every new card. 2. Add type-specific form sections in ObjectModal based on selected category/type: TEAM -> members + teamType; RITUAL -> frequency + attendees; DEMAND -> demandType + origin group; WORK/WORK_ITEM -> board type, status, WIP limit (extend CardMetadata with boardType, status, wipLimit). 3. Preserve existing metadata on edit (currently updateCard only sets title/description/category). 4. Display metadata in TeamDetailsPanel rows, Card tooltips and the Graph node detail/label. 5. Update SAMPLE_DATA so several cards demonstrate realistic metadata. 6. Add tests that create each card type with metadata and round-trip through persist/hydrate.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.820Z"
+      },
+      {
+        "id": "53",
+        "title": "Typed relationship vocabulary with inverse semantics",
+        "description": "Connections are generic today; make them read as meaningful governance and work relationships.",
+        "details": "1. ConnectionType (MANAGES/HOSTS/INFORMS/DEPENDS_ON) and ConnectionDirection exist in types/index.ts and the ObjectModal now exposes type/strength, but the UI does not guide or validate semantics. 2. Add category-aware type suggestions when creating a connection (demand->team = INFORMS, team->board = DEPENDS_ON, ritual->team = HOSTS/MANAGES, etc.). 3. Display inverse labels automatically from the perspective of the card being viewed (manages / managed by, informs / informed by, depends on / required by, hosts / hosted by). 4. Warn (not block) on unusual pairings and validate against self-loops and duplicate pairs (cardStore.addConnection already enforces both). 5. Include relationship type/strength in the graph tooltip and in the planned flow lens. 6. Tests for inverse label mapping and suggestion rules.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.822Z"
+      },
+      {
+        "id": "54",
+        "title": "Flow lens: trace a demand end-to-end through teams, rituals and boards",
+        "description": "Add a view that answers 'how does this demand get satisfied?' by following typed connections downstream and upstream.",
+        "details": "1. Add a 'Flow' lens alongside Modeller/Graph (App.tsx ViewMode) or a panel within Modeller. 2. Pick a source-of-demand card, then walk CONNECTIONS by type to show a readable chain: demand -> owning team -> coordinating ritual -> delivery board, plus the reverse upstream path. 3. Guard against cycles with a visited set; show cards with no downstream path explicitly as 'unmet demand'. 4. Render the chain as a linear sequence with category icons/colors (CATEGORY_ICONS, CATEGORY_DISPLAY_COLORS) and connection descriptions from the connections map. 5. Clicking a step selects that group/card in the Modeller; a 'show in graph' action highlights the same subgraph in WebColaView. 6. Uses the metadata captured in task 52 (teamType, frequency, boardType) to annotate each step. 7. Tests for path walking, cycle safety and unmet-demand detection.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "52",
+          "53"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.824Z"
+      },
+      {
+        "id": "55",
+        "title": "Model health and coverage report",
+        "description": "Turn the diagram into an advisor: surface concrete gaps in the organizational model.",
+        "details": "1. Create src/utils/modelHealth.ts with a pure function over cards, connections and groups returning a list of findings with severity, message and related card/group ids. 2. Rules: demand with no receiving team; team with no demand source; ritual without attendees or frequency; board not fed by a team; orphan card (group missing); duplicate card titles (currently break title-based relationship seeding); hierarchy cycles; connection self-loops if any exist in stored data. 3. Render a Model Health panel (e.g. in OrganizationSummary or a dedicated view) listing clickable findings that select the offending card/group; show a green 'model complete' state when there are none. 4. Reuse the finding list in the impact preview task and in the ritual canvas (missing attendees). 5. Tests for every rule including clean-model case.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "52"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.826Z"
+      },
+      {
+        "id": "56",
+        "title": "Ritual cadence lens with Flight Levels Activity Canvas details",
+        "description": "Turn rituals from labels into governance infrastructure: a time-based lens plus a structured activity canvas for each ritual.",
+        "details": "1. Extend CardMetadata (src/types/index.ts) with ritual canvas fields: purpose (Why are we doing this activity?), outcome (What is the outcome?), informationNeeded (What information do we need?), decisions (What decisions are we making? / Who do we need to make the decisions?), process (What is the step-by-step process of the activity?), plus activityName, activityDate and activityVersion for the canvas header. Existing frequency and attendees fields stay. 2. Build a canvas editor/layout for RITUAL cards mirroring the Flight Levels Activity Canvas: header row with Activity / Date / Version; a full-width 'Why are we doing this activity?' box; then two rows of boxes: 'What is the outcome?' | 'What information do we need?', and 'What decisions are we making? Who do we need to make the decisions?' | 'What is the step-by-step process of the activity?'. Use Tailwind + dark mode; make fields editable inline and persist via updateCard metadata. 3. Add attribution in the UI: layout adapted from the Flight Levels Activity Canvas by Flight Levels GmbH, licensed CC BY-SA 4.0 (as shown on the source canvas). 4. Add a Cadence lens that groups rituals by frequency (DAILY / BI_WEEKLY / WEEKLY / MONTHLY / QUARTERLY / AD_HOC) on a timeline/board, showing attendees and the teams/boards linked by connections. 5. Clicking a ritual opens its canvas; clicking an attendee/team/board link navigates to that card. 6. Integrate model-health findings (task 55) to flag rituals missing attendees, outcome or decisions. 7. Tests for canvas field round-trip, cadence grouping and attribution text.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "52"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.828Z"
+      },
+      {
+        "id": "57",
+        "title": "Starter templates for Team Topologies, Flight Levels and SAFe",
+        "description": "Let a new organization start from a realistic model instead of an empty workspace.",
+        "details": "1. Add a template catalog with built-in starters: Team Topologies (stream-aligned, enabling, platform, complicated-subsystem), Flight Levels (three governance levels with demand/ritual/team/board cards) and SAFe (portfolio/program/team). 2. Represent each template as a versioned JSON payload matching the ExportPayload schema in src/utils/dataPortability.ts; validate with parseImport() and seed with applyImport() so templates and manual JSON import share one path. 3. Add a 'New from template' entry point in the header or empty state with a preview of groups/cards/connection counts before applying; confirm before replacing existing data. 4. Templates should include pre-wired connections and representative metadata (teamType, ritual frequency/attendees, demandType) so the model demonstrates the full vision immediately. 5. Tests that each template parses, applies, and produces a model-health report with no critical findings.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "52"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.829Z"
+      },
+      {
+        "id": "58",
+        "title": "Matrix lens: groups x categories workspace",
+        "description": "Restore the structured matrix metaphor while keeping user-defined groups.",
+        "details": "1. Add a 'Matrix' lens: rows = groups at a chosen hierarchy level (configurable: root groups or children of the selected group), columns = the five categories (SOURCES_OF_DEMAND, TEAMS_UNITS, RITUALS_MEETINGS, WORK_ITEMS, DELIVERY_BOARDS). 2. Render cards in the corresponding cells using the existing Card component; empty cells show an '+' that opens ObjectModal prefilled with that group/category. 3. Drag cards between cells using @dnd-kit/core with typed drop payloads (same pattern as TeamDetailsPanel CategoryDropButton / OrganizationTree group drop), moving groupId and category via updateCard. 4. Color-code rows by group color and columns by CATEGORY_COLORS (single source of truth). 5. Keep the group tree sidebar for navigation; add a level selector. 6. Tests for cell placement, drag payloads and empty-cell creation.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.831Z"
+      },
+      {
+        "id": "59",
+        "title": "Undo/redo and impact preview for destructive changes",
+        "description": "Make restructuring safe to explore: reversible edits and a preview of what a change will break.",
+        "details": "1. Add an undo/redo stack over cardStore/groupStore mutations (cards, connections, groups, node positions) - snapshot-on-mutation with a bounded history (e.g. 50 entries), and Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z shortcuts. Exclude transient state such as search and UI selections. 2. Before deleting a group, card or connection, show an impact preview: list affected cards/connections, run modelHealth findings (task 55) before/after, and show the graph criticality delta from calculateCriticality in networkMetrics.ts. 3. Replace the three inconsistent window.confirm dialogs with one styled confirmation component that includes this preview. 4. Tests: undo/redo restores full state; delete preview lists the correct affected items; criticality delta is computed without mutating live state.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "55"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T14:11:11.832Z"
+      },
+      {
+        "id": "60",
+        "title": "Bulk onboarding: CSV import and Jira/Azure DevOps adapters",
+        "description": "Support org-scale intake beyond hand-entering cards.",
+        "details": "1. Add CSV import with a documented header mapping (group path, card title, category, type, metadata fields, connection targets) and a preview/validation step before applying. 2. Reuse parseImport()/applyImport() schema from dataPortability.ts: convert CSV rows into groups/cards/connections, then run through the same validation path; report row-level errors instead of failing silently. 3. Add adapters that accept pasted JSON/CSV exports from Jira and Azure DevOps (no API credentials initially): map epics/initiatives to demand/work cards, teams to group cards, boards to delivery-board cards, and link via DEPENDS_ON. 4. Keep an export path back to CSV for round-tripping. 5. Tests for header mapping, row-level validation errors and adapter output shape.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "52"
+        ],
+        "priority": "low",
+        "subtasks": [],
+        "updatedAt": "2026-11-27T13:54:45.242Z"
+      },
+      {
+        "id": "61",
+        "title": "Graph layout: strategy registry and in-app layout switcher",
+        "description": "Refactor the graph layout into pluggable strategies and add a user-facing layout selector so every candidate layout can be tested in the app.",
+        "details": "Compatibility: foundation for all layout work. Define a GraphLayoutStrategy interface under src/components/NetworkView/layout/ covering: initial layout inputs (nodes, links, groups, viewport), optional async compute, group bounds, drag/resume behaviour, cleanup, and layout-specific hooks for edge routing and label placement. Move the existing D3 + WebCola force/stress layout into a 'force' strategy with unchanged output. Add a strategy registry plus a persisted selection (URL query param such as ?layout=force|layered|hierarchy|focus and/or network store) and a compact Layout selector in the Graph toolbar. Keep force as the default and fall back to it for unknown values. Preserve deep links, filters, selection, drag and group collapse. Tests: registry resolution, selector persistence, fallback, cleanup.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T03:39:28.198Z"
+      },
+      {
+        "id": "62",
+        "title": "Graph layout: stable incremental positions across edits",
+        "description": "Prevent the graph from reshuffling after edits by seeding layouts from previous positions and pinning unchanged nodes.",
+        "details": "Compatibility: general across all base modes. Persist settled positions for all nodes (extend networkStore or add a layout cache keyed by topology signature), not only user-dragged nodes. On topology change, seed the active strategy with previous coordinates, pin or lock nodes that still exist, and place new nodes at the centroid of connected neighbours. Keep explicit Relayout as the only full reset and have it clear the cache. Run layout once per change and paint the final state; no background relaxation except during user drag. Expose seeding and pinning hooks in the strategy interface. Tests: position drift after adding or removing a node, new-node placement near neighbours, relayout reset.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "61"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T03:39:28.202Z"
+      },
+      {
+        "id": "63",
+        "title": "Graph layout: layered operating-model mode",
+        "description": "Add a category-banded layered layout that reads demand, then teams and rituals, then boards and work items.",
+        "details": "Compatibility: base mode, mutually exclusive with hierarchy (task 64) and force; selected through the layout registry. Assign nodes to category bands (Sources of Demand; Teams and Rituals; Delivery Boards and Work Items), order within bands using barycenter or median sweeps to reduce crossings, then place boxes with consistent gaps. Keep nested groups as compound clusters. Prefer elkjs (ELK layered) in a Web Worker; otherwise implement a custom Sugiyama-style pass. Compute once, then paint. Initial routing is straight; orthogonal routing is task 66. Tests: every category in its band, no node overlaps, fewer crossings than the force baseline on the sample model.",
+        "testStrategy": "",
+        "status": "cancelled",
+        "dependencies": [
+          "61"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T04:01:43.867Z"
+      },
+      {
+        "id": "64",
+        "title": "Graph layout: group-first hierarchy mode",
+        "description": "Add an alternative org-chart-like mode that lays out the group tree first, then member nodes inside each group.",
+        "details": "Compatibility: base mode, mutually exclusive with layered (task 63) and force; selected through the layout registry. Compute top-level and nested group boxes first with a tidy-tree or rectangle-packing pass (d3-hierarchy or custom), then lay out member nodes inside each group. Route inter-group edges between group boxes without group overlap. Reuse buildGroupTree and preserve padding, collapse state and click-to-collapse. Tests: nested groups, empty groups, group containment and group-box overlap on the sample model.",
+        "testStrategy": "",
+        "status": "cancelled",
+        "dependencies": [
+          "61"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T04:01:43.871Z"
+      },
+      {
+        "id": "65",
+        "title": "Graph: deterministic layout-time edge label placement",
+        "description": "Place edge labels once per layout so they avoid node overlap without jumping during relaxation.",
+        "details": "Compatibility: general overlay across all base modes. Move edge-label positioning out of the per-tick paint path. Compute label positions once after layout completion and after viewport resize, then leave them fixed until the next layout or resize; never recompute during simulation ticks. Use the collision-aware perpendicular offset so labels clear both endpoint cards, but compute once. Labels render above links and capture pointer events so clicks cannot fall through to group boundaries. Coordinate route midpoints with task 66. Tests: stable label positions across ticks, no label or endpoint-node overlap in the sample model, label click does not collapse a group.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "61"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T03:39:28.208Z"
+      },
+      {
+        "id": "66",
+        "title": "Graph layout: strategy-aware edge routing",
+        "description": "Add deterministic straight, curved, or orthogonal routing per layout mode while avoiding node boxes.",
+        "details": "Compatibility: routing is mode-specific and applied through the strategy interface; orthogonal routing belongs to layered and hierarchy modes, gentle curves can be used for force. Compute routes once after layout. Assign ports or attachment offsets on card sides, separate parallel edges, and avoid routing through node rectangles. Labels consume route midpoints from task 65. Avoid full obstacle-avoidance pathfinding unless needed. Tests: deterministic routes, no route or node intersections on the sample model, force mode remains readable.",
+        "testStrategy": "",
+        "status": "cancelled",
+        "dependencies": [
+          "63",
+          "65"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T04:01:43.873Z"
+      },
+      {
+        "id": "67",
+        "title": "Graph: focus and ego neighbourhood mode",
+        "description": "Add an optional focus mode that arranges the selected node and its direct neighbours without moving the rest of the graph.",
+        "details": "Compatibility: interaction overlay, compatible with all base modes; not a replacement layout. On selection, place direct neighbours in concentric rings (upstream versus downstream, or grouped by relationship type and direction) while keeping the selected node centred. Dim but do not remove the rest of the graph. Animate only focused nodes; restore exact previous positions when selection clears, using the stable-layout cache from task 62. Tests: ring ordering, restore positions, no interference with group collapse or the details drawer.",
+        "testStrategy": "",
+        "status": "cancelled",
+        "dependencies": [
+          "61",
+          "62"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T14:31:11.936Z"
+      },
+      {
+        "id": "68",
+        "title": "Graph: semantic zoom with group summary cards",
+        "description": "At low zoom, replace dense group contents with summary cards and expand them as the user zooms in.",
+        "details": "Compatibility: display option, compatible with all base modes. Extend the existing zoom level-of-detail handler: below a threshold render a summary card per group (name, category counts, health warning) instead of all child cards; show members at medium and high zoom. Reuse group collapse state and buildGroupTree. Requires stable positions from task 62 so transitions do not reshuffle the graph. Keep summary cards keyboard accessible and preserve group click and drag semantics. Tests: thresholds, summary content, expansion, selection and filters.",
+        "testStrategy": "",
+        "status": "cancelled",
+        "dependencies": [
+          "61",
+          "62"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T03:53:21.338Z"
+      },
+      {
+        "id": "69",
+        "title": "Graph layout: quality metrics and comparison harness",
+        "description": "Measure layout quality and stability so candidate layouts can be compared objectively.",
+        "details": "Compatibility: general, independent of rendering. Implement layout metrics: edge crossings, total and median edge length, node-node and node-edge overlaps, label-node overlaps, group containment violations, position drift after edits, and compute time. Add a dev-only overlay or test utility that reports metrics for a chosen layout. Add fixtures (sample model plus synthetic nested and flow models) and baseline thresholds for force. Use the results to choose the default mode and to compare layouts 63, 64 and 67. No UI polish required.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "61"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-11-29T03:39:28.215Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-02-02T04:08:55.187Z",
-      "taskCount": 13,
-      "completedCount": 2,
+      "lastModified": "2026-11-29T14:31:11.936Z",
+      "taskCount": 47,
+      "completedCount": 39,
       "tags": [
         "master"
       ]

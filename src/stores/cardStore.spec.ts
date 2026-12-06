@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCardStore } from './cardStore';
-import { Category, CardType } from '@/types';
+import { Category, CardType, ConnectionType } from '@/types';
 
 describe('CardStore', () => {
   beforeEach(() => {
@@ -11,7 +11,7 @@ describe('CardStore', () => {
   describe('Card Operations', () => {
     it('should add a card', () => {
       const card = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Test Team',
@@ -27,7 +27,7 @@ describe('CardStore', () => {
 
     it('should update a card', () => {
       const card = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Test Team',
@@ -43,7 +43,7 @@ describe('CardStore', () => {
 
     it('should delete a card and its connections', () => {
       const card1 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -52,7 +52,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
@@ -75,7 +75,7 @@ describe('CardStore', () => {
 
     it('should get cards by tier', () => {
       useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Strategic Team',
@@ -92,7 +92,7 @@ describe('CardStore', () => {
         metadata: {},
       });
 
-      const strategicCards = useCardStore.getState().getCardsByGroup("tier-strategic");
+      const strategicCards = useCardStore.getState().getCardsByGroup("group-executive");
       expect(strategicCards.length).toBe(1);
       expect(strategicCards[0].title).toBe('Strategic Team');
     });
@@ -101,7 +101,7 @@ describe('CardStore', () => {
   describe('Connection Logic', () => {
     it('should create single connection between cards', () => {
       const card1 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -110,7 +110,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
@@ -143,7 +143,7 @@ describe('CardStore', () => {
 
     it('should prevent self-loops', () => {
       const card = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team',
@@ -163,7 +163,7 @@ describe('CardStore', () => {
 
     it('should prevent duplicate connections in either order', () => {
       const card1 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -172,7 +172,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
@@ -204,7 +204,7 @@ describe('CardStore', () => {
 
     it('should remove a connection', () => {
       const card1 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 1',
@@ -213,7 +213,7 @@ describe('CardStore', () => {
       });
 
       const card2 = useCardStore.getState().addCard({
-        groupId: "tier-strategic",
+        groupId: "group-executive",
         category: Category.TEAMS_UNITS,
         type: CardType.TEAM,
         title: 'Team 2',
@@ -233,5 +233,100 @@ describe('CardStore', () => {
 
       expect(useCardStore.getState().connections.size).toBe(0);
     });
+
+    it('commits added, updated and removed connections in one call', () => {
+      const makeCard = (title: string) =>
+        useCardStore.getState().addCard({
+          groupId: 'group-executive',
+          category: Category.TEAMS_UNITS,
+          type: CardType.TEAM,
+          title,
+          metadata: {},
+        });
+
+      const card1 = makeCard('Team 1');
+      const card2 = makeCard('Team 2');
+      const card3 = makeCard('Team 3');
+
+      const existing = useCardStore.getState().addConnection(
+        card1.id,
+        card2.id,
+        'BIDIRECTIONAL',
+        ConnectionType.INFORMS
+      );
+      if (!existing.success) throw new Error(existing.error);
+
+      const result = useCardStore.getState().commitConnectionChanges({
+        add: [
+          {
+            sourceCardId: card2.id,
+            targetCardId: card3.id,
+            direction: 'SOURCE_TO_TARGET',
+            type: ConnectionType.HOSTS,
+          },
+        ],
+        update: [
+          {
+            id: existing.connection.id,
+            updates: {
+              type: ConnectionType.MANAGES,
+            },
+          },
+        ],
+        remove: [],
+      });
+
+      expect(result.success).toBe(true);
+      expect(useCardStore.getState().connections.size).toBe(2);
+
+      const updated = useCardStore
+        .getState()
+        .connections.get(existing.connection.id);
+      expect(updated?.type).toBe(ConnectionType.MANAGES);
+    });
+
+    it('rejects a duplicate added connection without changing the store', () => {
+      const makeCard = (title: string) =>
+        useCardStore.getState().addCard({
+          groupId: 'group-executive',
+          category: Category.TEAMS_UNITS,
+          type: CardType.TEAM,
+          title,
+          metadata: {},
+        });
+
+      const card1 = makeCard('Team 1');
+      const card2 = makeCard('Team 2');
+
+      const existing = useCardStore
+        .getState()
+        .addConnection(card1.id, card2.id);
+      if (!existing.success) throw new Error(existing.error);
+
+      const result = useCardStore.getState().commitConnectionChanges({
+        // Same pair in the opposite order is still a duplicate.
+        add: [{ sourceCardId: card2.id, targetCardId: card1.id }],
+        update: [],
+        remove: [],
+      });
+
+      expect(result.success).toBe(false);
+      expect(useCardStore.getState().connections.size).toBe(1);
+    });
+  });
+
+  it('revives Date fields on hydrate', () => {
+    const card = useCardStore.getState().addCard({
+      groupId: "group-executive",
+      category: Category.TEAMS_UNITS,
+      type: CardType.TEAM,
+      title: 'Dated card',
+      metadata: {},
+    });
+
+    useCardStore.getState().hydrate();
+    const revived = useCardStore.getState().getCard(card.id);
+    expect(revived?.createdAt).toBeInstanceOf(Date);
+    expect(revived?.updatedAt).toBeInstanceOf(Date);
   });
 });

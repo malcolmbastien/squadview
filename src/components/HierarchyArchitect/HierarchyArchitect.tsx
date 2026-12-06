@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { useGroupStore } from "@/stores/groupStore";
 import { useCardStore } from "@/stores/cardStore";
+import { buildGroupTree } from "@/utils/groupTree";
 import type { GroupWithChildren } from "@/types";
 
 interface HierarchyArchitectProps {
@@ -207,25 +208,7 @@ export function HierarchyArchitect({
   const getChildGroups = useGroupStore((state) => state.getChildGroups);
 
   // Re-compute hierarchy whenever the groups map changes
-  const hierarchy = useMemo(() => {
-    const allGroups = Array.from(groupsMap.values());
-
-    const buildTree = (
-      parentId: string | undefined,
-      level: number,
-    ): GroupWithChildren[] => {
-      return allGroups
-        .filter((group) => group.parentId === parentId)
-        .sort((a, b) => a.order - b.order)
-        .map((group) => ({
-          ...group,
-          children: buildTree(group.id, level + 1),
-          level,
-        }));
-    };
-
-    return buildTree(undefined, 0);
-  }, [groupsMap]);
+  const hierarchy = useMemo(() => buildGroupTree(groupsMap), [groupsMap]);
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);

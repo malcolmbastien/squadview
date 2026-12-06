@@ -9,14 +9,12 @@ import {
   DragOverlay,
 } from "@dnd-kit/core";
 import { useCardStore } from "@/stores/cardStore";
-import { useGroupStore } from "@/stores/groupStore";
 import { CardComponent } from "@/components/Card";
-import { GroupManager } from "@/components/GroupManager";
 import { OrganizationTree } from "@/components/OrganizationTree";
 import { TeamDetailsPanel } from "@/components/TeamDetailsPanel";
 import { OrganizationSummary } from "@/components/OrganizationSummary";
 import { Category } from "@/types";
-import type { Card, Group } from "@/types";
+import type { Card } from "@/types";
 
 interface ArchitectViewProps {
   onAddCard?: (groupId: string, category: Category) => void;
@@ -36,8 +34,6 @@ export function ArchitectView({
   onSelectGroup
 }: ArchitectViewProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [isGroupManagerOpen, setIsGroupManagerOpen] = useState(false);
-  const [editingGroupId, setEditingGroupId] = useState<string | undefined>(undefined);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -49,7 +45,6 @@ export function ArchitectView({
 
   const cards = useCardStore((state) => state.cards);
   const updateCard = useCardStore((state) => state.updateCard);
-  const groups = useGroupStore((state) => state.groups);
 
   const handleAddCard = (groupId: string, category: Category) => {
     onAddCard?.(groupId, category);
@@ -67,32 +62,19 @@ export function ArchitectView({
     const { active, over } = event;
     setActiveId(null);
 
-    if (over) {
-      const cardId = active.id as string;
-      const overId = over.id as string;
+    const drop = over?.data.current as
+      | { groupId?: string; category?: Category }
+      | undefined;
+    if (!drop?.groupId) return;
 
-      // The overId is "groupId-category".
-      // We need to parse it carefully since groupId and category can contain hyphens.
-      // Strategy: Find the group whose ID matches the start of overId.
-      
-      let targetGroup: Group | undefined;
-      for (const [, group] of groups) {
-        if (overId.startsWith(group.id)) {
-          targetGroup = group;
-          break;
-        }
-      }
-      
-        if (targetGroup) {
-        const newGroupId = targetGroup.id;
-        const newCategory = overId.replace(`${newGroupId}-`, "") as Category;
-
-        updateCard(cardId, { groupId: newGroupId, category: newCategory });
-        
-        // Update selected group to show the moved card
-        onSelectGroup(newGroupId);
-      }
-    }
+    // The dragged handle carries its card id; the drop target carries a typed
+    // payload, so group/category ids with hyphens can never be mis-parsed.
+    const cardId = String(active.data.current?.cardId ?? active.id);
+    updateCard(cardId, {
+      groupId: drop.groupId,
+      ...(drop.category ? { category: drop.category } : {}),
+    });
+    onSelectGroup(drop.groupId);
   };
 
   const handleDragCancel = () => {
@@ -104,18 +86,6 @@ export function ArchitectView({
   // Handle group selection from sidebar
   const handleSelectGroup = (groupId: string | null) => {
     onSelectGroup(groupId);
-  };
-
-  // Handle edit group from sidebar
-  const handleEditGroup = (groupId: string) => {
-    if (onEditGroup) {
-      // Use new standalone page approach
-      onEditGroup(groupId);
-    } else {
-      // Fallback to modal approach
-      setEditingGroupId(groupId);
-      setIsGroupManagerOpen(true);
-    }
   };
 
   return (
@@ -142,7 +112,7 @@ export function ArchitectView({
               groupId={selectedGroupId}
               onAddCard={handleAddCard}
               onEditCard={handleCardClick}
-              onEditGroup={handleEditGroup}
+              onEditGroup={onEditGroup}
               onSelectGroup={handleSelectGroup}
             />
           ) : (
@@ -162,16 +132,6 @@ export function ArchitectView({
           ) : null}
         </DragOverlay>
       </DndContext>
-
-      {/* Group Manager Modal */}
-      <GroupManager
-        isOpen={isGroupManagerOpen}
-        onClose={() => {
-          setIsGroupManagerOpen(false);
-          setEditingGroupId(undefined);
-        }}
-        initialGroupId={editingGroupId}
-      />
     </>
   );
 }

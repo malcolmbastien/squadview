@@ -10,6 +10,7 @@ interface NetworkState {
   nodePositions: Record<string, NodePosition>;
   setNodePosition: (nodeId: string, position: NodePosition) => void;
   setNodePositions: (positions: Record<string, NodePosition>) => void;
+  replaceNodePositions: (positions: Record<string, NodePosition>) => void;
   clearPositions: () => void;
 }
 
@@ -31,6 +32,7 @@ export const useNetworkStore = create<NetworkState>()(
             ...positions,
           },
         })),
+      replaceNodePositions: (positions) => set({ nodePositions: positions }),
       clearPositions: () => set({ nodePositions: {} }),
     }),
     {

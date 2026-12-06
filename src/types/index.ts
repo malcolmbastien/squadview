@@ -16,16 +16,6 @@ export interface Group {
   updatedAt: Date;
 }
 
-// Legacy: Governance Tier Type (Deprecated - use Groups instead)
-/** @deprecated Use Group interface instead */
-export const GovernanceTier = {
-  STRATEGIC: 'STRATEGIC',
-  PORTFOLIO: 'PORTFOLIO',
-  TEAM: 'TEAM',
-} as const;
-/** @deprecated Use Group interface instead */
-export type GovernanceTier = typeof GovernanceTier[keyof typeof GovernanceTier];
-
 // Category Type
 export const Category = {
   SOURCES_OF_DEMAND: 'SOURCES_OF_DEMAND',
@@ -45,15 +35,6 @@ export const CardType = {
   WORK: 'WORK',
 } as const;
 export type CardType = typeof CardType[keyof typeof CardType];
-
-// Work Item Type
-export const WorkItemType = {
-  PROJECT: 'PROJECT',
-  OKR: 'OKR',
-  FEATURE: 'FEATURE',
-  BUG_FIX: 'BUG_FIX',
-} as const;
-export type WorkItemType = typeof WorkItemType[keyof typeof WorkItemType];
 
 // Team Type
 export const TeamType = {
@@ -93,38 +74,7 @@ export const ConnectionType = {
 } as const;
 export type ConnectionType = typeof ConnectionType[keyof typeof ConnectionType];
 
-// Connection Strength
-export const ConnectionStrength = {
-  STRONG: 'STRONG',
-  WEAK: 'WEAK',
-} as const;
-export type ConnectionStrength = typeof ConnectionStrength[keyof typeof ConnectionStrength];
-
-// Network View Mode
-export const NetworkViewMode = {
-  NATURAL_FLOW: 'NATURAL_FLOW',
-  STRATEGIC_CLUSTERS: 'STRATEGIC_CLUSTERS',
-  PORTFOLIO_GROUPS: 'PORTFOLIO_GROUPS',
-  EXECUTION_DENSITY: 'EXECUTION_DENSITY',
-} as const;
-export type NetworkViewMode = typeof NetworkViewMode[keyof typeof NetworkViewMode];
-
-// Force Scale
-export const ForceScale = {
-  LOOSE: 'LOOSE',
-  TENSE: 'TENSE',
-} as const;
-export type ForceScale = typeof ForceScale[keyof typeof ForceScale];
-
-// Legacy: Tier (Governance Level) - Deprecated, use Group instead
-/** @deprecated Use Group interface instead */
-export interface Tier {
-  id: string;
-  name: GovernanceTier;
-  order: number; // 1, 2, 3
-  color: string; // hex code
-  icon: string; // diamond variant
-}
+export type LayoutMode = "force";
 
 // Card Metadata (Type-specific fields)
 export interface CardMetadata {
@@ -136,9 +86,21 @@ export interface CardMetadata {
   frequency?: Frequency;
   attendees?: string[];
 
+  // Ritual brief (RITUAL cards)
+  purpose?: string;
+  outcome?: string;
+  informationNeeded?: string;
+  decisions?: string;
+  process?: string;
+
   // DEMAND cards
   originGroupId?: string; // Renamed from originTier
   demandType?: DemandType;
+
+  // WORK / WORK_ITEM cards
+  boardType?: string;
+  status?: string;
+  wipLimit?: number;
 }
 
 // Card (Primary Entity)
@@ -171,7 +133,6 @@ export interface Connection {
   direction: ConnectionDirection;
   type?: ConnectionType;
   description?: string;
-  strength?: ConnectionStrength;
   createdAt: Date;
 }
 
@@ -194,9 +155,4 @@ export interface GroupWithChildren extends Group {
   level: number; // Nesting level (0 = root, 1 = child, etc.)
 }
 
-// Migration helper type
-export interface TierToGroupMigration {
-  oldTierId: string;
-  newGroupId: string;
-  tierName: GovernanceTier;
-}
+

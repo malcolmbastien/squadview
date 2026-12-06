@@ -52,10 +52,19 @@ export const useThemeStore = create<ThemeState>()(
 );
 
 // Initialize theme from localStorage on module load
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !import.meta.env.VITEST) {
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored) {
-    const isDark = JSON.parse(stored);
-    useThemeStore.getState().setDarkMode(isDark);
+    try {
+      const parsed: unknown = JSON.parse(stored);
+      if (typeof parsed === 'boolean') {
+        useThemeStore.getState().setDarkMode(parsed);
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch {
+      // Corrupt preference — drop it and fall back to light mode.
+      localStorage.removeItem(STORAGE_KEY);
+    }
   }
 }

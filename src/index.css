@@ -1,10 +1,15 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Material+Icons&display=swap');
+@import "tailwindcss";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Keep the class-based dark mode used by themeStore. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-primary: #135bec;
+  --color-background-light: #f6f6f8;
+  --color-background-dark: #101622;
+  --font-display: "Inter", sans-serif;
+  --font-sans: "Inter", sans-serif;
+}
 
 :root {
   font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
@@ -42,24 +47,7 @@ body {
   height: 100vh;
 }
 
-/* Tier Label Styling */
-.tier-label {
-  @apply text-xs font-semibold uppercase tracking-wider text-slate-600;
-}
-
-.tier-label-strategic {
-  @apply text-red-600;
-}
-
-.tier-label-portfolio {
-  @apply text-violet-600;
-}
-
-.tier-label-team {
-  @apply text-cyan-600;
-}
-
-/* Card Tag Styling */
+/* Card Type Badges */
 .card-tag {
   @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
 }
@@ -84,35 +72,6 @@ body {
   @apply bg-blue-100 text-blue-800;
 }
 
-/* Dependency Path Styling */
-.dep-path {
-  @apply flex items-center gap-2 text-sm text-slate-600;
-}
-
-.dep-path-line {
-  @apply h-px bg-slate-300 flex-1;
-}
-
-/* Dark Mode Transitions */
-.dark-transition {
-  @apply transition-colors duration-200 ease-in-out;
-}
-
-/* Pulse Animation for Live Indicator */
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.animate-pulse-dot {
-  animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-/* Dark mode overrides */
-.dark .tier-label {
-  @apply text-slate-400;
-}
-
 .dark .card-tag-demand {
   @apply bg-amber-900/30 text-amber-300;
 }
@@ -133,8 +92,9 @@ body {
   @apply bg-blue-900/30 text-blue-300;
 }
 
-.dark .dep-path-line {
-  @apply bg-slate-600;
+/* Dark Mode Transitions */
+.dark-transition {
+  @apply transition-colors duration-200 ease-in-out;
 }
 
 /* Custom scrollbar */
@@ -192,47 +152,4 @@ body {
 
 .material-icons.text-lg {
   font-size: 20px;
-}
-
-/* Timeline container styling */
-.timeline-container {
-  position: relative;
-}
-
-.timeline-container::before {
-  content: '';
-  position: absolute;
-  left: 27px;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background-color: #e2e8f0;
-}
-
-.dark .timeline-container::before {
-  background-color: #1e293b;
-}
-
-/* Network Graph Styles */
-.node-shadow {
-  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.05)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.04));
-}
-
-.connection-line {
-  stroke: #94a3b8;
-  stroke-width: 1.5;
-  fill: none;
-}
-
-.dark .connection-line {
-  stroke: #475569;
-}
-
-.grid-pattern {
-  background-image: radial-gradient(circle, #cbd5e1 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-.dark .grid-pattern {
-  background-image: radial-gradient(circle, #334155 1px, transparent 1px);
 }

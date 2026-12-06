@@ -1,11 +1,25 @@
 import { useState, useCallback, useMemo } from "react";
+import { useDroppable } from "@dnd-kit/core";
 import { useGroupStore } from "@/stores/groupStore";
+import { useCardStore } from "@/stores/cardStore";
+import { buildGroupTree } from "@/utils/groupTree";
 import type { GroupWithChildren } from "@/types";
 
 interface OrganizationTreeProps {
   selectedGroupId: string | null;
   onSelectGroup: (groupId: string | null) => void;
   onEditStructure?: () => void;
+}
+
+/** A group has entities when it or any descendant owns at least one card. */
+function hasEntities(
+  group: GroupWithChildren,
+  groupsWithCards: Set<string>
+): boolean {
+  return (
+    groupsWithCards.has(group.id) ||
+    group.children.some((child) => hasEntities(child, groupsWithCards))
+  );
 }
 
 function GroupTreeNode({
@@ -15,6 +29,7 @@ function GroupTreeNode({
   onSelectGroup,
   expandedGroups,
   toggleExpanded,
+  groupsWithCards,
 }: {
   group: GroupWithChildren;
   level: number;
@@ -22,10 +37,16 @@ function GroupTreeNode({
   onSelectGroup: (groupId: string | null) => void;
   expandedGroups: Set<string>;
   toggleExpanded: (groupId: string) => void;
+  groupsWithCards: Set<string>;
 }) {
   const isSelected = selectedGroupId === group.id;
   const hasChildren = group.children.length > 0;
   const isExpanded = expandedGroups.has(group.id);
+  const isEmpty = !hasEntities(group, groupsWithCards);
+  const { setNodeRef, isOver } = useDroppable({
+    id: `group-drop-${group.id}`,
+    data: { groupId: group.id },
+  });
 
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -35,11 +56,27 @@ function GroupTreeNode({
   return (
     <div className="flex flex-col">
       <div
+        ref={setNodeRef}
+        role="button"
+        tabIndex={0}
+        aria-pressed={isSelected}
+        title={isEmpty ? "No items in this group" : undefined}
+        data-empty={isEmpty || undefined}
         onClick={() => onSelectGroup(group.id)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSelectGroup(group.id);
+          }
+        }}
         className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-all group/node ${
-          isSelected
-            ? "bg-primary/10 text-primary"
-            : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          isOver
+            ? "ring-2 ring-primary bg-primary/10"
+            : isSelected
+              ? "bg-primary/10 text-primary"
+              : isEmpty
+                ? "text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+                : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
         }`}
         style={{ marginLeft: `${level * 16}px` }}
       >
@@ -52,11 +89,23 @@ function GroupTreeNode({
               {isExpanded ? "keyboard_arrow_down" : "keyboard_arrow_right"}
             </span>
           ) : (
-            <div className="w-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700" />
+            <div
+              className={`w-1.5 h-1.5 rounded-full ${
+                isEmpty
+                  ? "bg-slate-200 dark:bg-slate-800"
+                  : "bg-slate-200 dark:bg-slate-700"
+              }`}
+            />
           )}
         </div>
         <span
-          className={`material-icons text-[18px] shrink-0 ${isSelected ? "text-primary" : "text-slate-400"}`}
+          className={`material-icons text-[18px] shrink-0 ${
+            isSelected
+              ? "text-primary"
+              : isEmpty
+                ? "text-slate-300 dark:text-slate-600"
+                : "text-slate-400"
+          }`}
         >
           {group.icon || (hasChildren ? "memory" : "description")}
         </span>
@@ -81,6 +130,7 @@ function GroupTreeNode({
               onSelectGroup={onSelectGroup}
               expandedGroups={expandedGroups}
               toggleExpanded={toggleExpanded}
+              groupsWithCards={groupsWithCards}
             />
           ))}
         </div>
@@ -95,27 +145,20 @@ export function OrganizationTree({
   onEditStructure,
 }: OrganizationTreeProps) {
   const groupsMap = useGroupStore((state) => state.groups);
+  const cards = useCardStore((state) => state.cards);
 
   // Re-compute hierarchy whenever the groups map changes
-  const hierarchy = useMemo(() => {
-    const allGroups = Array.from(groupsMap.values());
+  const hierarchy = useMemo(() => buildGroupTree(groupsMap), [groupsMap]);
 
-    const buildTree = (
-      parentId: string | undefined,
-      level: number,
-    ): GroupWithChildren[] => {
-      return allGroups
-        .filter((group) => group.parentId === parentId)
-        .sort((a, b) => a.order - b.order)
-        .map((group) => ({
-          ...group,
-          children: buildTree(group.id, level + 1),
-          level,
-        }));
-    };
-
-    return buildTree(undefined, 0);
-  }, [groupsMap]);
+  // Group ids that own at least one card directly; emptiness is evaluated per
+  // subtree so a parent with populated children is not dimmed.
+  const groupsWithCards = useMemo(() => {
+    const ids = new Set<string>();
+    cards.forEach((card) => {
+      if (card.groupId) ids.add(card.groupId);
+    });
+    return ids;
+  }, [cards]);
 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => {
     const parentIds = new Set<string>();
@@ -156,8 +199,17 @@ export function OrganizationTree({
     <div className="flex flex-col h-full justify-between">
       <div className="flex flex-col gap-6">
         {/* Header - Global View Action */}
-        <div 
+        <div
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedGroupId === null}
           onClick={() => onSelectGroup(null)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onSelectGroup(null);
+            }
+          }}
           className={`flex gap-3 items-center p-2 rounded-xl cursor-pointer transition-all ${
             selectedGroupId === null 
               ? "bg-slate-100 dark:bg-slate-800 ring-1 ring-slate-200 dark:ring-slate-700" 
@@ -175,10 +227,10 @@ export function OrganizationTree({
           </div>
         </div>
 
-        {/* Departments Section */}
+        {/* Org Structure Section */}
         <div className="flex flex-col flex-1 min-h-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 mb-2">
-            Departments
+            Org Structure
           </p>
           <div className="flex flex-col gap-1 overflow-y-auto flex-1 custom-scrollbar pr-2">
             {hierarchy.map((group) => (
@@ -190,6 +242,7 @@ export function OrganizationTree({
                 onSelectGroup={onSelectGroup}
                 expandedGroups={expandedGroups}
                 toggleExpanded={toggleExpanded}
+                groupsWithCards={groupsWithCards}
               />
             ))}
           </div>

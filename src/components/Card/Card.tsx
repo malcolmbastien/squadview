@@ -1,30 +1,12 @@
 import { useMemo } from "react";
 import { useCardStore } from "@/stores/cardStore";
+import { CATEGORY_COLORS } from "@/constants";
 import { Category, CardType, ConnectionDirection } from "@/types";
 import type { Card, Connection } from "@/types";
 
-// Get category color class for card border
-function getCategoryColorClass(category: Category): string {
-  const categoryColorMap: Record<Category, string> = {
-    [Category.SOURCES_OF_DEMAND]: "border-l-category-demand",
-    [Category.TEAMS_UNITS]: "border-l-category-team",
-    [Category.RITUALS_MEETINGS]: "border-l-category-ritual",
-    [Category.WORK_ITEMS]: "border-l-category-work-item",
-    [Category.DELIVERY_BOARDS]: "border-l-category-board",
-  };
-  return categoryColorMap[category] || "border-l-slate-400";
-}
-
-// Get category bg color class for dots
-function getCategoryBgClass(category: Category): string {
-  const categoryBgMap: Record<Category, string> = {
-    [Category.SOURCES_OF_DEMAND]: "bg-category-demand",
-    [Category.TEAMS_UNITS]: "bg-category-team",
-    [Category.RITUALS_MEETINGS]: "bg-category-ritual",
-    [Category.WORK_ITEMS]: "bg-category-work-item",
-    [Category.DELIVERY_BOARDS]: "bg-category-board",
-  };
-  return categoryBgMap[category] || "bg-slate-300";
+// Single source of truth for category colors (shared with the Graph view).
+function getCategoryColor(category: Category): string {
+  return CATEGORY_COLORS[category]?.primary ?? "#94a3b8";
 }
 
 interface CardComponentProps {
@@ -32,7 +14,6 @@ interface CardComponentProps {
   onEdit?: (card: Card) => void;
   showConnections?: boolean;
   compact?: boolean;
-  isDragTarget?: boolean;
 }
 
 // Get card type badge classes
@@ -82,7 +63,7 @@ function ConnectionItem({
 }) {
   if (!targetCard) return null;
 
-  const bgClass = getCategoryBgClass(targetCard.category);
+  const dotColor = getCategoryColor(targetCard.category);
 
   const getDirectionIcon = () => {
     if (!direction) return null;
@@ -105,7 +86,10 @@ function ConnectionItem({
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center gap-1.5">
-        <span className={`w-1.5 h-1.5 rounded-full ${bgClass}`} />
+        <span
+          className="w-1.5 h-1.5 rounded-full"
+          style={{ backgroundColor: dotColor }}
+        />
         <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-tight">
           {targetCard.title}
         </span>
@@ -185,9 +169,8 @@ export function CardComponent({
   onEdit,
   showConnections = true,
   compact = false,
-  isDragTarget = false,
 }: CardComponentProps) {
-  const categoryBorderClass = getCategoryColorClass(card.category);
+  const categoryBorderColor = getCategoryColor(card.category);
 
   return (
     <div
@@ -198,11 +181,10 @@ export function CardComponent({
       className={`
         flex flex-col
         ${compact ? "p-3" : "p-4"}
-      ${isDragTarget ? "ring-2 ring-green-500 bg-green-50 dark:bg-green-900/20 scale-105" : ""}
         bg-white dark:bg-slate-800
         rounded-lg
         border border-slate-200 dark:border-slate-700
-        border-l-4 ${categoryBorderClass}
+        border-l-4
         cursor-pointer
         transition-all duration-200 ease-in-out
         shadow-sm hover:shadow-md
@@ -210,6 +192,7 @@ export function CardComponent({
         relative
         group
       `}
+      style={{ borderLeftColor: categoryBorderColor }}
     >
       {/* Header */}
       <div

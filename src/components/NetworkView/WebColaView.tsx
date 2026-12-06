@@ -1,59 +1,119 @@
-import { useEffect, useRef, useMemo, useCallback, memo } from "react";
+import { useEffect, useRef, useMemo, useCallback, useState, memo } from "react";
 import * as d3 from "d3";
-import * as cola from "webcola";
 import { useCardStore } from "@/stores/cardStore";
 import { useGroupStore } from "@/stores/groupStore";
 import { useThemeStore } from "@/stores/themeStore";
+import { useNetworkStore } from "@/stores/networkStore";
+import {
+  GraphToolbar,
+  GraphLegend,
+  GraphDetailsPanel,
+} from "@/components/GraphView";
 import {
   CATEGORY_COLORS,
   CATEGORY_LABELS_SINGULAR,
-  LAYOUT_CONSTANTS,
 } from "@/constants";
-import type { Card, Connection } from "@/types";
+import {
+  CardType,
+  Category,
+  ConnectionType,
+  type Card,
+  type Connection,
+} from "@/types";
+import {
+  getLayoutStrategy,
+  type LayoutGroup,
+  type LayoutHandle,
+  type LayoutLink,
+  type LayoutNode,
+} from "@/components/NetworkView/layout";
 
-interface WebColaViewProps {
+const RELATION_COLORS: Record<ConnectionType, string> = {
+  [ConnectionType.MANAGES]: "#f59e0b",
+  [ConnectionType.HOSTS]: "#8b5cf6",
+  [ConnectionType.INFORMS]: "#0ea5e9",
+  [ConnectionType.DEPENDS_ON]: "#f43f5e",
+};
+
+const TYPE_ICONS: Record<CardType, string> = {
+  [CardType.DEMAND]: "record_voice_over",
+  [CardType.TEAM]: "groups",
+  [CardType.RITUAL]: "calendar_today",
+  [CardType.WORK_ITEM]: "layers",
+  [CardType.WORK]: "view_kanban",
+};
+
+const TYPE_COLORS: Record<CardType, string> = {
+  [CardType.DEMAND]: "#b45309",
+  [CardType.TEAM]: "#6d28d9",
+  [CardType.RITUAL]: "#0e7490",
+  [CardType.WORK_ITEM]: "#c2410c",
+  [CardType.WORK]: "#1d4ed8",
+};
+
+function linkStroke(connection: Connection): string {
+  return connection.type ? RELATION_COLORS[connection.type] : "#94a3b8";
+}
+
+/** Marker id for a connection's arrowhead, color-matched to its relationship. */
+function arrowMarkerId(connection: Connection, end: "start" | "end"): string {
+  return `arrowhead-${end}${connection.type ? `-${connection.type}` : ""}`;
+}
+
+interface GraphFilters {
+  hiddenCategories?: Category[];
+  hiddenTypes?: CardType[];
+  hiddenRelations?: ConnectionType[];
+  collapsedGroupIds?: string[];
+  focusCardId?: string;
+}
+
+export interface WebColaViewProps {
   onNodeClick?: (card: Card) => void;
+  onSelectCard?: (card: Card) => void;
+  onClearSelection?: () => void;
+  onInspectCard?: (card: Card) => void;
+  onTraceFlow?: (card: Card) => void;
+  onOpenCanvas?: (card: Card) => void;
+  onEditCard?: (card: Card) => void;
+  onCreateConnection?: (sourceId: string, targetId: string) => void;
+  onToggleGroup?: (groupId: string) => void;
   editingCardId?: string;
+  selectedCardId?: string;
   selectedGroupId?: string | null;
+  filters?: GraphFilters;
 }
 
-// Simple node - matches working example
-interface Node extends cola.Node {
-  id: string;
+// Graph-specific node/link/group shapes shared with layout strategies.
+interface Node extends LayoutNode {
   card: Card;
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-  // WebCola properties
-  px?: number;
-  py?: number;
-  fixed?: number;
 }
 
-// Simple link - uses numeric indices like working example
-interface Link {
-  source: number;
-  target: number;
-  id: string;
-  connection: Connection;
-  length?: number;
-}
-
-// Group structure for WebCola
-// Can accept numeric indices initially, webcola resolves to objects during layout
-interface Group {
-  id: string;
-  leaves: number[] | Node[]; // Indices initially, resolved to Node objects by WebCola
-  groups?: number[] | Group[]; // Indices initially, resolved to Group objects by WebCola
-  padding: number;
-  // WebCola sets bounds during layout - matches cola.Rectangle structure
-  bounds?: cola.Rectangle;
-}
+type Link = LayoutLink;
+type Group = LayoutGroup;
 
 // Type guard to distinguish between Node and Group in drag handlers
 function isGroup(d: Node | Group): d is Group {
   return (d as Group).leaves !== undefined;
+}
+
+function boundsSize(bounds: LayoutGroup["bounds"]): { width: number; height: number } {
+  if (!bounds) return { width: 0, height: 0 };
+  const width = typeof bounds.width === "function"
+    ? (bounds.width as () => number)()
+    : Number(bounds.width);
+  const height = typeof bounds.height === "function"
+    ? (bounds.height as () => number)()
+    : Number(bounds.height);
+  return { width, height };
+}
+
+// Category-colored node border — shared by initial paint and all reset paths.
+function nodeStrokeColor(node: Node): string {
+  return (
+    CATEGORY_COLORS[node.card.category as keyof typeof CATEGORY_COLORS]?.primary ??
+    "#64748b"
+  );
 }
 
 const COLORS = {
@@ -75,12 +135,24 @@ const COLORS = {
 
 export const WebColaView = memo(function WebColaView({
   onNodeClick,
+  onSelectCard,
+  onClearSelection,
+  onInspectCard,
+  onTraceFlow,
+  onOpenCanvas,
+  onEditCard,
+  onCreateConnection,
+  onToggleGroup,
   editingCardId,
+  selectedCardId,
   selectedGroupId,
+  filters,
 }: WebColaViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const layoutHandleRef = useRef<LayoutHandle | null>(null);
+  const [layoutNonce, setLayoutNonce] = useState(0);
   const nodeElementsRef = useRef<d3.Selection<
     d3.BaseType,
     Node,
@@ -89,11 +161,31 @@ export const WebColaView = memo(function WebColaView({
   > | null>(null);
   const editingCardIdRef = useRef<string | undefined>(editingCardId);
   const onNodeClickRef = useRef(onNodeClick);
+  const onSelectCardRef = useRef(onSelectCard);
+  const onCreateConnectionRef = useRef(onCreateConnection);
+  const onToggleGroupRef = useRef(onToggleGroup);
+  const [connecting, setConnecting] = useState(false);
+  const [labelsVisible, setLabelsVisible] = useState(true);
+  const labelsVisibleRef = useRef(labelsVisible);
 
-  // Keep onNodeClick callback stable
+  // Keep callbacks stable so changing them never restarts the simulation.
   useEffect(() => {
     onNodeClickRef.current = onNodeClick;
-  }, [onNodeClick]);
+    onSelectCardRef.current = onSelectCard;
+    onCreateConnectionRef.current = onCreateConnection;
+    onToggleGroupRef.current = onToggleGroup;
+  }, [onNodeClick, onSelectCard, onCreateConnection, onToggleGroup]);
+
+  useEffect(() => {
+    labelsVisibleRef.current = labelsVisible;
+    const element = svgRef.current;
+    if (!element) return;
+    const svg = d3.select(element);
+    const zoomLevel = d3.zoomTransform(element).k;
+    svg
+      .selectAll(".link-description-group")
+      .style("display", labelsVisible && zoomLevel >= 0.5 ? "inline" : "none");
+  }, [labelsVisible]);
 
   const cardsMap = useCardStore((state) => state.cards);
   const connectionsMap = useCardStore((state) => state.connections);
@@ -103,19 +195,32 @@ export const WebColaView = memo(function WebColaView({
 
   const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
 
-  // Filter cards and connections based on selectedGroupId
+  // Filter cards by selected group, collapsed ancestors, category and type.
   const cards = useMemo(() => {
-    const allCards = Array.from(cardsMap.values());
-    if (!selectedGroupId) return allCards;
+    const hiddenCategories = new Set(filters?.hiddenCategories ?? []);
+    const hiddenTypes = new Set(filters?.hiddenTypes ?? []);
+    const collapsed = new Set(filters?.collapsedGroupIds ?? []);
+    const underCollapsed = (groupId?: string): boolean => {
+      let current = groupId;
+      const seen = new Set<string>();
+      while (current && !seen.has(current)) {
+        if (collapsed.has(current)) return true;
+        seen.add(current);
+        current = groupsMap.get(current)?.parentId;
+      }
+      return false;
+    };
 
-    return allCards.filter((card) => {
-      if (!card.groupId) return false;
+    return Array.from(cardsMap.values()).filter((card) => {
+      if (hiddenCategories.has(card.category) || hiddenTypes.has(card.type)) return false;
+      if (underCollapsed(card.groupId)) return false;
+      if (!selectedGroupId) return true;
       return (
         card.groupId === selectedGroupId ||
         isDescendantOf(card.groupId, selectedGroupId)
       );
     });
-  }, [cardsMap, selectedGroupId, isDescendantOf]);
+  }, [cardsMap, selectedGroupId, isDescendantOf, groupsMap, filters]);
 
   const visibleCardIds = useMemo(
     () => new Set(cards.map((c) => c.id)),
@@ -123,15 +228,15 @@ export const WebColaView = memo(function WebColaView({
   );
 
   const connections = useMemo(() => {
-    const allConnections = Array.from(connectionsMap.values());
-    if (!selectedGroupId) return allConnections;
-
-    return allConnections.filter(
-      (conn) =>
+    const hiddenRelations = new Set(filters?.hiddenRelations ?? []);
+    return Array.from(connectionsMap.values()).filter((conn) => {
+      if (conn.type && hiddenRelations.has(conn.type)) return false;
+      return (
         visibleCardIds.has(conn.sourceCardId) &&
-        visibleCardIds.has(conn.targetCardId),
-    );
-  }, [connectionsMap, visibleCardIds, selectedGroupId]);
+        visibleCardIds.has(conn.targetCardId)
+      );
+    });
+  }, [connectionsMap, visibleCardIds, filters]);
 
   const groupsArray = useMemo(() => {
     const allGroups = Array.from(groupsMap.values());
@@ -146,21 +251,30 @@ export const WebColaView = memo(function WebColaView({
 
   // Build data exactly like the working example
   const data = useMemo(() => {
+    // Degree drives node size so hubs stand out.
+    const degree = new Map<string, number>();
+    connections.forEach((conn) => {
+      degree.set(conn.sourceCardId, (degree.get(conn.sourceCardId) ?? 0) + 1);
+      degree.set(conn.targetCardId, (degree.get(conn.targetCardId) ?? 0) + 1);
+    });
+
     // Create nodes
     const nodes: Node[] = cards.map((card, i) => {
-      // Increased dimensions for rich card design
-      const width = 180;
-      const height = 80;
+      const connectionsCount = Math.min(degree.get(card.id) ?? 0, 6);
+      const width = 180 + connectionsCount * 6;
+      const height = 80 + connectionsCount * 2;
 
-      // Always use initial position - positions are managed by D3/WebCola internally
+      // Restore a user-dragged position when one exists; otherwise seed a
+      // compact starting layout.
+      const saved = useNetworkStore.getState().nodePositions[card.id];
       return {
         id: card.id,
         card,
+        cardCategory: card.category,
         width: width,
         height: height,
-        // Start nodes closer together to reduce travel distance
-        x: 100 + ((i * 10) % 400),
-        y: 100 + ((i * 10) % 300),
+        x: saved?.x ?? 100 + ((i * 10) % 400),
+        y: saved?.y ?? 100 + ((i * 10) % 300),
       };
     });
 
@@ -175,8 +289,6 @@ export const WebColaView = memo(function WebColaView({
           target: targetIdx,
           id: conn.id,
           connection: conn,
-          // Explicitly set length on link object to ensure layout engine respects it
-          length: LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
         });
       }
     });
@@ -204,6 +316,7 @@ export const WebColaView = memo(function WebColaView({
         groupIndexMap.set(groupData.id, groupArray.length);
         groupArray.push({
           id: groupData.id,
+          parentId: groupData.parentId,
           leaves: [],
           padding: 50, // Increased from 35 to provide more space inside groups
         });
@@ -221,7 +334,7 @@ export const WebColaView = memo(function WebColaView({
 
     // 4. Assign child group indices
     groupArray.forEach((group) => {
-      const groupData = allGroups.find((g) => g.id === group.id);
+      const groupData = groupsMap.get(group.id);
       if (groupData) {
         const childGroups = allGroups.filter(
           (g) => g.parentId === groupData.id,
@@ -242,33 +355,15 @@ export const WebColaView = memo(function WebColaView({
     return { nodes, links, groups: groupArray };
   }, [cards, connections, groupsArray, cardsMap, groupsMap]);
 
-  // Create a stable key for the simulation to prevent restarts on non-topological changes
+  // Only topology changes should restart the simulation. Titles, colors and the
+  // theme are restyled in place; including them previously re-randomized every
+  // node position on a rename or dark-mode toggle.
   const layoutKey = useMemo(() => {
-    const nodeIds = data.nodes
-      .map((n) => n.id)
-      .sort()
-      .join(",");
-    const nodeContent = data.nodes
-      .map((n) => `${n.id}:${n.card.title}:${n.card.category}`)
-      .sort()
-      .join("|");
-    const linkIds = data.links
-      .map((l) => l.id)
-      .sort()
-      .join(",");
-    const groupIds = data.groups
-      .map((g) => g.id)
-      .sort()
-      .join(",");
-    const groupContent = data.groups
-      .map((g) => {
-        const groupData = groupsMap.get(g.id);
-        return `${g.id}:${groupData?.name}:${groupData?.color}`;
-      })
-      .sort()
-      .join("|");
-    return `${nodeIds}|${nodeContent}|${linkIds}|${groupIds}|${groupContent}|${isDarkMode}`;
-  }, [data, isDarkMode, groupsMap]);
+    const nodeIds = data.nodes.map((n) => n.id).sort().join(",");
+    const linkIds = data.links.map((l) => l.id).sort().join(",");
+    const groupIds = data.groups.map((g) => g.id).sort().join(",");
+    return `${nodeIds}|${linkIds}|${groupIds}|${layoutNonce}`;
+  }, [data, layoutNonce]);
 
   useEffect(() => {
     if (!containerRef.current || !svgRef.current) return;
@@ -327,32 +422,35 @@ export const WebColaView = memo(function WebColaView({
     feMerge.append("feMergeNode").attr("in", "offsetBlur");
     feMerge.append("feMergeNode").attr("in", "SourceGraphic");
 
-    defs
-      .append("marker")
-      .attr("id", "arrowhead-end")
-      .attr("viewBox", "0 -5 10 10")
-      .attr("refX", 8) // Reduced from 9 to pull arrow slightly back from the very edge
-      .attr("refY", 0)
-      .attr("markerWidth", 5) // Reduced from 6
-      .attr("markerHeight", 5) // Reduced from 6
-      .attr("orient", "auto")
-      .append("path")
-      .attr("d", "M0,-5L10,0L0,5")
-      .attr("fill", themeColors.edgeStroke);
+    // Arrowheads are markers, so they cannot inherit the line's dash pattern.
+    // Give every relationship type its own colored marker (plus a neutral
+    // fallback for legacy connections without a type) so the arrow matches
+    // the legend instead of always rendering grey.
+    const addArrowhead = (id: string, orient: string, fill: string) => {
+      defs
+        .append("marker")
+        .attr("id", id)
+        .attr("viewBox", "0 -5 10 10")
+        .attr("refX", 8) // Reduced from 9 to pull arrow slightly back from the very edge
+        .attr("refY", 0)
+        .attr("markerWidth", 5) // Reduced from 6
+        .attr("markerHeight", 5) // Reduced from 6
+        .attr("orient", orient)
+        .append("path")
+        .attr("d", "M0,-5L10,0L0,5")
+        .attr("fill", fill);
+    };
 
-    defs
-      .append("marker")
-      .attr("id", "arrowhead-start")
-      .attr("viewBox", "0 -5 10 10")
-      .attr("refX", 8) // Reduced from 9
-      .attr("refY", 0)
-      .attr("markerWidth", 5) // Reduced from 6
-      .attr("markerHeight", 5) // Reduced from 6
-      .attr("orient", "auto-start-reverse")
-      .append("path")
-      .attr("d", "M0,-5L10,0L0,5")
-      .attr("fill", themeColors.edgeStroke);
+    addArrowhead("arrowhead-end", "auto", themeColors.edgeStroke);
+    addArrowhead("arrowhead-start", "auto-start-reverse", themeColors.edgeStroke);
+    (Object.entries(RELATION_COLORS) as [ConnectionType, string][]).forEach(
+      ([type, color]) => {
+        addArrowhead(`arrowhead-end-${type}`, "auto", color);
+        addArrowhead(`arrowhead-start-${type}`, "auto-start-reverse", color);
+      }
+    );
 
+    const strategy = getLayoutStrategy("force");
     const g = svg.append("g");
 
     // Background grid
@@ -382,6 +480,19 @@ export const WebColaView = memo(function WebColaView({
       })
       .on("zoom", (event) => {
         g.attr("transform", event.transform.toString());
+        // Level of detail: descriptions only when zoomed in, type/category
+        // labels only above a minimum zoom.
+        const k = event.transform.k;
+        svg
+          .selectAll(".link-description-group")
+          .style("display", k >= 0.5 && labelsVisibleRef.current ? "inline" : "none");
+        // Type badges are a visual encoding, so they survive lower zoom levels.
+        svg
+          .selectAll(".node-type-badge, .node-type-icon")
+          .style("display", k >= 0.45 ? "inline" : "none");
+        svg
+          .selectAll(".node-category")
+          .style("display", k >= 0.7 ? "inline" : "none");
       });
     zoomRef.current = zoom;
     svg.call(zoom);
@@ -393,30 +504,15 @@ export const WebColaView = memo(function WebColaView({
       .attr("class", "links-layer")
       .style("pointer-events", "none");
     const nodesGroup = g.append("g").attr("class", "nodes-layer");
+    // Labels sit above nodes so short connectors cannot hide them; pointer
+    // events stay on the label so clicks do not reach group boundaries.
+    const linkLabelsGroup = g
+      .append("g")
+      .attr("class", "link-labels-layer")
+      .style("pointer-events", "none");
 
-    // Setup cola exactly like working example
-    const d3cola = cola
-      .d3adaptor(d3)
-      .linkDistance(
-        (d) =>
-          (d as unknown as Link).length || LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH,
-      )
-      .avoidOverlaps(true)
-      .handleDisconnected(true)
-      .size([width, height]);
-
-    // Set data
-    d3cola.nodes(data.nodes);
-    d3cola.links(data.links);
-    if (data.groups.length > 0) {
-      d3cola.groups(data.groups as unknown as cola.Group[]);
-    }
-
-    // Apply "stress" layout (symmetric difference link lengths)
-    // This calculates the ideal length for each link based on the graph structure
-    // to prevent clumping and spread nodes out, similar to ELK Stress
-    d3cola.symmetricDiffLinkLengths(LAYOUT_CONSTANTS.DEFAULT_EDGE_LENGTH);
-
+    // Layout is computed by the selected strategy. Force keeps WebCola; other
+    // strategies produce deterministic positions without a live simulation.
     // Create a categorical color scale for groups to ensure they are distinct
     const colorScale = d3.scaleOrdinal(d3.schemeTableau10);
 
@@ -428,19 +524,11 @@ export const WebColaView = memo(function WebColaView({
       .attr("class", "group")
       .attr("rx", 24) // Match design
       .attr("ry", 24)
-      .attr("stroke", (d: Group) => {
-        const groupData = Array.from(groupsMap.values()).find(
-          (g) => g.id === d.id,
-        );
-        return groupData?.color || colorScale(d.id);
-      })
+      .attr("stroke", (d: Group) => groupsMap.get(d.id)?.color || colorScale(d.id))
       .attr("stroke-width", 2)
-      .attr("stroke-solid", "8,4") // Dashed border like design
+      .attr("stroke-dasharray", "8,4") // Dashed border like design
       .style("fill", (d: Group) => {
-        const groupData = Array.from(groupsMap.values()).find(
-          (g) => g.id === d.id,
-        );
-        const baseColor = groupData?.color || colorScale(d.id);
+        const baseColor = groupsMap.get(d.id)?.color || colorScale(d.id);
 
         // Convert hex to RGB for blending
         const hex = baseColor.replace("#", "");
@@ -468,12 +556,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("rx", 12)
       .attr("ry", 12)
       .attr("height", 24)
-      .attr("fill", (d: Group) => {
-        const groupData = Array.from(groupsMap.values()).find(
-          (g) => g.id === d.id,
-        );
-        return groupData?.color || themeColors.background;
-      })
+      .attr("fill", (d: Group) => groupsMap.get(d.id)?.color || themeColors.background)
       .style("opacity", 0.9);
 
     groupLabelGroup
@@ -487,12 +570,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("dy", "16px")
       .style("pointer-events", "none")
       .style("user-select", "none")
-      .text((d: Group) => {
-        const groupData = Array.from(groupsMap.values()).find(
-          (g) => g.id === d.id,
-        );
-        return groupData?.name || "";
-      });
+      .text((d: Group) => groupsMap.get(d.id)?.name || "");
 
     // Draw links
     const link = linksGroup
@@ -500,7 +578,17 @@ export const WebColaView = memo(function WebColaView({
       .data(data.links)
       .join("line")
       .attr("class", "link")
-      .attr("stroke", themeColors.edgeStroke)
+      .style("fill", "none")
+      .each(function (d: Link) {
+        d3.select(this)
+          .append("title")
+          .text(
+            `${d.connection.type ?? "relates to"}${
+              d.connection.description ? `: ${d.connection.description}` : ""
+            }`
+          );
+      })
+      .attr("stroke", (d: Link) => linkStroke(d.connection))
       .attr("stroke-width", 2)
       .style(
         "transition",
@@ -509,23 +597,26 @@ export const WebColaView = memo(function WebColaView({
       .attr("marker-end", (d: Link) => {
         const dir = d.connection.direction;
         return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
-          ? "url(#arrowhead-end)"
+          ? `url(#${arrowMarkerId(d.connection, "end")})`
           : "none";
       })
       .attr("marker-start", (d: Link) => {
         const dir = d.connection.direction;
         return dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL"
-          ? "url(#arrowhead-start)"
+          ? `url(#${arrowMarkerId(d.connection, "start")})`
           : "none";
       });
 
-    // Draw link descriptions with background
-    const linkDescriptionGroup = linksGroup
+    // Draw link descriptions with background. The label itself captures
+    // pointer events so a click cannot fall through to the group boundary
+    // underneath and collapse that section of the graph.
+    const linkDescriptionGroup = linkLabelsGroup
       .selectAll(".link-description-group")
       .data(data.links.filter((d) => d.connection.description))
       .join("g")
       .attr("class", "link-description-group")
-      .style("pointer-events", "none")
+      .style("display", labelsVisibleRef.current ? "inline" : "none")
+      .style("pointer-events", "auto")
       .style("user-select", "none")
       .style("transition", "opacity 0.2s ease-out");
 
@@ -555,12 +646,32 @@ export const WebColaView = memo(function WebColaView({
       .data(data.nodes)
       .join("g")
       .attr("class", "node-group")
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .attr("aria-label", (d: Node) => `Select ${d.card.title}`)
       .style("cursor", "move")
       .style("filter", "url(#node-shadow)")
       .style("transition", "opacity 0.3s ease-in-out");
 
     // Store reference for editing highlight effect
     nodeElementsRef.current = nodeElements;
+
+    // Native SVG tooltip carrying the type-specific metadata
+    nodeElements
+      .append("title")
+      .text((d: Node) => {
+        const m = d.card.metadata;
+        const details = [
+          m.teamType?.replace(/_/g, " "),
+          m.members?.length ? `${m.members.length} members` : "",
+          m.frequency?.replace(/_/g, " "),
+          m.attendees?.length ? `Attendees: ${m.attendees.join(", ")}` : "",
+          m.demandType,
+          m.boardType,
+          m.status,
+        ].filter(Boolean);
+        return [d.card.title, ...details].join(" — ");
+      });
 
     // Node body
     nodeElements
@@ -578,12 +689,7 @@ export const WebColaView = memo(function WebColaView({
         if (!colors) return "#94a3b8";
         return colors.primary;
       })
-      .attr("stroke", (d: Node) => {
-        const category = d.card.category as keyof typeof CATEGORY_COLORS;
-        const colors = CATEGORY_COLORS[category];
-        if (!colors) return "#64748b";
-        return colors.primary;
-      })
+      .attr("stroke", (d: Node) => nodeStrokeColor(d))
       .attr("stroke-width", 2)
       .style(
         "transition",
@@ -609,6 +715,33 @@ export const WebColaView = memo(function WebColaView({
           ];
         return label.toUpperCase();
       });
+
+    // Prominent type badge: a white disc with a type-colored glyph.
+    nodeElements
+      .append("circle")
+      .attr("class", "node-type-badge")
+      .attr("r", 12)
+      .attr("cx", (d: Node) => -d.width / 2 + 20)
+      .attr("cy", (d: Node) => -d.height / 2 + 20)
+      .attr("fill", "rgba(255, 255, 255, 0.95)")
+      .attr("stroke", "rgba(255, 255, 255, 0.6)")
+      .attr("stroke-width", 1)
+      .style("filter", "drop-shadow(0 1px 2px rgba(0,0,0,0.25))")
+      .style("pointer-events", "none");
+
+    nodeElements
+      .append("text")
+      .attr("class", "node-type-icon")
+      .attr("font-family", "Material Icons")
+      .attr("font-size", "15px")
+      .attr("font-weight", "bold")
+      .attr("text-anchor", "middle")
+      .attr("dominant-baseline", "central")
+      .attr("fill", (d: Node) => TYPE_COLORS[d.card.type] ?? "#334155")
+      .attr("x", (d: Node) => -d.width / 2 + 20)
+      .attr("y", (d: Node) => -d.height / 2 + 20)
+      .style("pointer-events", "none")
+      .text((d: Node) => TYPE_ICONS[d.card.type] ?? "description");
 
     // Card Title
     nodeElements
@@ -662,7 +795,11 @@ export const WebColaView = memo(function WebColaView({
     let dragStartX = 0;
     let dragStartY = 0;
     let hasDragged = false;
+    let connectSource: Node | null = null;
+    let previewLine: d3.Selection<SVGLineElement, unknown, null, undefined> | null = null;
     const DRAG_THRESHOLD = 3; // pixels - movement beyond this counts as a drag
+    const isShiftDrag = (event: { sourceEvent: Event }) =>
+      Boolean((event.sourceEvent as MouseEvent).shiftKey);
 
     // Fix 2: Enhanced Drag Behavior with Alpha Restart
     const drag = d3
@@ -675,12 +812,34 @@ export const WebColaView = memo(function WebColaView({
         // For nodes, return the node object itself (has x, y)
         return d;
       })
-      .on("start", (event) => {
+      .on("start", (event, d) => {
         dragStartX = event.x;
         dragStartY = event.y;
         hasDragged = false;
+        if (!isGroup(d) && isShiftDrag(event) && onCreateConnectionRef.current) {
+          connectSource = d;
+          setConnecting(true);
+          previewLine = g
+            .append("line")
+            .attr("class", "connection-preview")
+            .attr("stroke", "#135bec")
+            .attr("stroke-width", 3)
+            .attr("stroke-dasharray", "6,4")
+            .attr("x1", d.x)
+            .attr("y1", d.y)
+            .attr("x2", d.x)
+            .attr("y2", d.y);
+        }
       })
       .on("drag", (event, d) => {
+        if (connectSource && previewLine) {
+          previewLine
+            .attr("x1", connectSource.x)
+            .attr("y1", connectSource.y)
+            .attr("x2", event.x)
+            .attr("y2", event.y);
+          return;
+        }
         const dx = event.x - dragStartX;
         const dy = event.y - dragStartY;
         const distance = Math.sqrt(dx * dx + dy * dy);
@@ -688,7 +847,7 @@ export const WebColaView = memo(function WebColaView({
         if (!hasDragged && distance > DRAG_THRESHOLD) {
           hasDragged = true;
           // Wake up the simulation
-          d3cola.resume();
+          layoutHandleRef.current?.resume?.();
 
           if (isGroup(d)) {
             const setFixed = (g: Group, val: number) => {
@@ -709,7 +868,7 @@ export const WebColaView = memo(function WebColaView({
         }
 
         if (hasDragged) {
-          d3cola.resume();
+          layoutHandleRef.current?.resume?.();
           if (isGroup(d)) {
             const moveX = event.dx;
             const moveY = event.dy;
@@ -737,9 +896,29 @@ export const WebColaView = memo(function WebColaView({
             d.px = event.x;
             d.py = event.y;
           }
+          // Strategies without a live simulation repaint on drag directly.
+          if (!layoutHandleRef.current?.resume) paint();
         }
       })
-      .on("end", (_event, d) => {
+      .on("end", (event, d) => {
+        if (connectSource) {
+          const source = connectSource;
+          const target = data.nodes.find(
+            (node) =>
+              node !== source &&
+              Math.abs(node.x - event.x) <= node.width / 2 &&
+              Math.abs(node.y - event.y) <= node.height / 2
+          );
+          if (target) {
+            onCreateConnectionRef.current?.(source.card.id, target.card.id);
+          }
+          previewLine?.remove();
+          previewLine = null;
+          connectSource = null;
+          setConnecting(false);
+          hasDragged = false;
+          return;
+        }
         if (hasDragged) {
           if (isGroup(d)) {
             const setFixed = (g: Group, val: number) => {
@@ -755,23 +934,44 @@ export const WebColaView = memo(function WebColaView({
             setFixed(d, 0);
           } else {
             d.fixed = 0;
+            useNetworkStore
+              .getState()
+              .setNodePosition(d.card.id, { x: d.x, y: d.y });
           }
           // Let simulation cool down naturally - it will stop when alpha reaches threshold
         }
         hasDragged = false;
       });
 
-    // Apply drag to the group
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    nodeElements.call(drag as any);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    group.call(drag as any);
+    // Apply drag to nodes and group boundaries. d3's selection generics are
+    // invariant, so adapt the union-datum behavior to each concrete selection.
+    nodeElements.call(
+      drag as unknown as (selection: typeof nodeElements) => void,
+    );
+    group.call(drag as unknown as (selection: typeof group) => void);
 
-    // Click handler - uses ref to avoid re-renders when callback changes
-    nodeElements.on("click", (event: PointerEvent, d: Node) => {
-      // D3 drag suppresses click events if a drag occurred
+    // Selection-first click, with keyboard parity. Editing is an explicit action.
+    const selectNode = (card: Card) => {
+      if (onSelectCardRef.current) onSelectCardRef.current(card);
+      else onNodeClickRef.current?.(card);
+    };
+    nodeElements
+      .on("click", (event: PointerEvent, d: Node) => {
+        // D3 drag suppresses click events if a drag occurred
+        event.stopPropagation();
+        selectNode(d.card);
+      })
+      .on("keydown", (event: KeyboardEvent, d: Node) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          selectNode(d.card);
+        }
+      });
+
+    // Group boundary click toggles collapse (handled by the host via URL).
+    group.on("click", (event: PointerEvent, d: Group) => {
       event.stopPropagation();
-      onNodeClickRef.current?.(d.card);
+      if (!hasDragged) onToggleGroupRef.current?.(d.id);
     });
 
     // Hover handler
@@ -837,16 +1037,17 @@ export const WebColaView = memo(function WebColaView({
               .attr("stroke-dasharray", "5,3");
           } else {
             rect
-              .attr("stroke", "#fff")
-              .attr("stroke-width", 1.5)
+              .attr("stroke", nodeStrokeColor(nodeData))
+              .attr("stroke-width", 2)
               .attr("stroke-dasharray", null);
           }
           element.style("opacity", 1);
         });
 
         link
-          .attr("stroke", themeColors.edgeStroke)
+          .attr("stroke", (d: Link) => linkStroke(d.connection))
           .attr("stroke-width", 2)
+          .attr("stroke-dasharray", null)
           .style("opacity", 1);
 
         linkDescriptionGroup.style("opacity", 1);
@@ -882,89 +1083,87 @@ export const WebColaView = memo(function WebColaView({
       }
     };
 
-    // Reusable function to update link positions
+    // Compute each link's intersection points ONCE per tick instead of 12x.
+    // The old code recalculated them for every x/y/marker attribute.
     const updateLinks = () => {
-      link
-        .attr("x1", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          const dist = Math.sqrt(
-            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
-          );
-          return dist < 15 ? source.x : p1.x;
-        })
-        .attr("y1", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          const dist = Math.sqrt(
-            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
-          );
-          return dist < 15 ? source.y : p1.y;
-        })
-        .attr("x2", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          const dist = Math.sqrt(
-            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
-          );
-          return dist < 15 ? target.x : p2.x;
-        })
-        .attr("y2", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          const dist = Math.sqrt(
-            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
-          );
-          return dist < 15 ? target.y : p2.y;
-        })
-        .attr("marker-end", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          const dist = Math.sqrt(
-            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
-          );
-          const dir = d.connection.direction;
-          if (dist < 10) return "none";
-          return dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
-            ? "url(#arrowhead-end)"
-            : "none";
-        })
-        .attr("marker-start", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          const dist = Math.sqrt(
-            Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2),
-          );
-          const dir = d.connection.direction;
-          if (dist < 10) return "none";
-          return dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL"
-            ? "url(#arrowhead-start)"
-            : "none";
+      const ends = new Map<
+        string,
+        { p1: { x: number; y: number }; p2: { x: number; y: number }; dist: number }
+      >();
+      link.each((d: Link) => {
+        const source = d.source as unknown as Node;
+        const target = d.target as unknown as Node;
+        const p1 = getIntersect(source, target, false);
+        const p2 = getIntersect(source, target, true);
+        ends.set(d.id, {
+          p1,
+          p2,
+          dist: Math.sqrt((p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2),
         });
+      });
+      const getEnds = (d: Link) => {
+        const cached = ends.get(d.id);
+        if (cached) return cached;
+        const source = d.source as unknown as Node;
+        const target = d.target as unknown as Node;
+        return {
+          p1: { x: source.x, y: source.y },
+          p2: { x: target.x, y: target.y },
+          dist: Math.sqrt((source.x - target.x) ** 2 + (source.y - target.y) ** 2),
+        };
+      };
 
+      link.each(function (d: Link) {
+        const { p1, p2, dist } = getEnds(d);
+        const selection = d3.select(this);
+        selection
+          .attr("x1", dist < 15 ? (d.source as unknown as Node).x : p1.x)
+          .attr("y1", dist < 15 ? (d.source as unknown as Node).y : p1.y)
+          .attr("x2", dist < 15 ? (d.target as unknown as Node).x : p2.x)
+          .attr("y2", dist < 15 ? (d.target as unknown as Node).y : p2.y);
+        const dir = d.connection.direction;
+        selection
+          .attr(
+            "marker-end",
+            dist < 10 ||
+              (dir !== "SOURCE_TO_TARGET" && dir !== "BIDIRECTIONAL")
+              ? "none"
+              : `url(#${arrowMarkerId(d.connection, "end")})`
+          )
+          .attr(
+            "marker-start",
+            dist < 10 ||
+              (dir !== "TARGET_TO_SOURCE" && dir !== "BIDIRECTIONAL")
+              ? "none"
+              : `url(#${arrowMarkerId(d.connection, "start")})`
+          );
+      });
+
+    };
+
+    // Keep labels attached to the midpoint of the drawn connector.
+    const placeLabels = () => {
       linkDescriptionGroup
         .attr("transform", (d: Link) => {
           const source = d.source as unknown as Node;
           const target = d.target as unknown as Node;
           const p1 = getIntersect(source, target, false);
           const p2 = getIntersect(source, target, true);
-          const x = (p1.x + p2.x) / 2;
-          const y = (p1.y + p2.y) / 2 - 12;
-          return `translate(${x},${y})`;
+          const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const length = Math.hypot(dx, dy) || 1;
+          const nx = -dy / length;
+          const ny = dx / length;
+          // A small fixed offset keeps the capsule visually attached to its
+          // connector while clearing the stroke itself.
+          const sign = ny > 0 ? -1 : 1;
+          const offset = 12;
+          return `translate(${mid.x + nx * offset * sign},${
+            mid.y + ny * offset * sign
+          })`;
         })
-        .each(function() {
+        .each(function () {
           const group = d3.select(this);
           const text = group.select("text");
           const rect = group.select("rect");
@@ -977,27 +1176,26 @@ export const WebColaView = memo(function WebColaView({
         });
     };
 
-    // Start with tiered iterations for smoother convergence:
-    // Increased iterations to "fast-forward" to a more stable initial state
-    // Using more iterations for the "stress" layout to converge
-    d3cola.start(200, 50, 50);
-
-    // Tick handler - use reusable updateLinks function
-    d3cola.on("tick", () => {
+    // Paint the current layout coordinates into the SVG. Force layouts also
+    // call this from their tick handler after a drag; other layouts call it
+    // once when computed.
+    let frame = 0;
+    const paint = () => {
       updateLinks();
+      placeLabels();
 
       nodeElements.attr("transform", (d: Node) => `translate(${d.x},${d.y})`);
 
       group
         .attr("x", (d: Group) => (d.bounds?.x || 0) + 15)
         .attr("y", (d: Group) => (d.bounds?.y || 0) + 15)
-        .attr("width", (d: Group) => Math.max(0, (d.bounds?.width() || 0) - 30))
+        .attr("width", (d: Group) => Math.max(0, boundsSize(d.bounds).width - 30))
         .attr("height", (d: Group) =>
-          Math.max(0, (d.bounds?.height() || 0) - 30),
+          Math.max(0, boundsSize(d.bounds).height - 30),
         );
 
       groupLabelGroup.attr("transform", (d: Group) => {
-        const x = (d.bounds?.x || 0) + (d.bounds?.width() || 0) / 2;
+        const x = (d.bounds?.x || 0) + boundsSize(d.bounds).width / 2;
         const y = (d.bounds?.y || 0) + 15;
         // Shift up by half the height (12px) to middle align with the top border
         return `translate(${x},${y - 12})`;
@@ -1013,14 +1211,37 @@ export const WebColaView = memo(function WebColaView({
           .attr("width", textWidth + 20)
           .attr("x", -(textWidth + 20) / 2);
       });
+    };
+
+    const previousPositions = useNetworkStore.getState().nodePositions;
+    const pinnedIds = new Set(
+      data.nodes.filter((node) => previousPositions[node.id]).map((node) => node.id)
+    );
+    const handle = strategy.compute({
+      data,
+      width,
+      height,
+      previousPositions,
+      pinnedIds,
     });
+    layoutHandleRef.current = handle;
+    handle.onTick?.(() => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        paint();
+      });
+    });
+    paint();
+    // Remember the settled layout so subsequent edits can seed from it.
+    useNetworkStore.getState().replaceNodePositions(
+      Object.fromEntries(data.nodes.map((node) => [node.id, { x: node.x, y: node.y }]))
+    );
 
     return () => {
-      // Stop the layout and clear all references
-      d3cola.stop();
-      d3cola.nodes([]);
-      d3cola.links([]);
-      d3cola.groups([]);
+      if (frame) window.cancelAnimationFrame(frame);
+      layoutHandleRef.current?.stop?.();
+      layoutHandleRef.current = null;
     };
     // Only re-run when layout topology changes (nodes/links/groups added/removed)
     // onNodeClick is stored in a ref to prevent re-renders from drawer open/close
@@ -1032,45 +1253,189 @@ export const WebColaView = memo(function WebColaView({
     editingCardIdRef.current = editingCardId;
   }, [editingCardId]);
 
-  // Separate effect for editing highlight - doesn't reset the layout
+  // Selection highlight and focus dimming — restyle only, no layout restart.
   useEffect(() => {
-    if (!nodeElementsRef.current) return;
+    if (!nodeElementsRef.current || !svgRef.current) return;
+    const focusId = filters?.focusCardId ?? selectedCardId;
+    const neighbors = new Set<string>(focusId ? [focusId] : []);
+    if (focusId) {
+      connectionsMap.forEach((conn) => {
+        if (conn.sourceCardId === focusId) neighbors.add(conn.targetCardId);
+        if (conn.targetCardId === focusId) neighbors.add(conn.sourceCardId);
+      });
+    }
 
-    // Reset all nodes to default state first
     nodeElementsRef.current.each(function (nodeData) {
       const element = d3.select(this);
       const rect = element.select("rect");
-
-      if (editingCardId && nodeData.card.id === editingCardId) {
-        // Apply editing highlight
+      const highlighted =
+        (selectedCardId && nodeData.card.id === selectedCardId) ||
+        (editingCardId && nodeData.card.id === editingCardId);
+      if (highlighted) {
         rect
           .attr("stroke", "#3b82f6")
           .attr("stroke-width", 4)
           .attr("stroke-dasharray", "5,3");
       } else {
-        // Reset to default
         rect
-          .attr("stroke", "#fff")
-          .attr("stroke-width", 1.5)
+          .attr("stroke", nodeStrokeColor(nodeData))
+          .attr("stroke-width", 2)
           .attr("stroke-dasharray", null);
       }
+      element.style("opacity", focusId && !neighbors.has(nodeData.card.id) ? 0.25 : 1);
     });
-  }, [editingCardId]);
+
+    const svg = d3.select(svgRef.current);
+    svg
+      .selectAll<SVGElement, Link>(".link")
+      .style("opacity", (d) =>
+        focusId && d && d.connection.sourceCardId !== focusId && d.connection.targetCardId !== focusId
+          ? 0.2
+          : 1
+      );
+  }, [editingCardId, selectedCardId, filters?.focusCardId, connectionsMap]);
+
+  // Relationship and theme edits restyle existing edges in place — no layout
+  // restart. Bound link data can be stale after a save, so look up the live
+  // connection by id.
+  useEffect(() => {
+    if (!svgRef.current) return;
+    const svg = d3.select(svgRef.current);
+    svg.selectAll<SVGElement, Link>(".link").each(function (datum) {
+      const connection = connectionsMap.get(datum.id) ?? datum.connection;
+      const selection = d3.select(this);
+      const dir = connection.direction;
+
+      selection
+        .attr(
+          "stroke",
+          connection.type ? linkStroke(connection) : themeColors.edgeStroke
+        )
+        .attr("stroke-width", 2)
+        .attr("stroke-dasharray", null)
+        .attr(
+          "marker-end",
+          dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
+            ? `url(#${arrowMarkerId(connection, "end")})`
+            : "none"
+        )
+        .attr(
+          "marker-start",
+          dir === "TARGET_TO_SOURCE" || dir === "BIDIRECTIONAL"
+            ? `url(#${arrowMarkerId(connection, "start")})`
+            : "none"
+        );
+
+      selection
+        .select("title")
+        .text(
+          `${connection.type ?? "relates to"}${
+            connection.description ? `: ${connection.description}` : ""
+          }`
+        );
+
+      // Keep the datum fresh for later ticks and drags.
+      datum.connection = connection;
+    });
+
+    svg
+      .selectAll("rect.link-description-bg")
+      .attr("fill", themeColors.labelBackground);
+    svg
+      .selectAll("text.link-description")
+      .attr("fill", themeColors.labelFill);
+  }, [
+    connectionsMap,
+    themeColors.edgeStroke,
+    themeColors.labelBackground,
+    themeColors.labelFill,
+  ]);
 
   useEffect(() => {
-    const handleResize = () => {
-      if (!containerRef.current || !svgRef.current) return;
-      const { clientWidth: w, clientHeight: h } = containerRef.current;
-      d3.select(svgRef.current).attr("width", w).attr("height", h);
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    const container = containerRef.current;
+    const svg = svgRef.current;
+    if (!container || !svg) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      d3.select(svg).attr("width", width).attr("height", height);
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
   }, []);
 
+  const selectedCard = selectedCardId ? cardsMap.get(selectedCardId) : undefined;
+  const relatedConnections = selectedCard
+    ? Array.from(connectionsMap.values()).filter(
+        (conn) =>
+          conn.sourceCardId === selectedCard.id || conn.targetCardId === selectedCard.id
+      )
+    : [];
+  const selectedGroup = selectedCard?.groupId
+    ? groupsMap.get(selectedCard.groupId)
+    : undefined;
+
   const handleReset = useCallback(() => {
+    if (svgRef.current && zoomRef.current) {
+      const svg = d3.select(svgRef.current);
+      zoomRef.current.transform(svg.transition().duration(300), d3.zoomIdentity);
+    }
+    useNetworkStore.getState().clearPositions();
+    setLayoutNonce((n) => n + 1);
+  }, []);
+
+  const zoomBy = useCallback((factor: number) => {
     if (!svgRef.current || !zoomRef.current) return;
     const svg = d3.select(svgRef.current);
-    zoomRef.current.transform(svg.transition().duration(300), d3.zoomIdentity);
+    zoomRef.current.scaleBy(svg.transition().duration(200), factor);
+  }, []);
+
+  const fitToView = useCallback(() => {
+    if (!svgRef.current || !zoomRef.current || !containerRef.current) return;
+    const nodes = data.nodes;
+    if (nodes.length === 0) return;
+    const minX = Math.min(...nodes.map((n) => n.x - n.width / 2));
+    const maxX = Math.max(...nodes.map((n) => n.x + n.width / 2));
+    const minY = Math.min(...nodes.map((n) => n.y - n.height / 2));
+    const maxY = Math.max(...nodes.map((n) => n.y + n.height / 2));
+    const { clientWidth: w, clientHeight: h } = containerRef.current;
+    const scale = Math.min(w / (maxX - minX + 80), h / (maxY - minY + 80), 2);
+    const tx = w / 2 - ((minX + maxX) / 2) * scale;
+    const ty = h / 2 - ((minY + maxY) / 2) * scale;
+    const svg = d3.select(svgRef.current);
+    zoomRef.current.transform(
+      svg.transition().duration(300),
+      d3.zoomIdentity.translate(tx, ty).scale(scale)
+    );
+  }, [data.nodes]);
+
+  const exportGraph = useCallback((format: "png" | "svg") => {
+    if (!svgRef.current) return;
+    const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const source = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([source], {
+      type: format === "svg" ? "image/svg+xml" : "image/png",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.download = `squadview-graph.${format}`;
+    link.href = url;
+    if (format === "svg") {
+      link.click();
+    } else {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width || 1200;
+        canvas.height = image.height || 800;
+        const context = canvas.getContext("2d");
+        context?.drawImage(image, 0, 0);
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+      };
+      image.src = url;
+    }
+    URL.revokeObjectURL(url);
   }, []);
 
   return (
@@ -1087,15 +1452,37 @@ export const WebColaView = memo(function WebColaView({
     >
       <svg ref={svgRef} style={{ width: "100%", height: "100%" }} />
 
-      <div className="absolute top-4 right-4 z-10">
-        <button
-          onClick={handleReset}
-          className="h-8 flex items-center justify-center gap-1 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded px-3 hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-200 text-[11px] shadow-sm"
-        >
-          <span className="material-icons text-sm">restart_alt</span>
-          <span>Reset View</span>
-        </button>
+      <div className="absolute left-4 top-4 z-20">
+        <GraphToolbar
+          onZoomIn={() => zoomBy(1.3)}
+          onZoomOut={() => zoomBy(1 / 1.3)}
+          onFit={fitToView}
+          onRelayout={handleReset}
+          onExport={exportGraph}
+          connecting={connecting}
+          labelsVisible={labelsVisible}
+          onToggleLabels={() => setLabelsVisible((visible) => !visible)}
+        />
       </div>
+
+      <div className="absolute bottom-4 right-4 z-20">
+        <GraphLegend />
+      </div>
+
+      {selectedCard && (
+        <GraphDetailsPanel
+          card={selectedCard}
+          connections={relatedConnections}
+          cardById={cardsMap}
+          group={selectedGroup}
+          onClose={() => onClearSelection?.()}
+          onEdit={(card) => onEditCard?.(card)}
+          onInspect={(card) => onInspectCard?.(card)}
+          onTrace={(card) => onTraceFlow?.(card)}
+          onOpenCanvas={(card) => onOpenCanvas?.(card)}
+          onSelectCard={(card) => onSelectCard?.(card)}
+        />
+      )}
     </div>
   );
 });

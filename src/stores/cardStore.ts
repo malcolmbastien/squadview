@@ -12,19 +12,33 @@ import type {
   Connection,
   Category,
   ConnectionType,
-  ConnectionStrength,
   ConnectionDirection,
 } from '@/types';
 
 // Enable MapSet plugin for Immer to support Map/Set operations
 enableMapSet();
 
+// Batched connection edits applied in a single store update, so saving the
+// object modal produces one history entry instead of one per connection.
+export interface ConnectionChanges {
+  add: Array<{
+    sourceCardId: string;
+    targetCardId: string;
+    direction?: ConnectionDirection;
+    type?: ConnectionType;
+    description?: string;
+  }>;
+  update: Array<{
+    id: string;
+    updates: Partial<Pick<Connection, 'type' | 'description' | 'direction'>>;
+  }>;
+  remove: string[];
+}
+
 // Store state interface
 interface CardState {
   cards: Map<string, Card>;
   connections: Map<string, Connection>;
-  isLoading: boolean;
-  error: string | null;
 }
 
 // Store actions interface
@@ -37,9 +51,7 @@ interface CardActions {
   getCardsByGroup: (groupId: string) => Card[];
   getCardsByCategory: (groupId: string, category: Category) => Card[];
   deleteCardsByGroup: (groupId: string) => void;
-
-  // Card ordering
-  reorderCards: (groupId: string, category: Category, cardIds: string[]) => void;
+  deleteCardsByGroups: (groupIds: string[]) => void;
 
   // Connection operations
   addConnection: (
@@ -47,12 +59,17 @@ interface CardActions {
     targetCardId: string,
     direction?: ConnectionDirection,
     type?: ConnectionType,
-    strength?: ConnectionStrength,
     description?: string
   ) => { success: true; connection: Connection } | { success: false; error: string };
-  updateConnection: (id: string, updates: Partial<Pick<Connection, 'type' | 'strength' | 'description' | 'direction'>>) => void;
+  updateConnection: (id: string, updates: Partial<Pick<Connection, 'type' | 'description' | 'direction'>>) => void;
   removeConnection: (connectionId: string) => void;
+  commitConnectionChanges: (
+    changes: ConnectionChanges
+  ) => { success: true } | { success: false; error: string };
   getConnections: (cardId: string) => Connection[];
+
+  // Bulk replacement (import)
+  replaceData: (cards: Card[], connections: Connection[]) => void;
 
   // Persistence
   persist: () => void;
@@ -64,10 +81,8 @@ interface CardActions {
 // Combined store type
 type CardStore = CardState & CardActions;
 
-// Generate unique ID
-const generateId = (): string => {
-  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-};
+// Generate collision-safe unique ID
+const generateId = (): string => crypto.randomUUID();
 
 // Storage key
 const STORAGE_KEY = 'squadview-data';
@@ -76,8 +91,6 @@ const STORAGE_KEY = 'squadview-data';
 const initialState: CardState = {
   cards: new Map(),
   connections: new Map(),
-  isLoading: false,
-  error: null,
 };
 
 // Create the store with Immer middleware
@@ -175,51 +188,35 @@ export const useCardStore = create<CardStore>()(
     },
 
     deleteCardsByGroup: (groupId) => {
+      get().deleteCardsByGroups([groupId]);
+    },
+
+    deleteCardsByGroups: (groupIds) => {
+      const groupIdSet = new Set(groupIds);
       set((state) => {
         const cardIdsToDelete: string[] = [];
         state.cards.forEach((card) => {
-          if (card.groupId === groupId) {
+          if (groupIdSet.has(card.groupId)) {
             cardIdsToDelete.push(card.id);
           }
         });
 
-        cardIdsToDelete.forEach((id) => {
-          // Remove all connections involving this card
-          const connectionsToRemove: string[] = [];
-          state.connections.forEach((conn) => {
-            if (conn.sourceCardId === id || conn.targetCardId === id) {
-              connectionsToRemove.push(conn.id);
-            }
-          });
-          connectionsToRemove.forEach((connId) => {
-            state.connections.delete(connId);
-          });
-
-          // Remove the card
-          state.cards.delete(id);
-        });
-      });
-
-      get().persist();
-    },
-
-    reorderCards: (groupId, category, cardIds) => {
-      // Store the order in a separate Map for persistence
-      // For now, we just update the updatedAt to trigger re-render
-      // In a real implementation, we'd store the order separately
-      set((state) => {
-        cardIds.forEach((id, index) => {
-          const card = state.cards.get(id);
-          if (card && card.groupId === groupId && card.category === category) {
-            card.updatedAt = new Date(Date.now() + index);
+        const cardIdSet = new Set(cardIdsToDelete);
+        const connectionsToRemove: string[] = [];
+        state.connections.forEach((conn) => {
+          if (cardIdSet.has(conn.sourceCardId) || cardIdSet.has(conn.targetCardId)) {
+            connectionsToRemove.push(conn.id);
           }
         });
+        connectionsToRemove.forEach((connId) => state.connections.delete(connId));
+        cardIdsToDelete.forEach((id) => state.cards.delete(id));
       });
+
       get().persist();
     },
 
     // Connection operations
-    addConnection: (sourceCardId, targetCardId, direction = 'BIDIRECTIONAL', type, strength, description) => {
+    addConnection: (sourceCardId, targetCardId, direction = 'BIDIRECTIONAL', type, description) => {
       // Validation: No self-loops
       if (sourceCardId === targetCardId) {
         return { success: false, error: 'Cannot create connection to self' };
@@ -254,7 +251,6 @@ export const useCardStore = create<CardStore>()(
         targetCardId,
         direction,
         type,
-        strength,
         description,
         createdAt: now,
       };
@@ -287,6 +283,62 @@ export const useCardStore = create<CardStore>()(
       get().persist();
     },
 
+    commitConnectionChanges: (changes) => {
+      if (
+        changes.add.length === 0 &&
+        changes.update.length === 0 &&
+        changes.remove.length === 0
+      ) {
+        return { success: true };
+      }
+
+      const { cards } = get();
+      const next = new Map(get().connections);
+
+      changes.remove.forEach((id) => next.delete(id));
+
+      changes.update.forEach(({ id, updates }) => {
+        const existing = next.get(id);
+        if (existing) next.set(id, { ...existing, ...updates });
+      });
+
+      for (const entry of changes.add) {
+        if (entry.sourceCardId === entry.targetCardId) {
+          return { success: false, error: 'Cannot create connection to self' };
+        }
+        if (!cards.has(entry.sourceCardId) || !cards.has(entry.targetCardId)) {
+          return { success: false, error: 'Source or target card not found' };
+        }
+
+        const duplicate = Array.from(next.values()).some(
+          (conn) =>
+            (conn.sourceCardId === entry.sourceCardId &&
+              conn.targetCardId === entry.targetCardId) ||
+            (conn.sourceCardId === entry.targetCardId &&
+              conn.targetCardId === entry.sourceCardId)
+        );
+        if (duplicate) {
+          return { success: false, error: 'Connection already exists' };
+        }
+
+        const connection: Connection = {
+          id: generateId(),
+          sourceCardId: entry.sourceCardId,
+          targetCardId: entry.targetCardId,
+          direction: entry.direction ?? 'BIDIRECTIONAL',
+          type: entry.type,
+          description: entry.description,
+          createdAt: new Date(),
+        };
+        next.set(connection.id, connection);
+      }
+
+      set({ connections: next });
+      get().persist();
+
+      return { success: true };
+    },
+
     getConnections: (cardId) => {
       const connections: Connection[] = [];
       get().connections.forEach((conn) => {
@@ -297,32 +349,72 @@ export const useCardStore = create<CardStore>()(
       return connections;
     },
 
+    replaceData: (cardsData, connectionsData) => {
+      set((state) => {
+        state.cards = new Map(cardsData.map((card) => [card.id, card]));
+        state.connections = new Map(
+          connectionsData.map((connection) => [connection.id, connection])
+        );
+      });
+      get().persist();
+    },
+
     // Persistence
     persist: () => {
-      const state = get();
-      const data = {
-        cards: Array.from(state.cards.entries()),
-        connections: Array.from(state.connections.entries()),
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      try {
+        const state = get();
+        const data = {
+          cards: Array.from(state.cards.entries()),
+          connections: Array.from(state.connections.entries()),
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (error) {
+        console.error('Failed to persist cards:', error);
+      }
     },
 
     hydrate: () => {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        try {
-          const data = JSON.parse(stored);
-          set((state) => {
-            state.cards = new Map(data.cards);
-            state.connections = new Map(data.connections);
-          });
-        } catch (error) {
-          console.error('Failed to hydrate store:', error);
-          // If hydration fails, reset to default
-          get().resetToDefault();
+      if (!stored) {
+        get().resetToDefault();
+        return;
+      }
+
+      try {
+        const data = JSON.parse(stored) as {
+          cards?: [string, Card][];
+          connections?: [string, Connection][];
+        };
+        if (!Array.isArray(data.cards) || !Array.isArray(data.connections)) {
+          throw new Error('Stored card data has an invalid shape');
         }
-      } else {
-        // If no stored data, initialize with default
+
+        // JSON serializes Dates to ISO strings — revive them so the Card/Connection
+        // contracts (createdAt: Date) remain true after a reload.
+        set((state) => {
+          state.cards = new Map(
+            data.cards!.map(([id, card]) => [
+              id,
+              { ...card, createdAt: new Date(card.createdAt), updatedAt: new Date(card.updatedAt) },
+            ])
+          );
+          state.connections = new Map(
+            data.connections!.map(([id, conn]) => [
+              id,
+              {
+                id: conn.id,
+                sourceCardId: conn.sourceCardId,
+                targetCardId: conn.targetCardId,
+                direction: conn.direction,
+                type: conn.type,
+                description: conn.description,
+                createdAt: new Date(conn.createdAt),
+              },
+            ])
+          );
+        });
+      } catch (error) {
+        console.error('Failed to hydrate store:', error);
         get().resetToDefault();
       }
     },
@@ -368,6 +460,7 @@ export const useCardStore = create<CardStore>()(
             sourceCardId: sourceId,
             targetCardId: targetId,
             direction: connData.direction,
+            type: connData.type,
             description: connData.description,
             createdAt: new Date(),
           };
@@ -397,7 +490,7 @@ export const initializeStore = () => {
   }
 };
 
-// Auto-initialize in browser (but not in test environment)
-if (typeof window !== 'undefined' && !window.location?.href?.includes('__vitest__')) {
+// Auto-initialize in browser (tests call hydrate() explicitly via import.meta.env.VITEST)
+if (typeof window !== 'undefined' && !import.meta.env.VITEST) {
   initializeStore();
 }

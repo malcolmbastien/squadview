@@ -1,35 +1,18 @@
-import { useThemeStore } from "@/stores/themeStore";
-import { WebColaView } from "./WebColaView";
+import { WebColaView, type WebColaViewProps } from "./WebColaView";
 import { OrganizationTree } from "@/components/OrganizationTree";
 
-// Colors for light/dark mode
-const COLORS = {
-  light: {
-    background: "#f8fafc",
-  },
-  dark: {
-    background: "#0f172a",
-  },
-};
-
-interface NetworkViewProps {
-  onNodeClick?: (card: import("@/types").Card) => void;
-  editingCardId?: string;
+interface NetworkViewProps extends WebColaViewProps {
   onEditStructure?: () => void;
   selectedGroupId: string | null;
   onSelectGroup: (groupId: string | null) => void;
 }
 
 export function NetworkView({
-  onNodeClick,
-  editingCardId,
   onEditStructure,
   selectedGroupId,
   onSelectGroup,
+  ...graphProps
 }: NetworkViewProps) {
-  const isDarkMode = useThemeStore((state) => state.isDarkMode);
-  const themeColors = isDarkMode ? COLORS.dark : COLORS.light;
-
   return (
     <div className="flex h-full w-full overflow-hidden">
       {/* Sidebar Navigation - Organization Tree */}
@@ -42,18 +25,8 @@ export function NetworkView({
       </aside>
 
       {/* Network Graph Area */}
-      <div
-        className="flex-1 relative"
-        style={{
-          background: themeColors.background,
-          overflow: "hidden",
-        }}
-      >
-        <WebColaView
-          onNodeClick={onNodeClick}
-          editingCardId={editingCardId}
-          selectedGroupId={selectedGroupId}
-        />
+      <div className="relative flex-1 overflow-hidden bg-slate-50 dark:bg-[#0f172a]">
+        <WebColaView {...graphProps} selectedGroupId={selectedGroupId} />
       </div>
     </div>
   );
