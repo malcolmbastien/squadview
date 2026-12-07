@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CardType, Category, ConnectionDirection, Frequency } from '@/types';
+import { CardType, Category, ConnectionDirection, ConnectionType, Frequency, SystemOwnership } from '@/types';
 import type { Card, Connection, Group } from '@/types';
 
 import { analyzeModelHealth } from './modelHealth';
@@ -12,6 +12,7 @@ const CATEGORY_BY_TYPE: Record<CardType, Category> = {
   [CardType.RITUAL]: Category.RITUALS_MEETINGS,
   [CardType.WORK]: Category.DELIVERY_BOARDS,
   [CardType.WORK_ITEM]: Category.WORK_ITEMS,
+  [CardType.SYSTEM]: Category.SYSTEMS_PLATFORMS,
 };
 
 function makeCard(id: string, type: CardType, overrides: Partial<Card> = {}): Card {
@@ -32,9 +33,10 @@ function makeConnection(
   id: string,
   sourceCardId: string,
   targetCardId: string,
-  direction: ConnectionDirection = ConnectionDirection.BIDIRECTIONAL
+  direction: ConnectionDirection = ConnectionDirection.BIDIRECTIONAL,
+  type?: ConnectionType
 ): Connection {
-  return { id, sourceCardId, targetCardId, direction, createdAt: new Date(0) };
+  return { id, sourceCardId, targetCardId, direction, type, createdAt: new Date(0) };
 }
 
 function makeGroup(id: string, parentId?: string, name = id): Group {
@@ -235,5 +237,111 @@ describe('analyzeModelHealth', () => {
       'unowned-demand:demand',
       'self-loop:loop',
     ]);
+  });
+
+  it('flags internal systems without an owner', () => {
+    const system = makeCard('system', CardType.SYSTEM, {
+      metadata: { ownershipScope: SystemOwnership.INTERNAL },
+    });
+
+    const findings = analyze([system]);
+    expect(findings).toContainEqual(
+      expect.objectContaining({
+        id: 'system-unowned:system',
+        severity: 'error',
+      })
+    );
+  });
+
+  it('warns when an external system has no accountable team', () => {
+    const system = makeCard('system', CardType.SYSTEM, {
+      metadata: { ownershipScope: SystemOwnership.EXTERNAL },
+    });
+
+    const findings = analyze([system]);
+    expect(findings).toContainEqual(
+      expect.objectContaining({
+        id: 'system-unowned:system',
+        severity: 'warning',
+      })
+    );
+  });
+
+  it('flags systems with multiple owners', () => {
+    const system = makeCard('system', CardType.SYSTEM);
+    const teamA = makeCard('team-a', CardType.TEAM);
+    const teamB = makeCard('team-b', CardType.TEAM);
+
+    const findings = analyze(
+      [system, teamA, teamB],
+      [
+        makeConnection('own-a', 'team-a', 'system', ConnectionDirection.SOURCE_TO_TARGET, ConnectionType.OWNS),
+        makeConnection('own-b', 'team-b', 'system', ConnectionDirection.SOURCE_TO_TARGET, ConnectionType.OWNS),
+        makeConnection('use-a', 'team-a', 'system', ConnectionDirection.SOURCE_TO_TARGET, ConnectionType.USES),
+      ]
+    );
+
+    expect(findings).toContainEqual(
+      expect.objectContaining({
+        id: 'system-multi-owner:system',
+        severity: 'error',
+        cardIds: expect.arrayContaining(['system', 'team-a', 'team-b']),
+      })
+    );
+  });
+
+  it('flags orphaned systems and high fan-in systems', () => {
+    const system = makeCard('system', CardType.SYSTEM);
+    const owner = makeCard('owner', CardType.TEAM);
+    const consumers = ['c1', 'c2', 'c3'].map((id) => makeCard(id, CardType.TEAM));
+
+    const findings = analyze(
+      [system, owner, ...consumers],
+      [
+        makeConnection('own', 'owner', 'system', ConnectionDirection.SOURCE_TO_TARGET, ConnectionType.OWNS),
+        ...consumers.map((team, index) =>
+          makeConnection(
+            `use-${index}`,
+            team.id,
+            'system',
+            ConnectionDirection.SOURCE_TO_TARGET,
+            ConnectionType.USES
+          )
+        ),
+      ]
+    );
+
+    expect(findings).toContainEqual(
+      expect.objectContaining({ id: 'system-high-fan-in:system', severity: 'warning' })
+    );
+
+    const orphanFindings = analyze(
+      [system, owner],
+      [makeConnection('own', 'owner', 'system', ConnectionDirection.SOURCE_TO_TARGET, ConnectionType.OWNS)]
+    );
+    expect(orphanFindings).toContainEqual(
+      expect.objectContaining({ id: 'system-no-consumers:system', severity: 'warning' })
+    );
+  });
+
+  it('warns when a team owns too many systems', () => {
+    const team = makeCard('team', CardType.TEAM);
+    const systems = ['s1', 's2', 's3', 's4'].map((id) =>
+      makeCard(id, CardType.SYSTEM)
+    );
+    const connections = systems.map((system, index) =>
+      makeConnection(
+        `own-${index}`,
+        'team',
+        system.id,
+        ConnectionDirection.SOURCE_TO_TARGET,
+        ConnectionType.OWNS
+      )
+    );
+
+    const findings = analyze([team, ...systems], connections);
+    expect(findings).toContainEqual(
+      expect.objectContaining({ id: 'team-system-overload:team', severity: 'warning' })
+    );
   });
 });

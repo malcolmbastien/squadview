@@ -10,6 +10,8 @@ const INVERSE_LABELS: Record<ConnectionType, { forward: string; inverse: string 
   [ConnectionType.HOSTS]: { forward: 'hosts', inverse: 'hosted by' },
   [ConnectionType.INFORMS]: { forward: 'informs', inverse: 'informed by' },
   [ConnectionType.DEPENDS_ON]: { forward: 'depends on', inverse: 'required by' },
+  [ConnectionType.OWNS]: { forward: 'owns', inverse: 'owned by' },
+  [ConnectionType.USES]: { forward: 'uses', inverse: 'used by' },
 };
 
 /** Label from the perspective of the card that owns the connection row. */
@@ -26,6 +28,12 @@ export function suggestConnectionType(
   source: Category,
   target: Category
 ): ConnectionType | undefined {
+  if (source === Category.SYSTEMS_PLATFORMS && target === Category.SYSTEMS_PLATFORMS) {
+    return ConnectionType.DEPENDS_ON;
+  }
+  if (source === Category.SYSTEMS_PLATFORMS || target === Category.SYSTEMS_PLATFORMS) {
+    return ConnectionType.USES;
+  }
   if (source === Category.SOURCES_OF_DEMAND) return ConnectionType.INFORMS;
   if (source === Category.RITUALS_MEETINGS) return ConnectionType.HOSTS;
   if (source === Category.TEAMS_UNITS) {

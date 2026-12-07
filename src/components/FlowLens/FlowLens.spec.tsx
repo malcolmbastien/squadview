@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { FlowLens } from './FlowLens';
 import { useCardStore } from '@/stores/cardStore';
-import { Category, CardType, ConnectionDirection } from '@/types';
+import { Category, CardType, ConnectionDirection, ConnectionType } from '@/types';
 
 describe('FlowLens', () => {
   beforeEach(() => {
@@ -36,7 +36,7 @@ describe('FlowLens', () => {
     // Bidirectional links appear in both directions, so the card shows in both lists.
     expect(screen.getAllByText('Serving Team').length).toBeGreaterThan(0);
     expect(screen.getByText(/flow checklist/i)).toBeTruthy();
-    expect(screen.getByText(/1\/4 present/i)).toBeTruthy();
+    expect(screen.getByText(/1\/5 present/i)).toBeTruthy();
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent ?? '');
     expect(headings.some((heading) => /flow from this demand/i.test(heading))).toBe(true);
     expect(screen.queryByText(/upstream/i)).toBeNull();
@@ -175,5 +175,46 @@ describe('FlowLens', () => {
     });
     render(<FlowLens />);
     expect(screen.getByText(/no downstream work yet/i)).toBeTruthy();
+  });
+
+  it('treats systems as an optional stage and flags unowned dependencies', () => {
+    const demand = useCardStore.getState().addCard({
+      groupId: 'group-executive',
+      category: Category.SOURCES_OF_DEMAND,
+      type: CardType.DEMAND,
+      title: 'Market Demand',
+      metadata: {},
+    });
+    const team = useCardStore.getState().addCard({
+      groupId: 'group-executive',
+      category: Category.TEAMS_UNITS,
+      type: CardType.TEAM,
+      title: 'Serving Team',
+      metadata: {},
+    });
+    const system = useCardStore.getState().addCard({
+      groupId: 'group-executive',
+      category: Category.SYSTEMS_PLATFORMS,
+      type: CardType.SYSTEM,
+      title: 'Delivery Platform',
+      metadata: { ownershipScope: 'EXTERNAL' },
+    });
+    useCardStore
+      .getState()
+      .addConnection(demand.id, team.id, ConnectionDirection.SOURCE_TO_TARGET);
+    useCardStore
+      .getState()
+      .addConnection(
+        team.id,
+        system.id,
+        ConnectionDirection.SOURCE_TO_TARGET,
+        ConnectionType.USES
+      );
+
+    render(<FlowLens />);
+
+    expect(screen.getAllByText(/system \/ platform/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/systems without an owner/i)).toBeTruthy();
+    expect(screen.getByText(/boundary crossing/i)).toBeTruthy();
   });
 });

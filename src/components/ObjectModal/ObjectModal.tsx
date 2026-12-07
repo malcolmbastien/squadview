@@ -7,6 +7,10 @@ import {
   type CardMetadata,
   ConnectionDirection,
   ConnectionType,
+  SystemType,
+  SystemLifecycle,
+  SystemCriticality,
+  SystemOwnership,
   TeamType,
   Frequency,
   DemandType,
@@ -74,6 +78,7 @@ const NAME_LABEL_BY_CATEGORY: Record<Category, string> = {
   [Category.RITUALS_MEETINGS]: "Ritual/Meeting Name",
   [Category.WORK_ITEMS]: "Work Item Type Name",
   [Category.DELIVERY_BOARDS]: "Delivery Board Name",
+  [Category.SYSTEMS_PLATFORMS]: "System/Platform Name",
 };
 
 const CREATE_LABEL_BY_CATEGORY: Record<Category, string> = {
@@ -82,6 +87,7 @@ const CREATE_LABEL_BY_CATEGORY: Record<Category, string> = {
   [Category.RITUALS_MEETINGS]: "Ritual/Meeting",
   [Category.WORK_ITEMS]: "Work Item",
   [Category.DELIVERY_BOARDS]: "Delivery Board",
+  [Category.SYSTEMS_PLATFORMS]: "System/Platform",
 };
 
 /** A connection row inside the modal; new rows are only written on save. */
@@ -409,6 +415,9 @@ export function ObjectModal({
           break;
         case Category.DELIVERY_BOARDS:
           cardType = CardType.WORK;
+          break;
+        case Category.SYSTEMS_PLATFORMS:
+          cardType = CardType.SYSTEM;
           break;
         default:
           cardType = CardType.WORK;
@@ -759,6 +768,132 @@ export function ObjectModal({
                     </div>
                   </div>
                 )}
+
+                {selectedCategory === Category.SYSTEMS_PLATFORMS && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <label className={labelClass}>System type</label>
+                        <select
+                          aria-label="System type"
+                          className={inputClass}
+                          value={metadata.systemType ?? ""}
+                          onChange={(e) =>
+                            setMeta(
+                              "systemType",
+                              (e.target.value || undefined) as
+                                | SystemType
+                                | undefined
+                            )
+                          }
+                        >
+                          <option value="">Not specified</option>
+                          {Object.values(SystemType).map((value) => (
+                            <option key={value} value={value}>
+                              {value.replace(/_/g, " ")}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-2">
+                        <label className={labelClass}>Ownership</label>
+                        <select
+                          aria-label="System ownership"
+                          className={inputClass}
+                          value={metadata.ownershipScope ?? ""}
+                          onChange={(e) =>
+                            setMeta(
+                              "ownershipScope",
+                              (e.target.value || undefined) as
+                                | SystemOwnership
+                                | undefined
+                            )
+                          }
+                        >
+                          <option value="">Not specified</option>
+                          {Object.values(SystemOwnership).map((value) => (
+                            <option key={value} value={value}>
+                              {value}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-2">
+                        <label className={labelClass}>Lifecycle</label>
+                        <select
+                          aria-label="System lifecycle"
+                          className={inputClass}
+                          value={metadata.lifecycle ?? ""}
+                          onChange={(e) =>
+                            setMeta(
+                              "lifecycle",
+                              (e.target.value || undefined) as
+                                | SystemLifecycle
+                                | undefined
+                            )
+                          }
+                        >
+                          <option value="">Not specified</option>
+                          {Object.values(SystemLifecycle).map((value) => (
+                            <option key={value} value={value}>
+                              {value}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-2">
+                        <label className={labelClass}>Criticality</label>
+                        <select
+                          aria-label="System criticality"
+                          className={inputClass}
+                          value={metadata.criticality ?? ""}
+                          onChange={(e) =>
+                            setMeta(
+                              "criticality",
+                              (e.target.value || undefined) as
+                                | SystemCriticality
+                                | undefined
+                            )
+                          }
+                        >
+                          <option value="">Not specified</option>
+                          {Object.values(SystemCriticality).map((value) => (
+                            <option key={value} value={value}>
+                              {value}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <label className={labelClass}>Vendor</label>
+                      <input
+                        aria-label="Vendor"
+                        className={inputClass}
+                        placeholder="Internal or external vendor"
+                        value={metadata.vendor ?? ""}
+                        onChange={(e) =>
+                          setMeta("vendor", e.target.value || undefined)
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className={labelClass}>Boundary / interface</label>
+                      <textarea
+                        aria-label="System boundary"
+                        className={`${inputClass} h-auto min-h-20 resize-y py-2`}
+                        placeholder="What is inside this system, and how do others interact with it?"
+                        value={metadata.systemBoundary ?? ""}
+                        onChange={(e) =>
+                          setMeta(
+                            "systemBoundary",
+                            e.target.value || undefined
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
               </form>
             </section>
 
@@ -774,6 +909,15 @@ export function ObjectModal({
                     </div>
                   </div>
                 </header>
+
+                {(selectedCategory === Category.SYSTEMS_PLATFORMS ||
+                  selectedCategory === Category.TEAMS_UNITS) && (
+                  <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+                    Ownership is an <strong>OWNS</strong> connection between a team and a
+                    system. A system should have one accountable owner; other teams can
+                    use it with <strong>USES</strong>.
+                  </p>
+                )}
 
                 <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
                   {/* Table Header */}

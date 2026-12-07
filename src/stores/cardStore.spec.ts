@@ -285,6 +285,160 @@ describe('CardStore', () => {
       expect(updated?.type).toBe(ConnectionType.MANAGES);
     });
 
+    it('enforces a single owner per system', () => {
+      const teamA = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.TEAMS_UNITS,
+        type: CardType.TEAM,
+        title: 'Team A',
+        metadata: {},
+      });
+      const teamB = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.TEAMS_UNITS,
+        type: CardType.TEAM,
+        title: 'Team B',
+        metadata: {},
+      });
+      const system = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.SYSTEMS_PLATFORMS,
+        type: CardType.SYSTEM,
+        title: 'Delivery Platform',
+        metadata: {},
+      });
+
+      const first = useCardStore
+        .getState()
+        .addConnection(
+          teamA.id,
+          system.id,
+          'SOURCE_TO_TARGET',
+          ConnectionType.OWNS
+        );
+      expect(first.success).toBe(true);
+
+      const second = useCardStore
+        .getState()
+        .addConnection(
+          teamB.id,
+          system.id,
+          'SOURCE_TO_TARGET',
+          ConnectionType.OWNS
+        );
+      expect(second.success).toBe(false);
+      if (second.success) return;
+      expect(second.error).toBe('System already has an owner');
+
+      const invalid = useCardStore
+        .getState()
+        .addConnection(
+          teamA.id,
+          teamB.id,
+          'SOURCE_TO_TARGET',
+          ConnectionType.OWNS
+        );
+      expect(invalid.success).toBe(false);
+    });
+
+    it('rejects a second owner in a batched commit', () => {
+      const teamA = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.TEAMS_UNITS,
+        type: CardType.TEAM,
+        title: 'Team A',
+        metadata: {},
+      });
+      const teamB = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.TEAMS_UNITS,
+        type: CardType.TEAM,
+        title: 'Team B',
+        metadata: {},
+      });
+      const system = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.SYSTEMS_PLATFORMS,
+        type: CardType.SYSTEM,
+        title: 'Delivery Platform',
+        metadata: {},
+      });
+
+      const result = useCardStore.getState().commitConnectionChanges({
+        add: [
+          {
+            sourceCardId: teamA.id,
+            targetCardId: system.id,
+            type: ConnectionType.OWNS,
+          },
+          {
+            sourceCardId: teamB.id,
+            targetCardId: system.id,
+            type: ConnectionType.OWNS,
+          },
+        ],
+        update: [],
+        remove: [],
+      });
+
+      expect(result.success).toBe(false);
+      expect(useCardStore.getState().connections.size).toBe(0);
+    });
+
+    it('rejects promoting a second connection to OWNS', () => {
+      const teamA = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.TEAMS_UNITS,
+        type: CardType.TEAM,
+        title: 'Team A',
+        metadata: {},
+      });
+      const teamB = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.TEAMS_UNITS,
+        type: CardType.TEAM,
+        title: 'Team B',
+        metadata: {},
+      });
+      const system = useCardStore.getState().addCard({
+        groupId: 'group-executive',
+        category: Category.SYSTEMS_PLATFORMS,
+        type: CardType.SYSTEM,
+        title: 'Delivery Platform',
+        metadata: {},
+      });
+
+      const owned = useCardStore
+        .getState()
+        .addConnection(
+          teamA.id,
+          system.id,
+          'SOURCE_TO_TARGET',
+          ConnectionType.OWNS
+        );
+      const uses = useCardStore
+        .getState()
+        .addConnection(
+          teamB.id,
+          system.id,
+          'SOURCE_TO_TARGET',
+          ConnectionType.USES
+        );
+      if (!owned.success) throw new Error(owned.error);
+      if (!uses.success) throw new Error(uses.error);
+
+      const result = useCardStore.getState().commitConnectionChanges({
+        add: [],
+        update: [{ id: uses.connection.id, updates: { type: ConnectionType.OWNS } }],
+        remove: [],
+      });
+
+      expect(result.success).toBe(false);
+      expect(
+        useCardStore.getState().connections.get(uses.connection.id)?.type
+      ).toBe(ConnectionType.USES);
+    });
+
     it('rejects a duplicate added connection without changing the store', () => {
       const makeCard = (title: string) =>
         useCardStore.getState().addCard({

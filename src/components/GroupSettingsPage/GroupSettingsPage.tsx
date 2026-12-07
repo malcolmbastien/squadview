@@ -49,7 +49,7 @@ const AVAILABLE_ICONS = [
   { id: "analytics", label: "Analytics" },
   { id: "insights", label: "Insights" },
   { id: "query_stats", label: "Statistics" },
-  { id: "monitoring", label: "Monitoring" },
+  { id: "computer", label: "Computer" },
   { id: "bar_chart", label: "Charts" },
   { id: "pie_chart", label: "Reports" },
   { id: "table_chart", label: "Data" },

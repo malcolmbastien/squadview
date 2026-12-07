@@ -7,11 +7,10 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { enableMapSet } from 'immer';
 import { SAMPLE_DATA } from '@/constants/sampleData';
+import { Category, ConnectionType } from '@/types';
 import type {
   Card,
   Connection,
-  Category,
-  ConnectionType,
   ConnectionDirection,
 } from '@/types';
 
@@ -83,6 +82,55 @@ type CardStore = CardState & CardActions;
 
 // Generate collision-safe unique ID
 const generateId = (): string => crypto.randomUUID();
+
+function ownershipSystemId(
+  sourceCardId: string,
+  targetCardId: string,
+  type: ConnectionType | undefined,
+  cards: Map<string, Card>
+): { systemId: string } | { error: string } | null {
+  if (type !== ConnectionType.OWNS) return null;
+  const source = cards.get(sourceCardId);
+  const target = cards.get(targetCardId);
+  if (!source || !target) return null;
+  if (
+    source.category === Category.SYSTEMS_PLATFORMS &&
+    target.category === Category.TEAMS_UNITS
+  ) {
+    return { systemId: source.id };
+  }
+  if (
+    target.category === Category.SYSTEMS_PLATFORMS &&
+    source.category === Category.TEAMS_UNITS
+  ) {
+    return { systemId: target.id };
+  }
+  return { error: 'OWNS must connect a team to a system' };
+}
+
+function hasOwner(
+  systemId: string,
+  cards: Map<string, Card>,
+  connections: Map<string, Connection>,
+  ignoreId?: string
+): boolean {
+  return Array.from(connections.values()).some((connection) => {
+    if (connection.id === ignoreId) return false;
+    if (connection.type !== ConnectionType.OWNS) return false;
+    const source = cards.get(connection.sourceCardId);
+    const target = cards.get(connection.targetCardId);
+    if (
+      connection.sourceCardId === systemId &&
+      target?.category === Category.TEAMS_UNITS
+    ) {
+      return true;
+    }
+    return (
+      connection.targetCardId === systemId &&
+      source?.category === Category.TEAMS_UNITS
+    );
+  });
+}
 
 // Storage key
 const STORAGE_KEY = 'squadview-data';
@@ -244,6 +292,22 @@ export const useCardStore = create<CardStore>()(
         return { success: false, error: 'Connection already exists' };
       }
 
+      const ownership = ownershipSystemId(
+        sourceCardId,
+        targetCardId,
+        type,
+        get().cards
+      );
+      if (ownership && 'error' in ownership) {
+        return { success: false, error: ownership.error };
+      }
+      if (
+        ownership &&
+        hasOwner(ownership.systemId, get().cards, get().connections)
+      ) {
+        return { success: false, error: 'System already has an owner' };
+      }
+
       const now = new Date();
       const connection: Connection = {
         id: generateId(),
@@ -297,10 +361,24 @@ export const useCardStore = create<CardStore>()(
 
       changes.remove.forEach((id) => next.delete(id));
 
-      changes.update.forEach(({ id, updates }) => {
+      for (const { id, updates } of changes.update) {
         const existing = next.get(id);
-        if (existing) next.set(id, { ...existing, ...updates });
-      });
+        if (!existing) continue;
+        const merged = { ...existing, ...updates };
+        const ownership = ownershipSystemId(
+          merged.sourceCardId,
+          merged.targetCardId,
+          merged.type,
+          cards
+        );
+        if (ownership && 'error' in ownership) {
+          return { success: false, error: ownership.error };
+        }
+        if (ownership && hasOwner(ownership.systemId, cards, next, id)) {
+          return { success: false, error: 'System already has an owner' };
+        }
+        next.set(id, merged);
+      }
 
       for (const entry of changes.add) {
         if (entry.sourceCardId === entry.targetCardId) {
@@ -308,6 +386,19 @@ export const useCardStore = create<CardStore>()(
         }
         if (!cards.has(entry.sourceCardId) || !cards.has(entry.targetCardId)) {
           return { success: false, error: 'Source or target card not found' };
+        }
+
+        const ownership = ownershipSystemId(
+          entry.sourceCardId,
+          entry.targetCardId,
+          entry.type,
+          cards
+        );
+        if (ownership && 'error' in ownership) {
+          return { success: false, error: ownership.error };
+        }
+        if (ownership && hasOwner(ownership.systemId, cards, next)) {
+          return { success: false, error: 'System already has an owner' };
         }
 
         const duplicate = Array.from(next.values()).some(

@@ -59,6 +59,7 @@ const CONNECTION_GROUPS: Array<{ category: Category; label: string }> = [
   { category: Category.DELIVERY_BOARDS, label: 'Boards / work systems' },
   { category: Category.WORK_ITEMS, label: 'Work items discussed' },
   { category: Category.SOURCES_OF_DEMAND, label: 'Related demands' },
+  { category: Category.SYSTEMS_PLATFORMS, label: 'Related systems' },
   { category: Category.RITUALS_MEETINGS, label: 'Related rituals' },
 ];
 

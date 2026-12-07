@@ -7,7 +7,7 @@
  *   /graph/card/:cardId
  *   /flow/demand/:cardId
  *   /cadence/ritual/:cardId
- *   /matrix  /structure
+ *   /matrix  /structure  /ownership
  *   ?edit=<cardId>  ?new=<groupId>|<category>  ?settings=<groupId>
  *   ?focus=<cardId>  ?hide=<categories,types>  ?rel=<connectionTypes>
  *   ?collapsed=<groupIds>
@@ -22,6 +22,7 @@ export type AppView =
   | 'flow'
   | 'matrix'
   | 'cadence'
+  | 'ownership'
   | 'structure';
 
 const VIEWS: AppView[] = [
@@ -30,6 +31,7 @@ const VIEWS: AppView[] = [
   'flow',
   'matrix',
   'cadence',
+  'ownership',
   'structure',
 ];
 

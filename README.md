@@ -19,7 +19,7 @@ the dependency network between them in two complementary views.
   - **Cadence** — rituals by frequency with the teams attending, connected boards/work items, and an app-styled ritual brief editor.
   - **Structure** — rearrange the group hierarchy.
 - **Templates & import** — start from Team Topologies / Flight Levels / SAFe starters,
-  import JSON, CSV, Jira or Azure DevOps exports, and export a JSON backup.
+  import a JSON backup, and export JSON.
 - **Undo/redo** (Ctrl/Cmd+Z) and impact previews before destructive changes.
 
 ## Tech stack

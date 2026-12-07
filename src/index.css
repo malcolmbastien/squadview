@@ -72,6 +72,10 @@ body {
   @apply bg-blue-100 text-blue-800;
 }
 
+.card-tag-system {
+  @apply bg-purple-100 text-purple-800;
+}
+
 .dark .card-tag-demand {
   @apply bg-amber-900/30 text-amber-300;
 }
@@ -90,6 +94,10 @@ body {
 
 .dark .card-tag-work {
   @apply bg-blue-900/30 text-blue-300;
+}
+
+.dark .card-tag-system {
+  @apply bg-purple-900/30 text-purple-300;
 }
 
 /* Dark Mode Transitions */

@@ -61,6 +61,13 @@ const CATEGORY_CONFIG = {
     badgeBg: CATEGORY_DISPLAY_COLORS[Category.SOURCES_OF_DEMAND].badgeBg,
     badgeText: CATEGORY_DISPLAY_COLORS[Category.SOURCES_OF_DEMAND].badgeText,
   },
+  [Category.SYSTEMS_PLATFORMS]: {
+    label: CATEGORY_LABELS.SYSTEMS_PLATFORMS,
+    icon: CATEGORY_ICONS.SYSTEMS_PLATFORMS,
+    color: CATEGORY_DISPLAY_COLORS[Category.SYSTEMS_PLATFORMS].icon,
+    badgeBg: CATEGORY_DISPLAY_COLORS[Category.SYSTEMS_PLATFORMS].badgeBg,
+    badgeText: CATEGORY_DISPLAY_COLORS[Category.SYSTEMS_PLATFORMS].badgeText,
+  },
 } as const;
 
 // Persisted data can contain an unknown category — never crash the panel.
@@ -79,6 +86,10 @@ function metadataSummary(card: Card): string {
   if (m.demandType) parts.push(m.demandType);
   if (m.boardType) parts.push(m.boardType);
   if (m.status) parts.push(m.status);
+  if (m.systemType) parts.push(m.systemType.replace(/_/g, " "));
+  if (m.lifecycle) parts.push(m.lifecycle);
+  if (m.criticality) parts.push(`${m.criticality} criticality`);
+  if (m.ownershipScope) parts.push(m.ownershipScope);
   return parts.join(" · ");
 }
 
@@ -336,6 +347,7 @@ export function TeamDetailsPanel({
               Category.WORK_ITEMS,
               Category.TEAMS_UNITS,
               Category.SOURCES_OF_DEMAND,
+              Category.SYSTEMS_PLATFORMS,
             ] as const
           ).map((cat) => {
             const config =
@@ -543,6 +555,7 @@ export function TeamDetailsPanel({
                     Category.WORK_ITEMS,
                     Category.TEAMS_UNITS,
                     Category.SOURCES_OF_DEMAND,
+                    Category.SYSTEMS_PLATFORMS,
                   ].map((cat) => {
                     const config = CATEGORY_CONFIG[cat];
                     return (

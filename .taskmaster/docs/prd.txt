@@ -101,7 +101,8 @@ metadata (team topology, members, ritual frequency/attendees, demand type, board
 type/status/WIP); typed relationship suggestions and inverse labels; Flow lens,
 Matrix lens, Cadence lens with app-styled ritual brief details; starter templates
 (Team Topologies, Flight Levels, SAFe);
-CSV/Jira/Azure DevOps bulk intake; undo/redo and impact previews.
+CSV/Jira/Azure DevOps bulk intake removed; JSON import/export remains; undo/redo and
+impact previews.
 Explicitly not built: RACI/decision-rights matrix and narrative one-pager export.
 Removed during model development (2026-11-27): Network Dynamics overlay and the
 Model Health lens/report — judged confusing and not yet actionable. The pure

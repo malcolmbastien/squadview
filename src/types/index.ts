@@ -23,6 +23,7 @@ export const Category = {
   RITUALS_MEETINGS: 'RITUALS_MEETINGS',
   WORK_ITEMS: 'WORK_ITEMS',
   DELIVERY_BOARDS: 'DELIVERY_BOARDS',
+  SYSTEMS_PLATFORMS: 'SYSTEMS_PLATFORMS',
 } as const;
 export type Category = typeof Category[keyof typeof Category];
 
@@ -33,6 +34,7 @@ export const CardType = {
   RITUAL: 'RITUAL',
   WORK_ITEM: 'WORK_ITEM',
   WORK: 'WORK',
+  SYSTEM: 'SYSTEM',
 } as const;
 export type CardType = typeof CardType[keyof typeof CardType];
 
@@ -71,8 +73,40 @@ export const ConnectionType = {
   HOSTS: 'HOSTS',
   INFORMS: 'INFORMS',
   DEPENDS_ON: 'DEPENDS_ON',
+  OWNS: 'OWNS',
+  USES: 'USES',
 } as const;
 export type ConnectionType = typeof ConnectionType[keyof typeof ConnectionType];
+
+// System Types
+export const SystemType = {
+  PLATFORM: 'PLATFORM',
+  APPLICATION: 'APPLICATION',
+  DATA_STORE: 'DATA_STORE',
+  EXTERNAL_SERVICE: 'EXTERNAL_SERVICE',
+  TOOL: 'TOOL',
+} as const;
+export type SystemType = typeof SystemType[keyof typeof SystemType];
+
+export const SystemLifecycle = {
+  PLANNED: 'PLANNED',
+  ACTIVE: 'ACTIVE',
+  DEPRECATED: 'DEPRECATED',
+} as const;
+export type SystemLifecycle = typeof SystemLifecycle[keyof typeof SystemLifecycle];
+
+export const SystemCriticality = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+} as const;
+export type SystemCriticality = typeof SystemCriticality[keyof typeof SystemCriticality];
+
+export const SystemOwnership = {
+  INTERNAL: 'INTERNAL',
+  EXTERNAL: 'EXTERNAL',
+} as const;
+export type SystemOwnership = typeof SystemOwnership[keyof typeof SystemOwnership];
 
 export type LayoutMode = "force";
 
@@ -101,6 +135,14 @@ export interface CardMetadata {
   boardType?: string;
   status?: string;
   wipLimit?: number;
+
+  // SYSTEM / PLATFORM cards
+  systemType?: SystemType;
+  lifecycle?: SystemLifecycle;
+  criticality?: SystemCriticality;
+  ownershipScope?: SystemOwnership;
+  vendor?: string;
+  systemBoundary?: string;
 }
 
 // Card (Primary Entity)

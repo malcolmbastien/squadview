@@ -5,6 +5,8 @@ export function GraphLegend() {
     { label: 'HOSTS', color: 'border-violet-500' },
     { label: 'INFORMS', color: 'border-sky-500' },
     { label: 'DEPENDS_ON', color: 'border-rose-500' },
+    { label: 'OWNS', color: 'border-emerald-600' },
+    { label: 'USES', color: 'border-teal-600' },
   ] as const;
 
   const nodeTypes = [
@@ -13,6 +15,7 @@ export function GraphLegend() {
     { label: 'RITUAL', icon: 'calendar_today' },
     { label: 'WORK_ITEM', icon: 'layers' },
     { label: 'WORK', icon: 'view_kanban' },
+    { label: 'SYSTEM', icon: 'dns' },
   ] as const;
 
   return (

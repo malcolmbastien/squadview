@@ -12,6 +12,10 @@ describe('relationshipSemantics', () => {
     expect(relationshipLabel(ConnectionType.MANAGES, false)).toBe('managed by');
     expect(relationshipLabel(ConnectionType.DEPENDS_ON, false)).toBe('required by');
     expect(relationshipLabel(ConnectionType.HOSTS, true)).toBe('hosts');
+    expect(relationshipLabel(ConnectionType.OWNS, true)).toBe('owns');
+    expect(relationshipLabel(ConnectionType.OWNS, false)).toBe('owned by');
+    expect(relationshipLabel(ConnectionType.USES, true)).toBe('uses');
+    expect(relationshipLabel(ConnectionType.USES, false)).toBe('used by');
   });
 
   it('suggests types from category pairs', () => {
@@ -24,6 +28,12 @@ describe('relationshipSemantics', () => {
     expect(suggestConnectionType(Category.TEAMS_UNITS, Category.DELIVERY_BOARDS)).toBe(
       ConnectionType.DEPENDS_ON
     );
+    expect(
+      suggestConnectionType(Category.SYSTEMS_PLATFORMS, Category.SYSTEMS_PLATFORMS)
+    ).toBe(ConnectionType.DEPENDS_ON);
+    expect(
+      suggestConnectionType(Category.TEAMS_UNITS, Category.SYSTEMS_PLATFORMS)
+    ).toBe(ConnectionType.USES);
   });
 
   it('flags unusual pairings but not normal ones', () => {

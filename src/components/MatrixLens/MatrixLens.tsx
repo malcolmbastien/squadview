@@ -19,6 +19,8 @@ import { useGroupStore } from '@/stores/groupStore';
 import { buildGroupTree } from '@/utils/groupTree';
 import { Category, type Card } from '@/types';
 import { CATEGORY_COLORS, CATEGORY_LABELS, CATEGORY_ICONS } from '@/constants';
+import { OwnershipMatrix } from './OwnershipMatrix';
+import { ownerTeams } from '@/utils/systemOwnership';
 
 const COLUMN_CATEGORIES = [
   Category.SOURCES_OF_DEMAND,
@@ -26,9 +28,18 @@ const COLUMN_CATEGORIES = [
   Category.RITUALS_MEETINGS,
   Category.WORK_ITEMS,
   Category.DELIVERY_BOARDS,
+  Category.SYSTEMS_PLATFORMS,
 ] as const;
 
-function MatrixCard({ card, onClick }: { card: Card; onClick?: (card: Card) => void }) {
+function MatrixCard({
+  card,
+  subtitle,
+  onClick,
+}: {
+  card: Card;
+  subtitle?: string;
+  onClick?: (card: Card) => void;
+}) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: card.id,
     data: { cardId: card.id },
@@ -48,6 +59,11 @@ function MatrixCard({ card, onClick }: { card: Card; onClick?: (card: Card) => v
       <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
         {card.title}
       </span>
+      {subtitle && (
+        <span className="mt-0.5 block truncate text-[10px] text-slate-500 dark:text-slate-400">
+          {subtitle}
+        </span>
+      )}
     </div>
   );
 }
@@ -56,12 +72,14 @@ function MatrixCell({
   groupId,
   category,
   cards,
+  ownerNames,
   onEditCard,
   onAddCard,
 }: {
   groupId: string;
   category: Category;
   cards: Card[];
+  ownerNames?: Map<string, string>;
   onEditCard?: (card: Card) => void;
   onAddCard?: (groupId: string, category: Category) => void;
 }) {
@@ -80,7 +98,16 @@ function MatrixCell({
     >
       <div className="flex flex-col gap-1.5">
         {cards.map((card) => (
-          <MatrixCard key={card.id} card={card} onClick={onEditCard} />
+          <MatrixCard
+            key={card.id}
+            card={card}
+            subtitle={
+              card.category === Category.SYSTEMS_PLATFORMS
+                ? ownerNames?.get(card.id) ?? 'Unowned'
+                : undefined
+            }
+            onClick={onEditCard}
+          />
         ))}
       </div>
       <button
@@ -102,9 +129,11 @@ export function MatrixLens({
   onAddCard?: (groupId: string, category: Category) => void;
 }) {
   const cards = useCardStore((state) => state.cards);
+  const connections = useCardStore((state) => state.connections);
   const updateCard = useCardStore((state) => state.updateCard);
   const groups = useGroupStore((state) => state.groups);
   const [level, setLevel] = useState<'root' | 'children'>('root');
+  const [mode, setMode] = useState<'category' | 'ownership'>('category');
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
@@ -114,6 +143,21 @@ export function MatrixLens({
     const tree = buildGroupTree(groups);
     return level === 'root' ? tree : tree.flatMap((group) => group.children);
   }, [groups, level]);
+
+  const ownerNames = useMemo(() => {
+    const map = new Map<string, string>();
+    cards.forEach((card) => {
+      if (card.category !== Category.SYSTEMS_PLATFORMS) return;
+      const owners = ownerTeams(card.id, cards, connections.values());
+      map.set(
+        card.id,
+        owners.length > 0
+          ? `Owner: ${owners.map((owner) => owner.title).join(', ')}`
+          : 'Unowned'
+      );
+    });
+    return map;
+  }, [cards, connections]);
 
   const handleDragStart = (event: DragStartEvent) => setActiveId(String(event.active.id));
   const handleDragEnd = (event: DragEndEvent) => {
@@ -142,23 +186,34 @@ export function MatrixLens({
             <p className="text-xs text-slate-500">Structure by group and category of work</p>
           </div>
           <select
+            aria-label="Matrix view"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as 'category' | 'ownership')}
+            className="ml-auto h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+          >
+            <option value="category">Groups × categories</option>
+            <option value="ownership">Teams × systems</option>
+          </select>
+          <select
             aria-label="Matrix level"
             value={level}
             onChange={(e) => setLevel(e.target.value as 'root' | 'children')}
-            className="ml-auto h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white"
           >
             <option value="root">Top-level groups</option>
             <option value="children">Sub-groups</option>
           </select>
         </div>
         <div className="flex-1 overflow-auto p-4">
-          {rows.length === 0 ? (
+          {mode === 'ownership' ? (
+            <OwnershipMatrix onEditCard={onEditCard} />
+          ) : rows.length === 0 ? (
             <p className="p-8 text-center text-sm text-slate-500">
               No groups at this level. Add groups in the Structure editor.
             </p>
           ) : (
             <div
-              className="grid min-w-[900px] gap-2"
+              className="grid min-w-[1100px] gap-2"
               style={{ gridTemplateColumns: `180px repeat(${COLUMN_CATEGORIES.length}, minmax(160px, 1fr))` }}
             >
               <div />
@@ -195,6 +250,7 @@ export function MatrixLens({
                       cards={Array.from(cards.values()).filter(
                         (card) => card.groupId === group.id && card.category === category
                       )}
+                      ownerNames={ownerNames}
                       onEditCard={onEditCard}
                       onAddCard={onAddCard}
                     />

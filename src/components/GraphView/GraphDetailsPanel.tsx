@@ -9,6 +9,12 @@ import {
   CATEGORY_LABELS,
 } from '@/constants';
 import { relationshipLabel } from '@/utils/relationshipSemantics';
+import {
+  consumerTeams,
+  ownedSystems,
+  ownerTeams,
+  usedSystems,
+} from '@/utils/systemOwnership';
 
 export interface GraphDetailsPanelProps {
   card: Card;
@@ -56,6 +62,24 @@ function metadataItems(card: Card): MetadataItem[] {
   }
   if (meta.wipLimit !== undefined) {
     items.push({ label: 'WIP limit', value: String(meta.wipLimit) });
+  }
+  if (meta.systemType) {
+    items.push({ label: 'System type', value: meta.systemType.replace(/_/g, ' ') });
+  }
+  if (meta.lifecycle) {
+    items.push({ label: 'Lifecycle', value: meta.lifecycle });
+  }
+  if (meta.criticality) {
+    items.push({ label: 'Criticality', value: meta.criticality });
+  }
+  if (meta.ownershipScope) {
+    items.push({ label: 'Ownership', value: meta.ownershipScope });
+  }
+  if (meta.vendor) {
+    items.push({ label: 'Vendor', value: meta.vendor });
+  }
+  if (meta.systemBoundary) {
+    items.push({ label: 'Boundary', value: meta.systemBoundary });
   }
 
   return items;
@@ -108,8 +132,22 @@ export function GraphDetailsPanel({
       } => entry.otherCard !== undefined,
     );
 
-  const actions = [
-    { label: 'Edit', icon: 'edit', onClick: onEdit },
+  const isSystemCard = card.category === Category.SYSTEMS_PLATFORMS;
+  const isTeamCard = card.category === Category.TEAMS_UNITS;
+  const owners = isSystemCard
+    ? ownerTeams(card.id, cardById, connections)
+    : [];
+  const consumers = isSystemCard
+    ? consumerTeams(card.id, cardById, connections)
+    : [];
+  const owned = isTeamCard
+    ? ownedSystems(card.id, cardById, connections)
+    : [];
+  const used = isTeamCard
+    ? usedSystems(card.id, cardById, connections)
+    : [];
+
+  const actions = [    { label: 'Edit', icon: 'edit', onClick: onEdit },
     { label: 'Inspect in Modeller', icon: 'grid_view', onClick: onInspect },
     { label: 'Trace in Flow', icon: 'account_tree', onClick: onTrace },
     ...(card.category === Category.RITUALS_MEETINGS
@@ -216,6 +254,59 @@ export function GraphDetailsPanel({
           )}
 
           {/* Related cards */}
+          {(isSystemCard || isTeamCard) && (
+            <section aria-label="System ownership">
+              <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                System ownership
+              </h3>
+              <div className="flex flex-col gap-2 text-xs text-slate-600 dark:text-slate-300">
+                {isSystemCard ? (
+                  <>
+                    <div>
+                      <span className="font-semibold text-slate-500 dark:text-slate-400">
+                        Owner:{" "}
+                      </span>
+                      {owners.length > 0 ? (
+                        owners.map((team) => team.title).join(", ")
+                      ) : (
+                        <span className="italic text-amber-600 dark:text-amber-400">
+                          No owner assigned
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <span className="font-semibold text-slate-500 dark:text-slate-400">
+                        Consumers:{" "}
+                      </span>
+                      {consumers.length > 0
+                        ? consumers.map((team) => team.title).join(", ")
+                        : "None recorded"}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <span className="font-semibold text-slate-500 dark:text-slate-400">
+                        Owns:{" "}
+                      </span>
+                      {owned.length > 0
+                        ? owned.map((system) => system.title).join(", ")
+                        : "No systems"}
+                    </div>
+                    <div>
+                      <span className="font-semibold text-slate-500 dark:text-slate-400">
+                        Uses:{" "}
+                      </span>
+                      {used.length > 0
+                        ? used.map((system) => system.title).join(", ")
+                        : "No systems"}
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+
           <section aria-label="Relationships">
             <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Relationships ({related.length})

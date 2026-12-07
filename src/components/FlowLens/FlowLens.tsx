@@ -23,6 +23,11 @@ import {
   relationshipLabel,
   suggestConnectionType,
 } from '@/utils/relationshipSemantics';
+import {
+  ownedSystems,
+  ownerTeams,
+  usedSystems,
+} from '@/utils/systemOwnership';
 
 const CARD_TYPE_BY_CATEGORY: Record<Category, CardType> = {
   [Category.SOURCES_OF_DEMAND]: CardType.DEMAND,
@@ -30,6 +35,7 @@ const CARD_TYPE_BY_CATEGORY: Record<Category, CardType> = {
   [Category.RITUALS_MEETINGS]: CardType.RITUAL,
   [Category.WORK_ITEMS]: CardType.WORK_ITEM,
   [Category.DELIVERY_BOARDS]: CardType.WORK,
+  [Category.SYSTEMS_PLATFORMS]: CardType.SYSTEM,
 };
 
 interface FlowLensProps {
@@ -53,12 +59,14 @@ interface Step {
 function StepCard({
   step,
   index,
+  detail,
   onInspectCard,
   onShowInGraph,
   onEditCard,
 }: {
   step: Step;
   index: number;
+  detail?: string;
   onInspectCard?: (card: Card) => void;
   onShowInGraph?: (card: Card) => void;
   onEditCard?: (card: Card) => void;
@@ -95,6 +103,11 @@ function StepCard({
         <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
           {step.card.title}
         </p>
+        {detail && (
+          <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">
+            {detail}
+          </p>
+        )}
         {step.via?.description && (
           <p className="mt-0.5 text-xs italic text-slate-500">{step.via.description}</p>
         )}
@@ -264,7 +277,12 @@ export function FlowLens({
   const flowCards = Array.from(
     new Map(downstream.map((step) => [step.card.id, step.card])).values()
   );
-  const flowStages = [
+  const flowStageDefinitions: Array<{
+    category: Category;
+    label: string;
+    hint: string;
+    optional?: boolean;
+  }> = [
     {
       category: Category.TEAMS_UNITS,
       label: "Team",
@@ -285,7 +303,14 @@ export function FlowLens({
       label: "Ritual / meeting",
       hint: "No ritual is connected. Link the meeting where this demand is discussed and decided.",
     },
-  ].map((stage) => ({
+    {
+      category: Category.SYSTEMS_PLATFORMS,
+      label: "System / platform",
+      hint: "No system is connected. Link or add a system the team owns or uses.",
+      optional: true,
+    },
+  ];
+  const flowStages = flowStageDefinitions.map((stage) => ({
     ...stage,
     cards: flowCards.filter((card) => card.category === stage.category),
   }));
@@ -303,6 +328,10 @@ export function FlowLens({
       Category.SOURCES_OF_DEMAND,
     ],
     [Category.RITUALS_MEETINGS]: [
+      Category.TEAMS_UNITS,
+      Category.SOURCES_OF_DEMAND,
+    ],
+    [Category.SYSTEMS_PLATFORMS]: [
       Category.TEAMS_UNITS,
       Category.SOURCES_OF_DEMAND,
     ],
@@ -397,12 +426,58 @@ export function FlowLens({
     (stage) => stage.category === addingCategory
   );
 
+  const unownedSystems = flowCards.filter(
+    (card) =>
+      card.category === Category.SYSTEMS_PLATFORMS &&
+      ownerTeams(card.id, cards, connections.values()).length === 0
+  );
+
+  const stepDetail = (card: Card): string | undefined => {
+    if (card.category === Category.SYSTEMS_PLATFORMS) {
+      const owners = ownerTeams(card.id, cards, connections.values());
+      return owners.length
+        ? `Owner: ${owners.map((owner) => owner.title).join(', ')}`
+        : 'No owner assigned';
+    }
+    if (card.category === Category.TEAMS_UNITS) {
+      const owned = ownedSystems(card.id, cards, connections.values());
+      const used = usedSystems(card.id, cards, connections.values());
+      const unownedUsed = used.filter(
+        (system) => ownerTeams(system.id, cards, connections.values()).length === 0
+      );
+      const boundaryCrossings = used
+        .filter(
+          (system) => !owned.some((ownedSystem) => ownedSystem.id === system.id)
+        )
+        .map((system) => {
+          const owners = ownerTeams(system.id, cards, connections.values());
+          return owners.length > 0
+            ? `${system.title} (${owners.map((owner) => owner.title).join(', ')})`
+            : `${system.title} (unowned)`;
+        });
+      const parts: string[] = [];
+      if (owned.length) parts.push(`Owns: ${owned.map((s) => s.title).join(', ')}`);
+      if (used.length) parts.push(`Uses: ${used.map((s) => s.title).join(', ')}`);
+      if (boundaryCrossings.length) {
+        parts.push(`Boundary crossing: ${boundaryCrossings.join(', ')}`);
+      }
+      if (unownedUsed.length) {
+        parts.push(
+          `Unowned dependency: ${unownedUsed.map((s) => s.title).join(', ')}`
+        );
+      }
+      return parts.join(' · ') || undefined;
+    }
+    return undefined;
+  };
+
   const renderSteps = (steps: Step[]) =>
     steps.map((step, index) => (
       <StepCard
         key={step.card.id}
         step={step}
         index={index}
+        detail={stepDetail(step.card)}
         onInspectCard={onInspectCard}
         onShowInGraph={onShowInGraph}
         onEditCard={onEditCard}
@@ -513,6 +588,7 @@ export function FlowLens({
             <ul className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
               {flowStages.map((stage) => {
                 const present = stage.cards.length > 0;
+                const optional = stage.optional === true;
                 const display = CATEGORY_DISPLAY_COLORS[stage.category];
                 return (
                   <li
@@ -520,7 +596,9 @@ export function FlowLens({
                     className={`rounded-lg border p-3 ${
                       present
                         ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/20"
-                        : "border-amber-200 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20"
+                        : optional
+                          ? "border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-900/40"
+                          : "border-amber-200 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20"
                     }`}
                   >
                     <div className="flex items-center gap-2">
@@ -536,10 +614,16 @@ export function FlowLens({
                         className={`ml-auto text-[10px] font-bold uppercase tracking-wider ${
                           present
                             ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-amber-600 dark:text-amber-400"
+                            : optional
+                              ? "text-slate-400 dark:text-slate-500"
+                              : "text-amber-600 dark:text-amber-400"
                         }`}
                       >
-                        {present ? `${stage.cards.length} connected` : "Missing"}
+                        {present
+                          ? `${stage.cards.length} connected`
+                          : optional
+                            ? "Optional"
+                            : "Missing"}
                       </span>
                     </div>
                     {present ? (
@@ -662,6 +746,27 @@ export function FlowLens({
                       Create &amp; connect
                     </button>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {unownedSystems.length > 0 && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
+                <p className="font-semibold">Systems without an owner</p>
+                <p className="mt-1">
+                  These systems are on this flow but have no OWNS connection. Assign
+                  one accountable team.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {unownedSystems.map((system) => (
+                    <button
+                      key={system.id}
+                      onClick={() => onEditCard?.(system)}
+                      className="rounded border border-amber-300 bg-white/70 px-2 py-1 text-[11px] font-semibold hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900/40 dark:hover:bg-amber-900/30"
+                    >
+                      Edit {system.title}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

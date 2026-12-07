@@ -17,13 +17,15 @@ const MatrixLens = lazy(() =>
 const CadenceLens = lazy(() =>
   import("./components/CadenceLens/CadenceLens").then((m) => ({ default: m.CadenceLens }))
 );
+const OwnershipLens = lazy(() =>
+  import("./components/OwnershipLens/OwnershipLens").then((m) => ({
+    default: m.OwnershipLens,
+  }))
+);
 const TemplatePicker = lazy(() =>
   import("./components/TemplatePicker/TemplatePicker").then((m) => ({
     default: m.TemplatePicker,
   }))
-);
-const BulkImport = lazy(() =>
-  import("./components/BulkImport/BulkImport").then((m) => ({ default: m.BulkImport }))
 );
 import { HierarchyArchitect } from "./components/HierarchyArchitect";
 import { ObjectModal } from "./components/ObjectModal";
@@ -65,7 +67,6 @@ function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [lensesOpen, setLensesOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [bulkOpen, setBulkOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lensesRef = useRef<HTMLDivElement>(null);
 
@@ -325,9 +326,8 @@ function App() {
     (payload: ExportPayload) => {
       applyImport(payload);
       setTemplatesOpen(false);
-      setBulkOpen(false);
       navigate({ view: "modeller" });
-      setNotice("Template or imported model applied");
+      setNotice("Template applied");
     },
     [navigate]
   );
@@ -396,7 +396,7 @@ function App() {
               aria-expanded={lensesOpen}
               title="Switch view"
               className={`flex items-center gap-2 rounded-lg px-3 h-10 text-sm font-bold transition-all ${
-                ["flow", "matrix", "cadence"].includes(viewMode)
+                ["flow", "matrix", "cadence", "ownership"].includes(viewMode)
                   ? "bg-primary text-white"
                   : "bg-slate-100 text-slate-500 hover:text-slate-700 dark:bg-slate-800 dark:text-slate-300"
               }`}
@@ -429,6 +429,12 @@ function App() {
                     "grid_view",
                     "Matrix",
                     "Compare groups against card categories",
+                  ],
+                  [
+                    "ownership",
+                    "schema",
+                    "Ownership",
+                    "Map teams to the systems they own and use",
                   ],
                   [
                     "cadence",
@@ -550,13 +556,6 @@ function App() {
               <span className="material-icons text-[22px]">upload</span>
             </button>
             <button
-              onClick={() => setBulkOpen(true)}
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
-              title="Bulk import (CSV / Jira / Azure DevOps)"
-            >
-              <span className="material-icons text-[22px]">upload_file</span>
-            </button>
-            <button
               onClick={() => setTemplatesOpen(true)}
               className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
               title="Start from a template"
@@ -641,6 +640,11 @@ function App() {
         {viewMode === "matrix" && (
           <MatrixLens onEditCard={handleEditCard} onAddCard={handleAddCard} />
         )}
+        {viewMode === "ownership" && (
+          <Suspense fallback={null}>
+            <OwnershipLens onEditCard={handleEditCard} />
+          </Suspense>
+        )}
         {viewMode === "cadence" && (
           <CadenceLens
             selectedCardId={route.cardId}
@@ -680,11 +684,6 @@ function App() {
           <TemplatePicker
             isOpen={templatesOpen}
             onClose={() => setTemplatesOpen(false)}
-            onApply={applyPayload}
-          />
-          <BulkImport
-            isOpen={bulkOpen}
-            onClose={() => setBulkOpen(false)}
             onApply={applyPayload}
           />
         </Suspense>

@@ -12,6 +12,7 @@ import {
 import {
   CATEGORY_COLORS,
   CATEGORY_LABELS_SINGULAR,
+  LAYOUT_CONSTANTS,
 } from "@/constants";
 import {
   CardType,
@@ -33,6 +34,8 @@ const RELATION_COLORS: Record<ConnectionType, string> = {
   [ConnectionType.HOSTS]: "#8b5cf6",
   [ConnectionType.INFORMS]: "#0ea5e9",
   [ConnectionType.DEPENDS_ON]: "#f43f5e",
+  [ConnectionType.OWNS]: "#059669",
+  [ConnectionType.USES]: "#0d9488",
 };
 
 const TYPE_ICONS: Record<CardType, string> = {
@@ -41,6 +44,7 @@ const TYPE_ICONS: Record<CardType, string> = {
   [CardType.RITUAL]: "calendar_today",
   [CardType.WORK_ITEM]: "layers",
   [CardType.WORK]: "view_kanban",
+  [CardType.SYSTEM]: "dns",
 };
 
 const TYPE_COLORS: Record<CardType, string> = {
@@ -49,10 +53,21 @@ const TYPE_COLORS: Record<CardType, string> = {
   [CardType.RITUAL]: "#0e7490",
   [CardType.WORK_ITEM]: "#c2410c",
   [CardType.WORK]: "#1d4ed8",
+  [CardType.SYSTEM]: "#4338ca",
 };
 
 function linkStroke(connection: Connection): string {
   return connection.type ? RELATION_COLORS[connection.type] : "#94a3b8";
+}
+
+const MAX_LINK_LABEL_LENGTH = 22;
+
+/** Keep connector labels compact so they fit between spaced-out nodes. */
+function linkLabelText(connection: Connection): string {
+  const description = connection.description ?? "";
+  return description.length > MAX_LINK_LABEL_LENGTH
+    ? `${description.slice(0, MAX_LINK_LABEL_LENGTH - 1)}…`
+    : description;
 }
 
 /** Marker id for a connection's arrowhead, color-matched to its relationship. */
@@ -87,6 +102,9 @@ export interface WebColaViewProps {
 // Graph-specific node/link/group shapes shared with layout strategies.
 interface Node extends LayoutNode {
   card: Card;
+  /** Painted size; the layout size adds spacing on top of this. */
+  visualWidth: number;
+  visualHeight: number;
 }
 
 type Link = LayoutLink;
@@ -181,10 +199,9 @@ export const WebColaView = memo(function WebColaView({
     const element = svgRef.current;
     if (!element) return;
     const svg = d3.select(element);
-    const zoomLevel = d3.zoomTransform(element).k;
     svg
       .selectAll(".link-description-group")
-      .style("display", labelsVisible && zoomLevel >= 0.5 ? "inline" : "none");
+      .style("display", labelsVisible ? "inline" : "none");
   }, [labelsVisible]);
 
   const cardsMap = useCardStore((state) => state.cards);
@@ -261,20 +278,30 @@ export const WebColaView = memo(function WebColaView({
     // Create nodes
     const nodes: Node[] = cards.map((card, i) => {
       const connectionsCount = Math.min(degree.get(card.id) ?? 0, 6);
-      const width = 180 + connectionsCount * 6;
-      const height = 80 + connectionsCount * 2;
+      const visualWidth = 180 + connectionsCount * 6;
+      const visualHeight = 80 + connectionsCount * 2;
+      // The layout works with a slightly larger footprint than the painted
+      // box so `avoidOverlaps` leaves visible space for edges and labels.
+      const width = visualWidth + LAYOUT_CONSTANTS.NODE_HORIZONTAL_GAP;
+      const height = visualHeight + LAYOUT_CONSTANTS.NODE_VERTICAL_GAP;
 
       // Restore a user-dragged position when one exists; otherwise seed a
-      // compact starting layout.
+      // spread-out grid. A compact diagonal seed can trap the stress solver
+      // in a near-linear layout when edge lengths grow.
       const saved = useNetworkStore.getState().nodePositions[card.id];
+      const columns = Math.max(1, Math.ceil(Math.sqrt(cards.length)));
+      const seedX = 120 + (i % columns) * 260;
+      const seedY = 120 + Math.floor(i / columns) * 200;
       return {
         id: card.id,
         card,
         cardCategory: card.category,
         width: width,
         height: height,
-        x: saved?.x ?? 100 + ((i * 10) % 400),
-        y: saved?.y ?? 100 + ((i * 10) % 300),
+        visualWidth,
+        visualHeight,
+        x: saved?.x ?? seedX,
+        y: saved?.y ?? seedY,
       };
     });
 
@@ -318,7 +345,7 @@ export const WebColaView = memo(function WebColaView({
           id: groupData.id,
           parentId: groupData.parentId,
           leaves: [],
-          padding: 50, // Increased from 35 to provide more space inside groups
+          padding: LAYOUT_CONSTANTS.GROUP_PADDING,
         });
       }
     });
@@ -480,12 +507,12 @@ export const WebColaView = memo(function WebColaView({
       })
       .on("zoom", (event) => {
         g.attr("transform", event.transform.toString());
-        // Level of detail: descriptions only when zoomed in, type/category
-        // labels only above a minimum zoom.
+        // Connector labels are controlled only by the toolbar toggle so they
+        // never disappear silently during zooming.
         const k = event.transform.k;
         svg
           .selectAll(".link-description-group")
-          .style("display", k >= 0.5 && labelsVisibleRef.current ? "inline" : "none");
+          .style("display", labelsVisibleRef.current ? "inline" : "none");
         // Type badges are a visual encoding, so they survive lower zoom levels.
         svg
           .selectAll(".node-type-badge, .node-type-icon")
@@ -629,15 +656,19 @@ export const WebColaView = memo(function WebColaView({
       .attr("fill", themeColors.labelBackground)
       .style("filter", "drop-shadow(0 1px 2px rgba(0,0,0,0.1))");
 
-    // Add text label
+    // Add text label, kept compact and truncating long copy.
     linkDescriptionGroup
       .append("text")
       .attr("class", "link-description")
-      .attr("font-size", "14px")
+      .attr("font-size", "12px")
       .attr("fill", themeColors.labelFill)
       .attr("text-anchor", "middle")
       .attr("dy", "0.35em")
-      .text((d) => d.connection.description || "");
+      .text((d) => linkLabelText(d.connection));
+
+    linkDescriptionGroup
+      .append("title")
+      .text((d) => d.connection.description ?? "");
 
     // Draw nodes
     const pad = 3;
@@ -669,6 +700,11 @@ export const WebColaView = memo(function WebColaView({
           m.demandType,
           m.boardType,
           m.status,
+          m.systemType,
+          m.lifecycle,
+          m.criticality,
+          m.ownershipScope,
+          m.vendor,
         ].filter(Boolean);
         return [d.card.title, ...details].join(" — ");
       });
@@ -679,10 +715,10 @@ export const WebColaView = memo(function WebColaView({
       .attr("class", "node")
       .attr("rx", 12)
       .attr("ry", 12)
-      .attr("width", (d: Node) => d.width - 2 * pad)
-      .attr("height", (d: Node) => d.height - 2 * pad)
-      .attr("x", (d: Node) => -d.width / 2 + pad)
-      .attr("y", (d: Node) => -d.height / 2 + pad)
+      .attr("width", (d: Node) => d.visualWidth - 2 * pad)
+      .attr("height", (d: Node) => d.visualHeight - 2 * pad)
+      .attr("x", (d: Node) => -d.visualWidth / 2 + pad)
+      .attr("y", (d: Node) => -d.visualHeight / 2 + pad)
       .style("fill", (d: Node) => {
         const category = d.card.category as keyof typeof CATEGORY_COLORS;
         const colors = CATEGORY_COLORS[category];
@@ -721,8 +757,8 @@ export const WebColaView = memo(function WebColaView({
       .append("circle")
       .attr("class", "node-type-badge")
       .attr("r", 12)
-      .attr("cx", (d: Node) => -d.width / 2 + 20)
-      .attr("cy", (d: Node) => -d.height / 2 + 20)
+      .attr("cx", (d: Node) => -d.visualWidth / 2 + 20)
+      .attr("cy", (d: Node) => -d.visualHeight / 2 + 20)
       .attr("fill", "rgba(255, 255, 255, 0.95)")
       .attr("stroke", "rgba(255, 255, 255, 0.6)")
       .attr("stroke-width", 1)
@@ -738,8 +774,8 @@ export const WebColaView = memo(function WebColaView({
       .attr("text-anchor", "middle")
       .attr("dominant-baseline", "central")
       .attr("fill", (d: Node) => TYPE_COLORS[d.card.type] ?? "#334155")
-      .attr("x", (d: Node) => -d.width / 2 + 20)
-      .attr("y", (d: Node) => -d.height / 2 + 20)
+      .attr("x", (d: Node) => -d.visualWidth / 2 + 20)
+      .attr("y", (d: Node) => -d.visualHeight / 2 + 20)
       .style("pointer-events", "none")
       .text((d: Node) => TYPE_ICONS[d.card.type] ?? "description");
 
@@ -756,7 +792,7 @@ export const WebColaView = memo(function WebColaView({
       .each(function (d: Node) {
         const text = d3.select(this);
         const words = d.card.title.split(/\s+/).reverse();
-        const width = d.width - 30;
+        const width = d.visualWidth - 30;
 
         let word;
         let line: string[] = [];
@@ -800,6 +836,21 @@ export const WebColaView = memo(function WebColaView({
     const DRAG_THRESHOLD = 3; // pixels - movement beyond this counts as a drag
     const isShiftDrag = (event: { sourceEvent: Event }) =>
       Boolean((event.sourceEvent as MouseEvent).shiftKey);
+
+    // Groups are no longer handed to WebCola, so their leaves and child
+    // groups remain numeric indices rather than resolved object references.
+    const resolveGroupNodes = (group: Group): Node[] =>
+      group.leaves
+        .map((leaf) =>
+          typeof leaf === "number" ? data.nodes[leaf] : (leaf as Node)
+        )
+        .filter((node): node is Node => Boolean(node));
+    const resolveChildGroups = (group: Group): Group[] =>
+      (group.groups ?? [])
+        .map((child) =>
+          typeof child === "number" ? data.groups[child] : (child as Group)
+        )
+        .filter((child): child is Group => Boolean(child));
 
     // Fix 2: Enhanced Drag Behavior with Alpha Restart
     const drag = d3
@@ -851,13 +902,10 @@ export const WebColaView = memo(function WebColaView({
 
           if (isGroup(d)) {
             const setFixed = (g: Group, val: number) => {
-              // WebCola resolves indices to object references in .leaves and .groups
-              const leaves = g.leaves as Node[];
-              leaves?.forEach((node: Node) => {
+              resolveGroupNodes(g).forEach((node) => {
                 node.fixed = val;
               });
-              const groups = g.groups as Group[];
-              groups?.forEach((childGroup: Group) => {
+              resolveChildGroups(g).forEach((childGroup) => {
                 setFixed(childGroup, val);
               });
             };
@@ -873,19 +921,13 @@ export const WebColaView = memo(function WebColaView({
             const moveX = event.dx;
             const moveY = event.dy;
             const moveGroupContents = (g: Group) => {
-              // WebCola resolves indices to object references
-              const leaves = g.leaves as Node[];
-              leaves?.forEach((node: Node) => {
-                // Node is the direct object reference now
-                if (node) {
-                  node.x += moveX;
-                  node.y += moveY;
-                  node.px = node.x;
-                  node.py = node.y;
-                }
+              resolveGroupNodes(g).forEach((node) => {
+                node.x += moveX;
+                node.y += moveY;
+                node.px = node.x;
+                node.py = node.y;
               });
-              const groups = g.groups as Group[];
-              groups?.forEach((childGroup: Group) => {
+              resolveChildGroups(g).forEach((childGroup) => {
                 moveGroupContents(childGroup);
               });
             };
@@ -922,12 +964,10 @@ export const WebColaView = memo(function WebColaView({
         if (hasDragged) {
           if (isGroup(d)) {
             const setFixed = (g: Group, val: number) => {
-              const leaves = g.leaves as Node[];
-              leaves?.forEach((node: Node) => {
+              resolveGroupNodes(g).forEach((node) => {
                 node.fixed = val;
               });
-              const groups = g.groups as Group[];
-              groups?.forEach((childGroup: Group) => {
+              resolveChildGroups(g).forEach((childGroup) => {
                 setFixed(childGroup, val);
               });
             };
@@ -1059,8 +1099,8 @@ export const WebColaView = memo(function WebColaView({
       const other = isTarget ? source : target;
 
       // Pad is 3 in the node drawing code
-      const w = (node.width - 6) / 2 + 2; // Increased buffer from 1 to 2
-      const h = (node.height - 6) / 2 + 2; // Increased buffer from 1 to 2
+      const w = (node.visualWidth - 6) / 2 + 2;
+      const h = (node.visualHeight - 6) / 2 + 2;
 
       const dx = other.x - node.x;
       const dy = other.y - node.y;
@@ -1141,40 +1181,120 @@ export const WebColaView = memo(function WebColaView({
 
     };
 
-    // Keep labels attached to the midpoint of the drawn connector.
+    // Keep labels attached to the midpoint of the drawn connector, then nudge
+    // them away from nodes and from labels that are already placed.
     const placeLabels = () => {
-      linkDescriptionGroup
-        .attr("transform", (d: Link) => {
-          const source = d.source as unknown as Node;
-          const target = d.target as unknown as Node;
-          const p1 = getIntersect(source, target, false);
-          const p2 = getIntersect(source, target, true);
-          const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-          const dx = p2.x - p1.x;
-          const dy = p2.y - p1.y;
-          const length = Math.hypot(dx, dy) || 1;
-          const nx = -dy / length;
-          const ny = dx / length;
-          // A small fixed offset keeps the capsule visually attached to its
-          // connector while clearing the stroke itself.
-          const sign = ny > 0 ? -1 : 1;
-          const offset = 12;
-          return `translate(${mid.x + nx * offset * sign},${
-            mid.y + ny * offset * sign
-          })`;
-        })
-        .each(function () {
-          const group = d3.select(this);
-          const text = group.select("text");
-          const rect = group.select("rect");
-          const bbox = (text.node() as SVGTextElement).getBBox();
-          rect
-            .attr("x", bbox.x - 6)
-            .attr("y", bbox.y - 4)
-            .attr("width", bbox.width + 12)
-            .attr("height", bbox.height + 8);
+      const placed: Array<{
+        left: number;
+        right: number;
+        top: number;
+        bottom: number;
+      }> = [];
+
+      linkDescriptionGroup.each(function (d: Link) {
+        const group = d3.select(this);
+        const text = group.select("text");
+        const rect = group.select("rect");
+        const bbox = (text.node() as SVGTextElement).getBBox();
+        const labelWidth = bbox.width + 12;
+        const labelHeight = bbox.height + 8;
+        const source = d.source as unknown as Node;
+        const target = d.target as unknown as Node;
+        const p1 = getIntersect(source, target, false);
+        const p2 = getIntersect(source, target, true);
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const length = Math.hypot(dx, dy) || 1;
+        const nx = -dy / length;
+        const ny = dx / length;
+        const sign = ny > 0 ? -1 : 1;
+
+        const overlapScore = (cx: number, cy: number) => {
+          const left = cx - labelWidth / 2;
+          const right = cx + labelWidth / 2;
+          const top = cy - labelHeight / 2;
+          const bottom = cy + labelHeight / 2;
+
+          let score = 0;
+          data.nodes.forEach((node) => {
+            const nodeLeft = node.x - node.visualWidth / 2;
+            const nodeRight = node.x + node.visualWidth / 2;
+            const nodeTop = node.y - node.visualHeight / 2;
+            const nodeBottom = node.y + node.visualHeight / 2;
+            if (
+              left < nodeRight &&
+              right > nodeLeft &&
+              top < nodeBottom &&
+              bottom > nodeTop
+            ) {
+              // Covering a node's title is worse than overlapping a label.
+              score += 20;
+            }
+          });
+
+          placed.forEach((other) => {
+            if (
+              left < other.right &&
+              right > other.left &&
+              top < other.bottom &&
+              bottom > other.top
+            ) {
+              score += 1;
+            }
+          });
+          return score;
+        };
+
+        // Keep labels visually attached to their connector: try points along
+        // the line itself (sliding away from a crowded midpoint) with only a
+        // small perpendicular offset. All labels stay visible, so when nothing
+        // is perfectly free choose the position with the least overlap.
+        const baseOffset = labelHeight / 2 + 3;
+        const fractions = [0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.26, 0.74];
+        const candidates: Array<{ x: number; y: number }> = [];
+        for (const side of [sign, -sign]) {
+          for (const extra of [0, 16, 32, 48]) {
+            const offset = baseOffset + extra;
+            for (const fraction of fractions) {
+              const onLine = {
+                x: p1.x + (p2.x - p1.x) * fraction,
+                y: p1.y + (p2.y - p1.y) * fraction,
+              };
+              candidates.push({
+                x: onLine.x + nx * offset * side,
+                y: onLine.y + ny * offset * side,
+              });
+            }
+          }
+        }
+
+        let chosen = candidates[0];
+        let bestScore = Number.POSITIVE_INFINITY;
+        for (const candidate of candidates) {
+          const score = overlapScore(candidate.x, candidate.y);
+          if (score < bestScore) {
+            bestScore = score;
+            chosen = candidate;
+            if (score === 0) break;
+          }
+        }
+
+        group.attr("transform", `translate(${chosen.x},${chosen.y})`);
+        rect
+          .attr("x", bbox.x - 6)
+          .attr("y", bbox.y - 4)
+          .attr("width", labelWidth)
+          .attr("height", labelHeight);
+
+        placed.push({
+          left: chosen.x - labelWidth / 2,
+          right: chosen.x + labelWidth / 2,
+          top: chosen.y - labelHeight / 2,
+          bottom: chosen.y + labelHeight / 2,
         });
+      });
     };
+
 
     // Paint the current layout coordinates into the SVG. Force layouts also
     // call this from their tick handler after a drag; other layouts call it
@@ -1219,8 +1339,11 @@ export const WebColaView = memo(function WebColaView({
     );
     const handle = strategy.compute({
       data,
-      width,
-      height,
+      // The solver uses this as its working canvas. Give it more room than the
+      // viewport so groups and disconnected components can spread out before
+      // the view is fitted to the screen.
+      width: Math.max(width * 1.8, 1400),
+      height: Math.max(height * 1.8, 1000),
       previousPositions,
       pinnedIds,
     });
@@ -1393,12 +1516,43 @@ export const WebColaView = memo(function WebColaView({
     if (!svgRef.current || !zoomRef.current || !containerRef.current) return;
     const nodes = data.nodes;
     if (nodes.length === 0) return;
-    const minX = Math.min(...nodes.map((n) => n.x - n.width / 2));
-    const maxX = Math.max(...nodes.map((n) => n.x + n.width / 2));
-    const minY = Math.min(...nodes.map((n) => n.y - n.height / 2));
-    const maxY = Math.max(...nodes.map((n) => n.y + n.height / 2));
+
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    nodes.forEach((node) => {
+      minX = Math.min(minX, node.x - node.width / 2);
+      maxX = Math.max(maxX, node.x + node.width / 2);
+      minY = Math.min(minY, node.y - node.height / 2);
+      maxY = Math.max(maxY, node.y + node.height / 2);
+    });
+
+    // Groups extend beyond their nodes (padding plus the title capsule), so
+    // include their bounds or the group name can end up clipped at the edge.
+    data.groups.forEach((group) => {
+      if (!group.bounds) return;
+      const { width: groupWidth, height: groupHeight } = boundsSize(group.bounds);
+      const groupX = Number(group.bounds.x) || 0;
+      const groupY = Number(group.bounds.y) || 0;
+      minX = Math.min(minX, groupX);
+      maxX = Math.max(maxX, groupX + groupWidth);
+      minY = Math.min(minY, groupY);
+      maxY = Math.max(maxY, groupY + groupHeight);
+    });
+
+    if (!Number.isFinite(minX) || !Number.isFinite(minY)) return;
+
     const { clientWidth: w, clientHeight: h } = containerRef.current;
-    const scale = Math.min(w / (maxX - minX + 80), h / (maxY - minY + 80), 2);
+    const screenPadding = 56;
+    const contentWidth = Math.max(maxX - minX, 1);
+    const contentHeight = Math.max(maxY - minY, 1);
+    const scale = Math.min(
+      Math.max(w - screenPadding * 2, 1) / contentWidth,
+      Math.max(h - screenPadding * 2, 1) / contentHeight,
+      2
+    );
     const tx = w / 2 - ((minX + maxX) / 2) * scale;
     const ty = h / 2 - ((minY + maxY) / 2) * scale;
     const svg = d3.select(svgRef.current);
@@ -1406,7 +1560,7 @@ export const WebColaView = memo(function WebColaView({
       svg.transition().duration(300),
       d3.zoomIdentity.translate(tx, ty).scale(scale)
     );
-  }, [data.nodes]);
+  }, [data.groups, data.nodes]);
 
   const exportGraph = useCallback((format: "png" | "svg") => {
     if (!svgRef.current) return;

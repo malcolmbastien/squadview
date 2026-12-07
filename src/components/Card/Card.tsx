@@ -24,6 +24,7 @@ function getCardTypeClasses(type: CardType): string {
     [CardType.RITUAL]: "card-tag-ritual",
     [CardType.WORK_ITEM]: "card-tag-work-item",
     [CardType.WORK]: "card-tag-work",
+    [CardType.SYSTEM]: "card-tag-system",
   };
   return typeClassMap[type] || "bg-slate-100 text-slate-800";
 }
@@ -36,6 +37,7 @@ function getCardTypeLabel(type: CardType): string {
     [CardType.RITUAL]: "RITUAL",
     [CardType.WORK_ITEM]: "WORK",
     [CardType.WORK]: "BOARD",
+    [CardType.SYSTEM]: "SYSTEM",
   };
   return labelMap[type] || type;
 }

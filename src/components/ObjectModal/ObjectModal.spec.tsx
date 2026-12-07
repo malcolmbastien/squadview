@@ -263,4 +263,52 @@ describe('ObjectModal', () => {
     expect(screen.queryByText('Status')).toBeNull();
     expect(screen.queryByText('WIP limit')).toBeNull();
   });
+
+  it('captures system metadata when creating a system', () => {
+    render(
+      <ObjectModal
+        isOpen
+        onClose={vi.fn()}
+        groupId="group-executive"
+        initialCategory={Category.SYSTEMS_PLATFORMS}
+      />
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. New/), {
+      target: { value: 'Delivery Platform' },
+    });
+    fireEvent.change(screen.getByLabelText('System type'), {
+      target: { value: 'PLATFORM' },
+    });
+    fireEvent.change(screen.getByLabelText('System ownership'), {
+      target: { value: 'INTERNAL' },
+    });
+    fireEvent.change(screen.getByLabelText('System lifecycle'), {
+      target: { value: 'ACTIVE' },
+    });
+    fireEvent.change(screen.getByLabelText('System criticality'), {
+      target: { value: 'HIGH' },
+    });
+    fireEvent.change(screen.getByLabelText('Vendor'), {
+      target: { value: 'Internal' },
+    });
+    fireEvent.change(screen.getByLabelText('System boundary'), {
+      target: { value: 'CI/CD and runtime hosting' },
+    });
+    fireEvent.submit(document.getElementById('object-form')!);
+
+    const created = Array.from(useCardStore.getState().cards.values()).find(
+      (card) => card.title === 'Delivery Platform'
+    );
+    expect(created?.type).toBe(CardType.SYSTEM);
+    expect(created?.category).toBe(Category.SYSTEMS_PLATFORMS);
+    expect(created?.metadata).toMatchObject({
+      systemType: 'PLATFORM',
+      ownershipScope: 'INTERNAL',
+      lifecycle: 'ACTIVE',
+      criticality: 'HIGH',
+      vendor: 'Internal',
+      systemBoundary: 'CI/CD and runtime hosting',
+    });
+  });
 });
