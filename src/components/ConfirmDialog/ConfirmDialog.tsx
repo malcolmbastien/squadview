@@ -24,7 +24,7 @@ export function ConfirmDialog() {
 
         {request.findings && request.findings.length > 0 && (
           <div className="mt-3 max-h-40 overflow-y-auto rounded-lg border border-slate-200 p-2 dark:border-slate-700">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-400">
+            <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
               Issues after this change
             </p>
             {request.findings.slice(0, 8).map((finding) => (

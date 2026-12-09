@@ -178,12 +178,16 @@ export const WebColaView = memo(function WebColaView({
     unknown
   > | null>(null);
   const editingCardIdRef = useRef<string | undefined>(editingCardId);
+  const selectedCardIdRef = useRef<string | undefined>(selectedCardId);
   const onNodeClickRef = useRef(onNodeClick);
   const onSelectCardRef = useRef(onSelectCard);
   const onCreateConnectionRef = useRef(onCreateConnection);
   const onToggleGroupRef = useRef(onToggleGroup);
   const [connecting, setConnecting] = useState(false);
   const [labelsVisible, setLabelsVisible] = useState(true);
+  const [relatedHighlightId, setRelatedHighlightId] = useState<string | null>(
+    null
+  );
   const labelsVisibleRef = useRef(labelsVisible);
 
   // Keep callbacks stable so changing them never restarts the simulation.
@@ -599,6 +603,10 @@ export const WebColaView = memo(function WebColaView({
       .style("user-select", "none")
       .text((d: Group) => groupsMap.get(d.id)?.name || "");
 
+    groupLabelGroup
+      .append("title")
+      .text("Click to collapse or expand this group");
+
     // Draw links
     const link = linksGroup
       .selectAll(".link")
@@ -687,27 +695,11 @@ export const WebColaView = memo(function WebColaView({
     // Store reference for editing highlight effect
     nodeElementsRef.current = nodeElements;
 
-    // Native SVG tooltip carrying the type-specific metadata
+    // Native SVG tooltip: prefer the card's description, which gives context
+    // on hover. Fall back to the title when no description exists.
     nodeElements
       .append("title")
-      .text((d: Node) => {
-        const m = d.card.metadata;
-        const details = [
-          m.teamType?.replace(/_/g, " "),
-          m.members?.length ? `${m.members.length} members` : "",
-          m.frequency?.replace(/_/g, " "),
-          m.attendees?.length ? `Attendees: ${m.attendees.join(", ")}` : "",
-          m.demandType,
-          m.boardType,
-          m.status,
-          m.systemType,
-          m.lifecycle,
-          m.criticality,
-          m.ownershipScope,
-          m.vendor,
-        ].filter(Boolean);
-        return [d.card.title, ...details].join(" — ");
-      });
+      .text((d: Node) => d.card.description?.trim() || d.card.title);
 
     // Node body
     nodeElements
@@ -826,6 +818,36 @@ export const WebColaView = memo(function WebColaView({
             .text(lineText);
         });
       });
+
+    // Selection badge: a small check beside the node so a persistent selection
+    // is distinguishable from a transient hover outline.
+    const selectionBadge = nodeElements
+      .append("g")
+      .attr("class", "node-selection-badge")
+      .attr("aria-hidden", "true")
+      .style("pointer-events", "none")
+      .style("display", "none");
+    selectionBadge
+      .append("circle")
+      .attr("r", 9)
+      .attr("cx", (d: Node) => d.visualWidth / 2 - 10)
+      .attr("cy", (d: Node) => -d.visualHeight / 2 + 10)
+      .attr("fill", themeColors.highlight)
+      .attr("stroke", "#ffffff")
+      .attr("stroke-width", 2);
+    selectionBadge
+      .append("path")
+      .attr("d", "M -4 0 L -1 3 L 5 -4")
+      .attr("fill", "none")
+      .attr("stroke", "#0f172a")
+      .attr("stroke-width", 2)
+      .attr("stroke-linecap", "round")
+      .attr("stroke-linejoin", "round")
+      .attr(
+        "transform",
+        (d: Node) =>
+          `translate(${d.visualWidth / 2 - 10},${-d.visualHeight / 2 + 10})`
+      );
 
     // Track drag state to distinguish between click and actual drag
     let dragStartX = 0;
@@ -1008,11 +1030,14 @@ export const WebColaView = memo(function WebColaView({
         }
       });
 
-    // Group boundary click toggles collapse (handled by the host via URL).
-    group.on("click", (event: PointerEvent, d: Group) => {
-      event.stopPropagation();
-      if (!hasDragged) onToggleGroupRef.current?.(d.id);
-    });
+    // Only the group label toggles collapse/expand. Clicking the large group
+    // background should not hide its contents by accident.
+    groupLabelGroup
+      .style("cursor", "pointer")
+      .on("click", (event: PointerEvent, d: Group) => {
+        event.stopPropagation();
+        if (!hasDragged) onToggleGroupRef.current?.(d.id);
+      });
 
     // Hover handler
     nodeElements
@@ -1068,9 +1093,14 @@ export const WebColaView = memo(function WebColaView({
           const element = d3.select(this);
           const rect = element.select("rect");
           const currentEditingId = editingCardIdRef.current;
+          const currentSelectedId = selectedCardIdRef.current;
 
-          // Restore editing highlight if this is the node being edited
-          if (currentEditingId && nodeData.card.id === currentEditingId) {
+          if (currentSelectedId && nodeData.card.id === currentSelectedId) {
+            rect
+              .attr("stroke", themeColors.highlight)
+              .attr("stroke-width", 3)
+              .attr("stroke-dasharray", null);
+          } else if (currentEditingId && nodeData.card.id === currentEditingId) {
             rect
               .attr("stroke", "#3b82f6")
               .attr("stroke-width", 4)
@@ -1081,14 +1111,28 @@ export const WebColaView = memo(function WebColaView({
               .attr("stroke-width", 2)
               .attr("stroke-dasharray", null);
           }
-          element.style("opacity", 1);
+          element
+            .style("opacity", 1)
+            .style("filter", "url(#node-shadow)");
         });
 
-        link
-          .attr("stroke", (d: Link) => linkStroke(d.connection))
-          .attr("stroke-width", 2)
-          .attr("stroke-dasharray", null)
-          .style("opacity", 1);
+        const currentSelectedId = selectedCardIdRef.current;
+        link.each(function (linkData: Link) {
+          const connection = linkData.connection;
+          const connected =
+            currentSelectedId !== undefined &&
+            (connection.sourceCardId === currentSelectedId ||
+              connection.targetCardId === currentSelectedId);
+          d3.select(this)
+            .attr("stroke", linkStroke(connection))
+            .attr("stroke-width", connected ? 3.5 : 2)
+            .attr("stroke-dasharray", null)
+            .style("filter", "")
+            .style(
+              "opacity",
+              currentSelectedId && !connected ? 0.55 : 1
+            );
+        });
 
         linkDescriptionGroup.style("opacity", 1);
       });
@@ -1376,25 +1420,29 @@ export const WebColaView = memo(function WebColaView({
     editingCardIdRef.current = editingCardId;
   }, [editingCardId]);
 
-  // Selection highlight and focus dimming — restyle only, no layout restart.
+  useEffect(() => {
+    selectedCardIdRef.current = selectedCardId;
+  }, [selectedCardId]);
+
+  // Selection highlight — restyle only, no layout restart. Selecting a node
+  // uses a yellow outline and leaves the rest of the graph fully interactive.
   useEffect(() => {
     if (!nodeElementsRef.current || !svgRef.current) return;
-    const focusId = filters?.focusCardId ?? selectedCardId;
-    const neighbors = new Set<string>(focusId ? [focusId] : []);
-    if (focusId) {
-      connectionsMap.forEach((conn) => {
-        if (conn.sourceCardId === focusId) neighbors.add(conn.targetCardId);
-        if (conn.targetCardId === focusId) neighbors.add(conn.sourceCardId);
-      });
-    }
 
     nodeElementsRef.current.each(function (nodeData) {
       const element = d3.select(this);
       const rect = element.select("rect");
-      const highlighted =
-        (selectedCardId && nodeData.card.id === selectedCardId) ||
-        (editingCardId && nodeData.card.id === editingCardId);
-      if (highlighted) {
+      const isSelected = selectedCardId === nodeData.card.id;
+      const isEditing = editingCardId === nodeData.card.id;
+      element
+        .select(".node-selection-badge")
+        .style("display", isSelected ? "inline" : "none");
+      if (isSelected) {
+        rect
+          .attr("stroke", themeColors.highlight)
+          .attr("stroke-width", 3)
+          .attr("stroke-dasharray", null);
+      } else if (isEditing) {
         rect
           .attr("stroke", "#3b82f6")
           .attr("stroke-width", 4)
@@ -1405,18 +1453,48 @@ export const WebColaView = memo(function WebColaView({
           .attr("stroke-width", 2)
           .attr("stroke-dasharray", null);
       }
-      element.style("opacity", focusId && !neighbors.has(nodeData.card.id) ? 0.25 : 1);
+      element
+        .style("opacity", 1)
+        .style("filter", "url(#node-shadow)");
     });
+  }, [editingCardId, selectedCardId, themeColors.highlight]);
 
+  useEffect(() => {
+    setRelatedHighlightId(null);
+  }, [selectedCardId]);
+
+  // Sidebar relationship hover: highlight the matching node and connector.
+  useEffect(() => {
+    if (!svgRef.current) return;
     const svg = d3.select(svgRef.current);
     svg
-      .selectAll<SVGElement, Link>(".link")
-      .style("opacity", (d) =>
-        focusId && d && d.connection.sourceCardId !== focusId && d.connection.targetCardId !== focusId
-          ? 0.2
-          : 1
+      .selectAll<SVGGElement, Node>(".node-group")
+      .classed(
+        "relation-highlight",
+        (nodeData) =>
+          Boolean(relatedHighlightId) &&
+          nodeData.card.id === relatedHighlightId &&
+          nodeData.card.id !== selectedCardId
       );
-  }, [editingCardId, selectedCardId, filters?.focusCardId, connectionsMap]);
+    svg
+      .selectAll<SVGElement, Link>(".link")
+      .classed("relation-highlight", (linkData) => {
+        if (!relatedHighlightId || !selectedCardId) return false;
+        const connection =
+          connectionsMap.get(linkData.id) ?? linkData.connection;
+        return (
+          (connection.sourceCardId === selectedCardId &&
+            connection.targetCardId === relatedHighlightId) ||
+          (connection.targetCardId === selectedCardId &&
+            connection.sourceCardId === relatedHighlightId)
+        );
+      });
+  }, [
+    connectionsMap,
+    layoutKey,
+    relatedHighlightId,
+    selectedCardId,
+  ]);
 
   // Relationship and theme edits restyle existing edges in place — no layout
   // restart. Bound link data can be stale after a save, so look up the live
@@ -1428,14 +1506,23 @@ export const WebColaView = memo(function WebColaView({
       const connection = connectionsMap.get(datum.id) ?? datum.connection;
       const selection = d3.select(this);
       const dir = connection.direction;
+      const connected =
+        selectedCardId !== undefined &&
+        (connection.sourceCardId === selectedCardId ||
+          connection.targetCardId === selectedCardId);
 
       selection
         .attr(
           "stroke",
           connection.type ? linkStroke(connection) : themeColors.edgeStroke
         )
-        .attr("stroke-width", 2)
+        .attr("stroke-width", connected ? 3.5 : 2)
         .attr("stroke-dasharray", null)
+        .style("filter", "")
+        .style(
+          "opacity",
+          selectedCardId && !connected ? 0.55 : 1
+        )
         .attr(
           "marker-end",
           dir === "SOURCE_TO_TARGET" || dir === "BIDIRECTIONAL"
@@ -1469,6 +1556,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("fill", themeColors.labelFill);
   }, [
     connectionsMap,
+    selectedCardId,
     themeColors.edgeStroke,
     themeColors.labelBackground,
     themeColors.labelFill,
@@ -1562,6 +1650,139 @@ export const WebColaView = memo(function WebColaView({
     );
   }, [data.groups, data.nodes]);
 
+  // Bring a specific node into view, leaving room for the details drawer when
+  // it is open. Used when another view asks the graph to show a card.
+  const visibleGraphWidth = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return 0;
+    const rect = container.getBoundingClientRect();
+    const panelWidth = selectedCardId ? Math.min(384, window.innerWidth) : 0;
+    const panelLeft = window.innerWidth - panelWidth;
+    const visibleRight = Math.min(rect.right, panelLeft);
+    const width = visibleRight - rect.left;
+    return width > 240 ? width : rect.width;
+  }, [selectedCardId]);
+
+  const renderedNodePosition = useCallback(
+    (cardId: string) => {
+      const selection = nodeElementsRef.current?.filter(
+        (nodeData) => nodeData.id === cardId
+      );
+      const element = selection?.node() as Element | null;
+      const match = /translate\(([-\d.]+),([-\d.]+)\)/.exec(
+        element?.getAttribute("transform") ?? ""
+      );
+      if (match) return { x: +match[1], y: +match[2] };
+      const node = data.nodes.find((candidate) => candidate.id === cardId);
+      return node ? { x: node.x, y: node.y } : undefined;
+    },
+    [data.nodes]
+  );
+
+  // Bring a specific node into view, leaving room for the details drawer when
+  // it is open. Used when another view asks the graph to show a card.
+  const centerOnCard = useCallback(
+    (cardId: string) => {
+      if (!svgRef.current || !zoomRef.current || !containerRef.current) return;
+      layoutHandleRef.current?.pause?.();
+      window.setTimeout(() => {
+        const svgElement = svgRef.current;
+        const zoom = zoomRef.current;
+        const container = containerRef.current;
+        if (!svgElement || !zoom || !container) return;
+        const node = renderedNodePosition(cardId);
+        if (!node) return;
+
+        const w = visibleGraphWidth();
+        const h = container.clientHeight;
+        if (!w) return;
+        const current = d3.zoomTransform(svgElement);
+        const scale = Math.max(current.k, 0.75);
+        const tx = w / 2 - node.x * scale;
+        const ty = h / 2 - node.y * scale;
+        const svg = d3.select(svgElement);
+        zoom.transform(
+          svg.transition().duration(350),
+          d3.zoomIdentity.translate(tx, ty).scale(scale)
+        );
+      }, 260);
+    },
+    [renderedNodePosition, visibleGraphWidth]
+  );
+
+  const focusNodeNeighborhood = useCallback(
+    (cardId: string) => {
+      if (!svgRef.current || !zoomRef.current || !containerRef.current) return;
+
+      layoutHandleRef.current?.pause?.();
+      window.setTimeout(() => {
+        const svgElement = svgRef.current;
+        const zoom = zoomRef.current;
+        const container = containerRef.current;
+        if (!svgElement || !zoom || !container) return;
+
+        const ids = new Set<string>([cardId]);
+        connectionsMap.forEach((connection) => {
+          if (connection.sourceCardId === cardId) {
+            ids.add(connection.targetCardId);
+          }
+          if (connection.targetCardId === cardId) {
+            ids.add(connection.sourceCardId);
+          }
+        });
+        const nodes = data.nodes.filter((node) => ids.has(node.id));
+        if (nodes.length === 0) return;
+
+        let minX = Number.POSITIVE_INFINITY;
+        let maxX = Number.NEGATIVE_INFINITY;
+        let minY = Number.POSITIVE_INFINITY;
+        let maxY = Number.NEGATIVE_INFINITY;
+        nodes.forEach((node) => {
+          const position = renderedNodePosition(node.id) ?? node;
+          minX = Math.min(minX, position.x - node.width / 2);
+          maxX = Math.max(maxX, position.x + node.width / 2);
+          minY = Math.min(minY, position.y - node.height / 2);
+          maxY = Math.max(maxY, position.y + node.height / 2);
+        });
+
+        const w = visibleGraphWidth();
+        const h = container.clientHeight;
+        if (!w) return;
+        const padding = 70;
+        const contentWidth = Math.max(maxX - minX, 1);
+        const contentHeight = Math.max(maxY - minY, 1);
+        const scale = Math.min(
+          Math.max(
+            Math.min(
+              Math.max(w - padding * 2, 1) / contentWidth,
+              Math.max(h - padding * 2, 1) / contentHeight
+            ),
+            0.6
+          ),
+          1.2
+        );
+        const center = renderedNodePosition(cardId);
+        const centerX = center ? center.x : (minX + maxX) / 2;
+        const centerY = center ? center.y : (minY + maxY) / 2;
+        const tx = w / 2 - centerX * scale;
+        const ty = h / 2 - centerY * scale;
+        const svg = d3.select(svgElement);
+        zoom.transform(
+          svg.transition().duration(350),
+          d3.zoomIdentity.translate(tx, ty).scale(scale)
+        );
+      }, 260);
+    },
+    [connectionsMap, data.nodes, renderedNodePosition, visibleGraphWidth]
+  );
+
+  useEffect(() => {
+    const focusId = filters?.focusCardId;
+    if (!focusId) return;
+    const timer = window.setTimeout(() => centerOnCard(focusId), 280);
+    return () => window.clearTimeout(timer);
+  }, [centerOnCard, filters?.focusCardId, layoutKey]);
+
   const exportGraph = useCallback((format: "png" | "svg") => {
     if (!svgRef.current) return;
     const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
@@ -1634,7 +1855,9 @@ export const WebColaView = memo(function WebColaView({
           onInspect={(card) => onInspectCard?.(card)}
           onTrace={(card) => onTraceFlow?.(card)}
           onOpenCanvas={(card) => onOpenCanvas?.(card)}
+          onFocus={(card) => focusNodeNeighborhood(card.id)}
           onSelectCard={(card) => onSelectCard?.(card)}
+          onHoverCard={(card) => setRelatedHighlightId(card?.id ?? null)}
         />
       )}
     </div>

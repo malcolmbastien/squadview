@@ -29,8 +29,8 @@ function LinkedRow({
   if (values.length === 0) return null;
 
   return (
-    <span className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-      <span className="material-icons mt-0.5 text-[14px] text-slate-400">
+    <span className="flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+      <span className="material-icons mt-0.5 text-[14px] text-slate-500">
         {icon}
       </span>
       <span className="line-clamp-2 min-w-0">
@@ -125,7 +125,7 @@ export function CadenceLens({
                     key={frequency}
                     className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
                   >
-                    <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
                       {frequency.replace(/_/g, ' ')} ({items.length})
                     </h2>
                     <div className="flex flex-col gap-2">
@@ -166,10 +166,10 @@ export function CadenceLens({
                               )}
                             </span>
                             <span
-                              className={`line-clamp-2 text-[11px] leading-relaxed ${
+                              className={`line-clamp-2 text-xs leading-relaxed ${
                                 purpose
                                   ? 'text-slate-500 dark:text-slate-400'
-                                  : 'italic text-slate-400 dark:text-slate-500'
+                                  : 'italic text-slate-500 dark:text-slate-500'
                               }`}
                             >
                               {purpose || 'No purpose recorded yet.'}
@@ -195,7 +195,7 @@ export function CadenceLens({
                         );
                       })}
                       {items.length === 0 && (
-                        <p className="text-xs text-slate-400">No rituals at this cadence.</p>
+                        <p className="text-xs text-slate-500">No rituals at this cadence.</p>
                       )}
                     </div>
                   </section>
@@ -223,7 +223,7 @@ export function CadenceLens({
               <h2 className="mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">
                 Ritual brief
               </h2>
-              <p className="mt-1 max-w-[240px] text-xs text-slate-400 dark:text-slate-500">
+              <p className="mt-1 max-w-[240px] text-xs text-slate-500 dark:text-slate-500">
                 Select a ritual to see its purpose, decisions, attending teams,
                 boards and work items.
               </p>

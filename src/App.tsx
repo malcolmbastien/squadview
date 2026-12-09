@@ -166,16 +166,27 @@ function App() {
   );
 
   const showInGraph = useCallback(
-    (card: Card) => navigate({ view: "graph", cardId: card.id }),
+    (card: Card) =>
+      navigate({
+        view: "graph",
+        cardId: card.id,
+        focusCardId: card.id,
+      }),
     [navigate]
   );
 
   const selectGraphCard = useCallback(
-    (card: Card) => navigate({ ...route, cardId: card.id }),
+    (card: Card) =>
+      navigate({ ...route, cardId: card.id, focusCardId: undefined }),
     [navigate, route]
   );
   const clearGraphSelection = useCallback(
-    () => navigate({ ...route, cardId: undefined }),
+    () =>
+      navigate({
+        ...route,
+        cardId: undefined,
+        focusCardId: undefined,
+      }),
     [navigate, route]
   );
   const traceFlow = useCallback(
@@ -345,13 +356,13 @@ function App() {
 
   return (
     <div
-      className={`w-screen h-screen flex flex-col bg-white dark:bg-slate-900 dark-transition ${
+      className={`w-screen h-screen flex flex-col overflow-x-hidden bg-white dark:bg-slate-900 dark-transition ${
         isDarkMode ? "dark" : ""
       }`}
     >
       {/* Header */}
-      <header className="flex items-center justify-between whitespace-nowrap border-b border-solid border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a212e] px-8 py-3 sticky top-0 z-50">
-        <div className="flex items-center gap-8">
+      <header className="flex items-center justify-between whitespace-nowrap border-b border-solid border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a212e] px-4 py-3 sticky top-0 z-50 lg:px-8">
+        <div className="flex items-center gap-4 xl:gap-8">
           {/* Logo */}
           <div className="flex items-center gap-3 text-primary">
             <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white">
@@ -366,7 +377,7 @@ function App() {
           <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl h-10">
             <button
               onClick={() => setViewMode("modeller")}
-              className={`flex items-center gap-2 px-4 rounded-lg text-sm font-bold transition-all ${
+              className={`flex items-center gap-2 px-3 rounded-lg text-sm font-bold transition-all xl:px-4 ${
                 viewMode === "modeller"
                   ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
                   : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
@@ -377,7 +388,7 @@ function App() {
             </button>
             <button
               onClick={() => setViewMode("graph")}
-              className={`flex items-center gap-2 px-4 rounded-lg text-sm font-bold transition-all ${
+              className={`flex items-center gap-2 px-3 rounded-lg text-sm font-bold transition-all xl:px-4 ${
                 viewMode === "graph"
                   ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
                   : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
@@ -395,7 +406,7 @@ function App() {
               aria-haspopup="menu"
               aria-expanded={lensesOpen}
               title="Switch view"
-              className={`flex items-center gap-2 rounded-lg px-3 h-10 text-sm font-bold transition-all ${
+              className={`flex items-center gap-2 rounded-lg px-2 h-10 text-sm font-bold transition-all xl:px-3 ${
                 ["flow", "matrix", "cadence", "ownership"].includes(viewMode)
                   ? "bg-primary text-white"
                   : "bg-slate-100 text-slate-500 hover:text-slate-700 dark:bg-slate-800 dark:text-slate-300"
@@ -452,14 +463,14 @@ function App() {
                     }}
                     className="flex w-full items-start gap-2 rounded px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-700"
                   >
-                    <span className="material-icons mt-0.5 text-base text-slate-400">
+                    <span className="material-icons mt-0.5 text-base text-slate-500">
                       {icon}
                     </span>
                     <span className="flex flex-col">
                       <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                         {label}
                       </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
                         {description}
                       </span>
                     </span>
@@ -471,9 +482,9 @@ function App() {
         </div>
 
         {/* Right side - Search and Actions */}
-        <div className="flex flex-1 justify-end gap-6 items-center">
+        <div className="flex min-w-0 flex-1 justify-end gap-3 items-center xl:gap-6">
           {/* Search */}
-          <div className="relative w-64">
+          <div className="relative w-44 min-w-0 xl:w-64">
             <div className="flex w-full items-stretch rounded-lg h-10 bg-slate-100 dark:bg-slate-800">
               <div className="text-slate-500 flex items-center justify-center pl-4">
                 <span className="material-icons text-xl">search</span>
@@ -497,14 +508,14 @@ function App() {
                     onClick={() => selectSearchResult(result)}
                     className="flex w-full items-center gap-3 rounded px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-700"
                   >
-                    <span className="material-icons text-sm text-slate-400">
+                    <span className="material-icons text-sm text-slate-500">
                       {result.kind === "card" ? "description" : "folder"}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">
                         {result.title}
                       </span>
-                      <span className="block truncate text-[11px] text-slate-500">
+                      <span className="block truncate text-xs text-slate-500">
                         {result.subtitle}
                       </span>
                     </span>
@@ -642,7 +653,10 @@ function App() {
         )}
         {viewMode === "ownership" && (
           <Suspense fallback={null}>
-            <OwnershipLens onEditCard={handleEditCard} />
+            <OwnershipLens
+              onEditCard={handleEditCard}
+              onShowInGraph={showInGraph}
+            />
           </Suspense>
         )}
         {viewMode === "cadence" && (

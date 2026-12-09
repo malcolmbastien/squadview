@@ -12,19 +12,16 @@ export function OwnershipMatrix({ onEditCard }: OwnershipMatrixProps) {
   const cards = useCardStore((state) => state.cards);
   const connections = useCardStore((state) => state.connections);
   const [systemType, setSystemType] = useState('');
-  const [scope, setScope] = useState('');
 
   const systems = useMemo(
     () =>
       Array.from(cards.values())
         .filter((card) => card.category === Category.SYSTEMS_PLATFORMS)
         .filter(
-          (card) =>
-            (!systemType || card.metadata.systemType === systemType) &&
-            (!scope || card.metadata.ownershipScope === scope)
+          (card) => !systemType || card.metadata.systemType === systemType
         )
         .sort((a, b) => a.title.localeCompare(b.title)),
-    [cards, scope, systemType]
+    [cards, systemType]
   );
   const teams = useMemo(
     () =>
@@ -66,17 +63,7 @@ export function OwnershipMatrix({ onEditCard }: OwnershipMatrixProps) {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Ownership scope filter"
-          value={scope}
-          onChange={(e) => setScope(e.target.value)}
-          className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-        >
-          <option value="">Internal and external</option>
-          <option value="INTERNAL">Internal</option>
-          <option value="EXTERNAL">External</option>
-        </select>
-        <p className="ml-auto text-[11px] text-slate-500">
+        <p className="ml-auto text-xs text-slate-500">
           OWNER = accountable team · USES = consuming team
         </p>
       </div>
@@ -90,13 +77,13 @@ export function OwnershipMatrix({ onEditCard }: OwnershipMatrixProps) {
           <table className="min-w-full border-separate border-spacing-0 text-left">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 bg-slate-50 p-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-slate-900">
+                <th className="sticky left-0 z-10 bg-slate-50 p-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:bg-slate-900">
                   Team
                 </th>
                 {systems.map((system) => (
                   <th
                     key={system.id}
-                    className="min-w-[140px] border-b border-slate-200 p-2 align-bottom text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                    className="min-w-[140px] border-b border-slate-200 p-2 align-bottom text-xs font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200"
                   >
                     <button
                       onClick={() => onEditCard?.(system)}
@@ -110,7 +97,7 @@ export function OwnershipMatrix({ onEditCard }: OwnershipMatrixProps) {
                     >
                       {system.title}
                     </button>
-                    <span className="mt-1 block text-[9px] font-normal text-slate-400">
+                    <span className="mt-1 block text-[10px] font-normal text-slate-500">
                       {system.metadata.systemType ?? 'System'}
                     </span>
                   </th>
@@ -137,11 +124,11 @@ export function OwnershipMatrix({ onEditCard }: OwnershipMatrixProps) {
                         className="border-b border-slate-100 p-2 text-center dark:border-slate-800"
                       >
                         {isOwner ? (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
                             Owner
                           </span>
                         ) : isConsumer ? (
-                          <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
+                          <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
                             Uses
                           </span>
                         ) : (

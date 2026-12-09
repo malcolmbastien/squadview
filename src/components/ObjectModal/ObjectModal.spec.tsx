@@ -64,16 +64,12 @@ describe('ObjectModal', () => {
     fireEvent.change(screen.getByLabelText('Members'), {
       target: { value: 'Alice, Bob' },
     });
-    fireEvent.change(screen.getByLabelText('Team type'), {
-      target: { value: 'STREAM_ALIGNED' },
-    });
     fireEvent.submit(document.getElementById('object-form')!);
 
     const created = Array.from(useCardStore.getState().cards.values()).find(
       (c) => c.title === 'Metadata Team'
     );
     expect(created?.metadata.members).toEqual(['Alice', 'Bob']);
-    expect(created?.metadata.teamType).toBe('STREAM_ALIGNED');
   });
 
   it('reports an error instead of creating a card with no group', () => {
@@ -264,6 +260,37 @@ describe('ObjectModal', () => {
     expect(screen.queryByText('WIP limit')).toBeNull();
   });
 
+  it('exposes connection descriptions as editable fields', () => {
+    const card1 = makeCard('Alpha');
+    const card2 = makeCard('Beta');
+    const result = useCardStore
+      .getState()
+      .addConnection(
+        card1.id,
+        card2.id,
+        'BIDIRECTIONAL',
+        ConnectionType.INFORMS,
+        'Initial context'
+      );
+    if (!result.success) throw new Error(result.error);
+
+    render(<ObjectModal isOpen onClose={vi.fn()} card={card1} />);
+
+    const input = screen.getByLabelText('Description for connection to Beta');
+    expect(input.tagName).toBe('INPUT');
+    expect((input as HTMLInputElement).placeholder).toContain(
+      'Add context or description'
+    );
+
+    fireEvent.change(input, { target: { value: 'Updated context' } });
+    fireEvent.blur(input);
+    fireEvent.submit(document.getElementById('object-form')!);
+
+    expect(
+      useCardStore.getState().connections.get(result.connection.id)?.description
+    ).toBe('Updated context');
+  });
+
   it('captures system metadata when creating a system', () => {
     render(
       <ObjectModal
@@ -280,21 +307,6 @@ describe('ObjectModal', () => {
     fireEvent.change(screen.getByLabelText('System type'), {
       target: { value: 'PLATFORM' },
     });
-    fireEvent.change(screen.getByLabelText('System ownership'), {
-      target: { value: 'INTERNAL' },
-    });
-    fireEvent.change(screen.getByLabelText('System lifecycle'), {
-      target: { value: 'ACTIVE' },
-    });
-    fireEvent.change(screen.getByLabelText('System criticality'), {
-      target: { value: 'HIGH' },
-    });
-    fireEvent.change(screen.getByLabelText('Vendor'), {
-      target: { value: 'Internal' },
-    });
-    fireEvent.change(screen.getByLabelText('System boundary'), {
-      target: { value: 'CI/CD and runtime hosting' },
-    });
     fireEvent.submit(document.getElementById('object-form')!);
 
     const created = Array.from(useCardStore.getState().cards.values()).find(
@@ -304,11 +316,6 @@ describe('ObjectModal', () => {
     expect(created?.category).toBe(Category.SYSTEMS_PLATFORMS);
     expect(created?.metadata).toMatchObject({
       systemType: 'PLATFORM',
-      ownershipScope: 'INTERNAL',
-      lifecycle: 'ACTIVE',
-      criticality: 'HIGH',
-      vendor: 'Internal',
-      systemBoundary: 'CI/CD and runtime hosting',
     });
   });
 });

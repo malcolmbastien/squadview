@@ -49,16 +49,16 @@ export function OrganizationSummary({
             <table className="w-full text-left">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
-                  <th className="px-6 py-3 text-[10px] font-bold uppercase text-slate-400">
+                  <th className="px-6 py-3 text-[11px] font-bold uppercase text-slate-500">
                     Name
                   </th>
-                  <th className="px-6 py-3 text-[10px] font-bold uppercase text-slate-400">
+                  <th className="px-6 py-3 text-[11px] font-bold uppercase text-slate-500">
                     Parent
                   </th>
-                  <th className="px-6 py-3 text-[10px] font-bold uppercase text-slate-400 text-center">
+                  <th className="px-6 py-3 text-[11px] font-bold uppercase text-slate-500 text-center">
                     Objects
                   </th>
-                  <th className="px-6 py-3 text-[10px] font-bold uppercase text-slate-400 w-10"></th>
+                  <th className="px-6 py-3 text-[11px] font-bold uppercase text-slate-500 w-10"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

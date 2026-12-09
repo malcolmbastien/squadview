@@ -100,6 +100,28 @@ body {
   @apply bg-purple-900/30 text-purple-300;
 }
 
+/* Graph node focus: avoid the browser's black focus box while keeping a
+   visible keyboard focus state. */
+.node-group:focus {
+  outline: none;
+}
+
+.node-group:focus-visible rect {
+  stroke: #fbbf24;
+  stroke-width: 3;
+}
+
+/* Hovering a relationship in the graph sidebar highlights its node and edge. */
+.node-group.relation-highlight rect.node {
+  stroke: #3b82f6;
+  stroke-width: 4;
+}
+
+.link.relation-highlight {
+  stroke: #3b82f6;
+  stroke-width: 4;
+}
+
 /* Dark Mode Transitions */
 .dark-transition {
   @apply transition-colors duration-200 ease-in-out;

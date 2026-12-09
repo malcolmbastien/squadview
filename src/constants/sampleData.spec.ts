@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Category, ConnectionType, SystemOwnership } from '@/types';
+import { Category, ConnectionType } from '@/types';
 
 import { SAMPLE_DATA } from './sampleData';
 
@@ -19,6 +19,17 @@ describe('SAMPLE_DATA', () => {
     }
   });
 
+  it('has at most one connection between any two cards', () => {
+    const pairs = new Set<string>();
+    for (const connection of SAMPLE_DATA.connections) {
+      const key = [connection.sourceTitle, connection.targetTitle]
+        .sort()
+        .join('::');
+      expect(pairs.has(key)).toBe(false);
+      pairs.add(key);
+    }
+  });
+
   it('includes a spread of systems and platforms', () => {
     const systems = SAMPLE_DATA.cards.filter(
       (card) => card.category === Category.SYSTEMS_PLATFORMS
@@ -27,7 +38,7 @@ describe('SAMPLE_DATA', () => {
     expect(new Set(systems.map((system) => system.metadata.systemType)).size).toBeGreaterThan(1);
   });
 
-  it('gives every internal system exactly one owner and links consumers', () => {
+  it('gives every system exactly one owner and links consumers', () => {
     const systems = SAMPLE_DATA.cards.filter(
       (card) => card.category === Category.SYSTEMS_PLATFORMS
     );
@@ -66,9 +77,7 @@ describe('SAMPLE_DATA', () => {
         expect(teams.has(other)).toBe(true);
       }
 
-      if (system.metadata.ownershipScope === SystemOwnership.INTERNAL) {
-        expect(owners).toHaveLength(1);
-      }
+      expect(owners).toHaveLength(1);
       expect(consumers.length).toBeGreaterThan(0);
     }
   });

@@ -120,7 +120,7 @@ function HierarchyNode({
         style={{ marginLeft: `${level * 48}px` }}
       >
         <div className="flex items-center gap-4">
-          <div className="text-slate-400 group-hover:text-primary flex items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-800 shrink-0 size-10">
+          <div className="text-slate-500 group-hover:text-primary flex items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-800 shrink-0 size-10">
             <span className="material-icons">drag_indicator</span>
           </div>
           <div className="flex flex-col justify-center">
@@ -131,7 +131,7 @@ function HierarchyNode({
                 {group.name}
               </p>
               {level === 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold uppercase tracking-wider">
+                <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold uppercase tracking-wider">
                   Root
                 </span>
               )}
@@ -145,14 +145,14 @@ function HierarchyNode({
         <div className="shrink-0 flex items-center gap-4">
           <button
             onClick={() => onAddGroup(group.id)}
-            className="p-2 text-slate-400 hover:text-primary transition-colors"
+            className="p-2 text-slate-500 hover:text-primary transition-colors"
             title="Add sub-group"
           >
             <span className="material-icons">add_circle</span>
           </button>
           <button
             onClick={() => onEditGroup(group.id)}
-            className="p-2 text-slate-400 hover:text-primary transition-colors"
+            className="p-2 text-slate-500 hover:text-primary transition-colors"
             title="Edit group"
           >
             <span className="material-icons">edit</span>

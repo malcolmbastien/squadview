@@ -60,7 +60,7 @@ function MatrixCard({
         {card.title}
       </span>
       {subtitle && (
-        <span className="mt-0.5 block truncate text-[10px] text-slate-500 dark:text-slate-400">
+        <span className="mt-0.5 block truncate text-[11px] text-slate-500 dark:text-slate-400">
           {subtitle}
         </span>
       )}
@@ -113,7 +113,7 @@ function MatrixCell({
       <button
         onClick={() => onAddCard?.(groupId, category)}
         aria-label={`Add ${CATEGORY_LABELS[category]} in ${groupId}`}
-        className="mt-2 flex w-full items-center justify-center gap-1 rounded border border-transparent py-1 text-[11px] text-slate-400 hover:border-slate-200 hover:text-primary"
+        className="mt-2 flex w-full items-center justify-center gap-1 rounded border border-transparent py-1 text-xs text-slate-500 hover:border-slate-200 hover:text-primary"
       >
         <span className="material-icons text-sm">add</span> Add
       </button>
@@ -220,7 +220,7 @@ export function MatrixLens({
               {COLUMN_CATEGORIES.map((category) => (
                 <div
                   key={category}
-                  className="flex items-center gap-2 rounded-lg bg-white p-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:bg-slate-800"
+                  className="flex items-center gap-2 rounded-lg bg-white p-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:bg-slate-800"
                 >
                   <span
                     className="material-symbols-outlined text-base"
@@ -237,7 +237,7 @@ export function MatrixLens({
                     className="flex items-center gap-2 rounded-lg bg-white p-2 dark:bg-slate-800"
                     style={{ borderLeft: `4px solid ${group.color}` }}
                   >
-                    <span className="material-icons text-sm text-slate-400">{group.icon || 'folder'}</span>
+                    <span className="material-icons text-sm text-slate-500">{group.icon || 'folder'}</span>
                     <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
                       {group.name}
                     </span>

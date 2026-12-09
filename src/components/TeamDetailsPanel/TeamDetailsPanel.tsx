@@ -79,7 +79,6 @@ function getCategoryConfig(category: Category) {
 function metadataSummary(card: Card): string {
   const m = card.metadata;
   const parts: string[] = [];
-  if (m.teamType) parts.push(m.teamType.replace(/_/g, " "));
   if (m.members?.length) parts.push(`${m.members.length} members`);
   if (m.frequency) parts.push(m.frequency.replace(/_/g, " "));
   if (m.attendees?.length) parts.push(m.attendees.join(", "));
@@ -87,9 +86,6 @@ function metadataSummary(card: Card): string {
   if (m.boardType) parts.push(m.boardType);
   if (m.status) parts.push(m.status);
   if (m.systemType) parts.push(m.systemType.replace(/_/g, " "));
-  if (m.lifecycle) parts.push(m.lifecycle);
-  if (m.criticality) parts.push(`${m.criticality} criticality`);
-  if (m.ownershipScope) parts.push(m.ownershipScope);
   return parts.join(" · ");
 }
 
@@ -282,13 +278,13 @@ export function TeamDetailsPanel({
                 <span className="text-slate-300 dark:text-slate-600">/</span>
               )}
               {index === breadcrumbPath.length - 1 ? (
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                   {item.name}
                 </span>
               ) : (
                 <button
                   onClick={() => onSelectGroup?.(item.id)}
-                  className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-primary transition-colors"
+                  className="text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-primary transition-colors"
                 >
                   {item.name}
                 </button>
@@ -335,7 +331,7 @@ export function TeamDetailsPanel({
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
         <aside className="w-48 border-r border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#141b29] p-2 flex flex-col gap-1 overflow-y-auto shrink-0">
-          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 px-3 py-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-3 py-2">
             Categories
           </p>
 
@@ -403,10 +399,10 @@ export function TeamDetailsPanel({
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="bg-slate-50 dark:bg-[#1a212e] border-b border-slate-200 dark:border-slate-800">
-                <th className="px-6 py-3 text-[10px] font-bold uppercase text-slate-400 w-12 text-center"></th>
+                <th className="px-6 py-3 text-[11px] font-bold uppercase text-slate-500 w-12 text-center"></th>
                 <th
                   {...sortHeaderProps("title")}
-                  className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
+                  className="px-4 py-3 text-[11px] font-bold uppercase text-slate-500 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
                     <span>Object Name</span>
@@ -422,7 +418,7 @@ export function TeamDetailsPanel({
                 </th>
                 <th
                   {...sortHeaderProps("category")}
-                  className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
+                  className="px-4 py-3 text-[11px] font-bold uppercase text-slate-500 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
                     <span>Category</span>
@@ -438,7 +434,7 @@ export function TeamDetailsPanel({
                 </th>
                 <th
                   {...sortHeaderProps("description")}
-                  className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 cursor-pointer hover:text-primary transition-colors group/header"
+                  className="px-4 py-3 text-[11px] font-bold uppercase text-slate-500 cursor-pointer hover:text-primary transition-colors group/header"
                 >
                   <div className="flex items-center gap-1 min-h-[16px]">
                     <span>Context / Description</span>
@@ -452,7 +448,7 @@ export function TeamDetailsPanel({
                     </span>
                   </div>
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold uppercase text-slate-400 w-16 text-center"></th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase text-slate-500 w-16 text-center"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
@@ -460,7 +456,7 @@ export function TeamDetailsPanel({
                 <tr>
                   <td
                     colSpan={5}
-                    className="px-4 py-8 text-center text-slate-400 text-sm"
+                    className="px-4 py-8 text-center text-slate-500 text-sm"
                   >
                     No items found in this category.
                   </td>
@@ -492,7 +488,7 @@ export function TeamDetailsPanel({
                             {card.title}
                           </span>
                           {metadataSummary(card) && (
-                            <span className="text-[10px] uppercase tracking-wide text-slate-400">
+                            <span className="text-[11px] uppercase tracking-wide text-slate-500">
                               {metadataSummary(card)}
                             </span>
                           )}
@@ -503,7 +499,7 @@ export function TeamDetailsPanel({
                         onClick={() => onEditCard(card)}
                       >
                         <span
-                          className={`px-2 py-0.5 rounded ${config.badgeBg} ${config.badgeText} text-[10px] font-semibold whitespace-nowrap cursor-pointer`}
+                          className={`px-2 py-0.5 rounded ${config.badgeBg} ${config.badgeText} text-[11px] font-semibold whitespace-nowrap cursor-pointer`}
                         >
                           {config.label}
                         </span>
@@ -522,7 +518,7 @@ export function TeamDetailsPanel({
                             e.stopPropagation();
                             handleDeleteCard(card);
                           }}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors opacity-0 group-hover:opacity-100"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors opacity-0 group-hover:opacity-100"
                           title="Delete item"
                         >
                           <span className="material-icons text-lg">delete</span>
@@ -546,7 +542,7 @@ export function TeamDetailsPanel({
                 />
                 {/* Menu */}
                 <div className="absolute bottom-14 right-0 bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 py-2 min-w-[200px] z-50">
-                  <p className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700 mb-2">
+                  <p className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100 dark:border-slate-700 mb-2">
                     Add Item
                   </p>
                   {[

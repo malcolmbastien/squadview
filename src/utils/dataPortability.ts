@@ -112,6 +112,7 @@ export function parseImport(json: string): Result<ExportPayload, string> {
     });
 
     const cardIds = new Set(cards.map((c) => c.id));
+    const connectionPairs = new Set<string>();
     const connections: Connection[] = raw.connections.map((entry: unknown) => {
       if (!isRecord(entry)) throw new Error('Invalid connection entry');
       const sourceCardId = requireString(entry.sourceCardId, 'connection.sourceCardId');
@@ -122,6 +123,11 @@ export function parseImport(json: string): Result<ExportPayload, string> {
       if (!cardIds.has(sourceCardId) || !cardIds.has(targetCardId)) {
         throw new Error('A connection references an unknown card');
       }
+      const pairKey = [sourceCardId, targetCardId].sort().join('::');
+      if (connectionPairs.has(pairKey)) {
+        throw new Error('Two cards can only have one connection between them');
+      }
+      connectionPairs.add(pairKey);
       return {
         id: requireString(entry.id, 'connection.id'),
         sourceCardId,

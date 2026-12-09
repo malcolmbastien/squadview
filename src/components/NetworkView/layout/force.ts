@@ -71,6 +71,7 @@ export const forceStrategy: LayoutStrategy = {
 
     return {
       resume: () => d3cola.resume(),
+      pause: () => d3cola.stop(),
       stop: () => {
         d3cola.stop();
         d3cola.nodes([]);

@@ -407,7 +407,7 @@ export function GroupSettingsPage({
                       onChange={(e) =>
                         handleFieldChange(setName, e.target.value)
                       }
-                      className="h-12 w-full rounded-lg border border-slate-300 bg-white p-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      className="h-12 w-full rounded-lg border border-slate-300 bg-white p-4 text-base text-slate-900 placeholder:text-slate-500 focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                       placeholder="Enter group name"
                     />
                   </div>
@@ -426,7 +426,7 @@ export function GroupSettingsPage({
                     }
                     placeholder="Describe the function and goals of this group..."
                     rows={3}
-                    className="min-h-24 w-full rounded-lg border border-slate-300 bg-white p-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    className="min-h-24 w-full rounded-lg border border-slate-300 bg-white p-4 text-base text-slate-900 placeholder:text-slate-500 focus:border-primary focus:ring-1 focus:ring-primary dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -444,7 +444,7 @@ export function GroupSettingsPage({
                     className="flex h-12 w-full cursor-pointer items-center justify-between rounded-lg border border-slate-300 bg-white px-4 dark:border-slate-700 dark:bg-slate-900"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="material-icons text-slate-400 text-lg">
+                      <span className="material-icons text-slate-500 text-lg">
                         folder_open
                       </span>
                       <span className="text-slate-900 dark:text-slate-200">
@@ -453,7 +453,7 @@ export function GroupSettingsPage({
                           : "No parent (root group)"}
                       </span>
                     </div>
-                    <span className="material-icons text-slate-400">
+                    <span className="material-icons text-slate-500">
                       {isParentDropdownOpen ? "expand_less" : "expand_more"}
                     </span>
                   </div>
@@ -462,7 +462,7 @@ export function GroupSettingsPage({
                     <div className="absolute left-0 top-full z-[100] mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-800">
                       <div className="border-b border-slate-100 p-2 dark:border-slate-700">
                         <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-900">
-                          <span className="material-icons text-slate-400 text-sm">
+                          <span className="material-icons text-slate-500 text-sm">
                             search
                           </span>
                           <input
@@ -485,7 +485,7 @@ export function GroupSettingsPage({
                           }}
                           className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
                         >
-                          <span className="material-icons text-slate-400 text-lg">
+                          <span className="material-icons text-slate-500 text-lg">
                             circle
                           </span>
                           <span className="font-medium text-slate-900 dark:text-white">
@@ -551,7 +551,7 @@ export function GroupSettingsPage({
                     <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
                       {AVAILABLE_ICONS.find((i) => i.id === icon)?.label || "Select Icon"}
                     </span>
-                    <span className="material-icons text-slate-400 ml-2">
+                    <span className="material-icons text-slate-500 ml-2">
                       {isIconPickerOpen ? "expand_less" : "expand_more"}
                     </span>
                   </button>

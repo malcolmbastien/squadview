@@ -9,7 +9,6 @@
 import {
   CardType,
   Category,
-  SystemOwnership,
 } from '@/types';
 import type { Card, Connection, Group } from '@/types';
 import {
@@ -172,16 +171,12 @@ export function analyzeModelHealth(
     if (card.category === Category.SYSTEMS_PLATFORMS) {
       const owners = ownerTeams(card.id, cards, connections.values());
       const consumers = consumerTeams(card.id, cards, connections.values());
-      const external =
-        card.metadata.ownershipScope === SystemOwnership.EXTERNAL;
 
       if (owners.length === 0) {
         findings.push({
           id: `system-unowned:${card.id}`,
-          severity: external ? 'warning' : 'error',
-          message: external
-            ? `External system "${card.title}" has no accountable internal team.`
-            : `System "${card.title}" has no owning team.`,
+          severity: 'error',
+          message: `System "${card.title}" has no owning team.`,
           cardIds: [card.id],
           groupIds: [],
         });
@@ -207,7 +202,7 @@ export function analyzeModelHealth(
         findings.push({
           id: `system-high-fan-in:${card.id}`,
           severity: 'warning',
-          message: `System "${card.title}" is used by ${consumers.length} teams; review its criticality and support model.`,
+          message: `System "${card.title}" is used by ${consumers.length} teams; review its support model.`,
           cardIds: [card.id, ...consumers.map((team) => team.id)],
           groupIds: [],
         });

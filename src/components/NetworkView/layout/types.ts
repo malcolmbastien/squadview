@@ -50,6 +50,8 @@ export interface LayoutInput {
 export interface LayoutHandle {
   /** Restart the simulation after a drag (force layouts only). */
   resume?: () => void;
+  /** Freeze the simulation without discarding the graph. */
+  pause?: () => void;
   stop?: () => void;
   /** Register a callback fired whenever computed positions change. */
   onTick?: (listener: () => void) => void;

@@ -86,7 +86,7 @@ export function GraphToolbar({
       {connecting && (
         <span
           role="status"
-          className="ml-1 whitespace-nowrap rounded bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary dark:bg-primary/20"
+          className="ml-1 whitespace-nowrap rounded bg-primary/10 px-2 py-1 text-xs font-medium text-primary dark:bg-primary/20"
         >
           Shift-drag node → node to connect
         </span>

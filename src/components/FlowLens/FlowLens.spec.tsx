@@ -37,6 +37,8 @@ describe('FlowLens', () => {
     expect(screen.getAllByText('Serving Team').length).toBeGreaterThan(0);
     expect(screen.getByText(/flow checklist/i)).toBeTruthy();
     expect(screen.getByText(/1\/5 present/i)).toBeTruthy();
+    expect(screen.getAllByText('Source of Demand').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Market Demand').length).toBeGreaterThan(1);
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent ?? '');
     expect(headings.some((heading) => /flow from this demand/i.test(heading))).toBe(true);
     expect(screen.queryByText(/upstream/i)).toBeNull();
@@ -175,6 +177,7 @@ describe('FlowLens', () => {
     });
     render(<FlowLens />);
     expect(screen.getByText(/no downstream work yet/i)).toBeTruthy();
+    expect(screen.getAllByText('Lonely Demand').length).toBeGreaterThan(1);
   });
 
   it('treats systems as an optional stage and flags unowned dependencies', () => {
@@ -197,7 +200,7 @@ describe('FlowLens', () => {
       category: Category.SYSTEMS_PLATFORMS,
       type: CardType.SYSTEM,
       title: 'Delivery Platform',
-      metadata: { ownershipScope: 'EXTERNAL' },
+      metadata: { systemType: 'PLATFORM' },
     });
     useCardStore
       .getState()

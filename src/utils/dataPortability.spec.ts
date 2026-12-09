@@ -47,4 +47,17 @@ describe('dataPortability', () => {
     badLoop.connections[0].targetCardId = badLoop.connections[0].sourceCardId;
     expect(parseImport(JSON.stringify(badLoop)).success).toBe(false);
   });
+
+  it('rejects more than one connection between the same pair of cards', () => {
+    const valid = JSON.parse(exportData());
+    const duplicate = structuredClone(valid);
+    const first = duplicate.connections[0];
+    duplicate.connections.push({
+      ...first,
+      id: 'duplicate-pair',
+      sourceCardId: first.targetCardId,
+      targetCardId: first.sourceCardId,
+    });
+    expect(parseImport(JSON.stringify(duplicate)).success).toBe(false);
+  });
 });

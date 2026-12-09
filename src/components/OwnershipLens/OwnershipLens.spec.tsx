@@ -1,9 +1,14 @@
-import { describe, expect, it, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 
 import { useCardStore } from '@/stores/cardStore';
 import { useGroupStore } from '@/stores/groupStore';
-import { CardType, Category, ConnectionType, SystemType } from '@/types';
+import {
+  CardType,
+  Category,
+  ConnectionType,
+  SystemType,
+} from '@/types';
 
 import { OwnershipLens } from './OwnershipLens';
 
@@ -13,7 +18,7 @@ function addSystem(title: string, systemType: SystemType) {
     category: Category.SYSTEMS_PLATFORMS,
     type: CardType.SYSTEM,
     title,
-    metadata: { systemType, ownershipScope: 'INTERNAL' },
+    metadata: { systemType },
   });
 }
 
@@ -39,6 +44,13 @@ describe('OwnershipLens', () => {
       title: 'Web Team',
       metadata: {},
     });
+    const board = useCardStore.getState().addCard({
+      groupId: 'group-product',
+      category: Category.DELIVERY_BOARDS,
+      type: CardType.WORK,
+      title: 'Product Roadmap',
+      metadata: {},
+    });
     const platform = addSystem('Delivery Platform', SystemType.PLATFORM);
     const dataStore = addSystem('Customer Database', SystemType.DATA_STORE);
 
@@ -61,37 +73,74 @@ describe('OwnershipLens', () => {
     useCardStore
       .getState()
       .addConnection(
+        board.id,
+        platform.id,
+        'SOURCE_TO_TARGET',
+        ConnectionType.USES
+      );
+    useCardStore
+      .getState()
+      .addConnection(
         platform.id,
         dataStore.id,
         'SOURCE_TO_TARGET',
         ConnectionType.DEPENDS_ON
       );
 
-    return { owner, consumer, platform, dataStore };
+    return { owner, consumer, board, platform, dataStore };
   }
 
-  it('renders a bipartite map with teams, systems and ownership labels', () => {
+  function selectSystem(title: string) {
+    const aside = screen.getByRole('complementary');
+    fireEvent.click(
+      within(aside).getByRole('button', { name: new RegExp(title) })
+    );
+  }
+
+  it('shows the system list and a clear owner / used-by picture', () => {
     seed();
     render(<OwnershipLens />);
 
-    expect(screen.getByText('Platform Team')).toBeTruthy();
-    expect(screen.getAllByText('Delivery Platform').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Owner: Platform Team/)).toBeTruthy();
-    expect(screen.getByText('OWNS')).toBeTruthy();
-    expect(screen.getByText('USES')).toBeTruthy();
-  });
-
-  it('lists system-to-system dependencies with fan-in and fan-out context', () => {
-    seed();
-    render(<OwnershipLens />);
-
-    expect(screen.getByText('System dependencies')).toBeTruthy();
     expect(
-      screen.getByText(/fan-out 1 · Customer Database fan-in 1/)
+      screen.getByRole('heading', { name: 'System ownership' })
     ).toBeTruthy();
+    const aside = screen.getByRole('complementary');
+    expect(within(aside).getByText('Delivery Platform')).toBeTruthy();
+    expect(within(aside).getByText('Customer Database')).toBeTruthy();
+
+    selectSystem('Delivery Platform');
+
+    expect(
+      screen.getByRole('heading', { name: 'Delivery Platform' })
+    ).toBeTruthy();
+    expect(screen.getByText('Owner')).toBeTruthy();
+    expect(screen.getByText('Used by')).toBeTruthy();
+    expect(screen.getAllByText('Platform Team').length).toBeGreaterThan(0);
+    expect(screen.getByText('Web Team')).toBeTruthy();
   });
 
-  it('filters systems by type', () => {
+  it('shows what the system supports separately from who owns it', () => {
+    seed();
+    render(<OwnershipLens />);
+
+    selectSystem('Delivery Platform');
+
+    expect(screen.getByText('What it supports')).toBeTruthy();
+    expect(screen.getByText('Product Roadmap')).toBeTruthy();
+    expect(screen.getByText(/Delivery Boards · uses/i)).toBeTruthy();
+  });
+
+  it('shows system dependencies', () => {
+    seed();
+    render(<OwnershipLens />);
+
+    selectSystem('Delivery Platform');
+
+    expect(screen.getByText('Depends on')).toBeTruthy();
+    expect(screen.getAllByText('Customer Database').length).toBeGreaterThan(0);
+  });
+
+  it('filters the system list by type', () => {
     seed();
     render(<OwnershipLens />);
 
@@ -99,18 +148,55 @@ describe('OwnershipLens', () => {
       target: { value: SystemType.DATA_STORE },
     });
 
-    expect(screen.getAllByText('Customer Database').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Delivery Platform')).toBeNull();
+    const aside = screen.getByRole('complementary');
+    expect(within(aside).getByText('Customer Database')).toBeTruthy();
+    expect(within(aside).queryByText('Delivery Platform')).toBeNull();
   });
 
-  it('reports each system without an owner', () => {
+  it('filters to unowned systems and explains the gap', () => {
     seed();
     render(<OwnershipLens />);
 
-    expect(screen.getByText('Ownership gaps')).toBeTruthy();
-    expect(screen.getAllByText('Customer Database').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Ownership filter'), {
+      target: { value: 'unowned' },
+    });
+
+    const aside = screen.getByRole('complementary');
+    expect(within(aside).getByText('Customer Database')).toBeTruthy();
+    expect(within(aside).queryByText('Delivery Platform')).toBeNull();
     expect(
-      screen.getAllByRole('button', { name: 'Edit' }).length
-    ).toBeGreaterThan(0);
+      screen.getByText(/no accountable owner/i)
+    ).toBeTruthy();
+  });
+
+  it('exposes edit and graph actions for the selected system', () => {
+    const onEditCard = vi.fn();
+    const onShowInGraph = vi.fn();
+    seed();
+    render(
+      <OwnershipLens
+        onEditCard={onEditCard}
+        onShowInGraph={onShowInGraph}
+      />
+    );
+
+    selectSystem('Delivery Platform');
+    fireEvent.click(screen.getByText('Edit system'));
+    expect(onEditCard).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Delivery Platform' })
+    );
+
+    fireEvent.click(screen.getByText('Open in Graph'));
+    expect(onShowInGraph).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Delivery Platform' })
+    );
+  });
+
+  it('shows an empty state when there are no systems', () => {
+    render(<OwnershipLens />);
+
+    expect(
+      screen.getByText(/Add a system to see who owns it/i)
+    ).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CardType, Category, ConnectionDirection, ConnectionType, Frequency, SystemOwnership } from '@/types';
+import { CardType, Category, ConnectionDirection, ConnectionType, Frequency } from '@/types';
 import type { Card, Connection, Group } from '@/types';
 
 import { analyzeModelHealth } from './modelHealth';
@@ -239,30 +239,14 @@ describe('analyzeModelHealth', () => {
     ]);
   });
 
-  it('flags internal systems without an owner', () => {
-    const system = makeCard('system', CardType.SYSTEM, {
-      metadata: { ownershipScope: SystemOwnership.INTERNAL },
-    });
+  it('flags systems without an owner', () => {
+    const system = makeCard('system', CardType.SYSTEM);
 
     const findings = analyze([system]);
     expect(findings).toContainEqual(
       expect.objectContaining({
         id: 'system-unowned:system',
         severity: 'error',
-      })
-    );
-  });
-
-  it('warns when an external system has no accountable team', () => {
-    const system = makeCard('system', CardType.SYSTEM, {
-      metadata: { ownershipScope: SystemOwnership.EXTERNAL },
-    });
-
-    const findings = analyze([system]);
-    expect(findings).toContainEqual(
-      expect.objectContaining({
-        id: 'system-unowned:system',
-        severity: 'warning',
       })
     );
   });

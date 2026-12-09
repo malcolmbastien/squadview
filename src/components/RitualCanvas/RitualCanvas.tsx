@@ -64,7 +64,7 @@ const CONNECTION_GROUPS: Array<{ category: Category; label: string }> = [
 ];
 
 const textareaClass =
-  'min-h-24 w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+  'min-h-24 w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-500 focus:border-primary focus:ring-2 focus:ring-primary/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 
 function SectionLabel({
   icon,
@@ -77,12 +77,12 @@ function SectionLabel({
 }) {
   const content = (
     <>
-      <span className="material-icons text-sm text-slate-400">{icon}</span>
+      <span className="material-icons text-sm text-slate-500">{icon}</span>
       {label}
     </>
   );
   const className =
-    'mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
+    'mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400';
 
   return htmlFor ? (
     <label htmlFor={htmlFor} className={className}>
@@ -102,11 +102,11 @@ function ConnectedObjects({ cards }: { cards: Card[] }) {
 
   return (
     <section className="border-t border-slate-200 px-5 py-4 dark:border-slate-700">
-      <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
         Connected objects
       </h3>
       {groups.length === 0 ? (
-        <p className="text-xs italic text-slate-400 dark:text-slate-500">
+        <p className="text-xs italic text-slate-500 dark:text-slate-500">
           No connected teams, boards, work items or demands yet.
         </p>
       ) : (
@@ -115,10 +115,10 @@ function ConnectedObjects({ cards }: { cards: Card[] }) {
             const display = CATEGORY_DISPLAY_COLORS[group.category];
             return (
               <div key={group.category}>
-                <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-500">
                   <span
                     className={`material-icons text-sm ${
-                      display?.icon ?? 'text-slate-400'
+                      display?.icon ?? 'text-slate-500'
                     }`}
                   >
                     {CATEGORY_ICONS[group.category]}
@@ -129,7 +129,7 @@ function ConnectedObjects({ cards }: { cards: Card[] }) {
                   {group.cards.map((card) => (
                     <span
                       key={card.id}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-200"
+                      className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-200"
                     >
                       {card.title}
                     </span>
@@ -181,7 +181,7 @@ export function RitualCanvas({
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             <span className="material-icons text-sm text-primary">
               event_note
             </span>
@@ -268,7 +268,7 @@ export function RitualCanvas({
                   className={`whitespace-pre-line text-sm leading-relaxed ${
                     value
                       ? 'text-slate-700 dark:text-slate-200'
-                      : 'italic text-slate-400 dark:text-slate-500'
+                      : 'italic text-slate-500 dark:text-slate-500'
                   }`}
                 >
                   {value || 'Not captured yet'}

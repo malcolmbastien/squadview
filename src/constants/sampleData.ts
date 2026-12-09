@@ -26,7 +26,7 @@ export const SAMPLE_DATA: SampleData = {
       type: CardType.TEAM,
       title: "C-Suite Leadership",
       description: "Strategic decision makers",
-      metadata: { members: ["CEO", "CFO", "CTO"], teamType: "ENABLING" },
+      metadata: { members: ["CEO", "CFO", "CTO"] },
     },
     {
       groupId: "group-executive",
@@ -48,7 +48,7 @@ export const SAMPLE_DATA: SampleData = {
       category: Category.SOURCES_OF_DEMAND,
       type: CardType.DEMAND,
       title: "Market Trends",
-      metadata: { demandType: "MARKET", originGroupId: "group-executive" },
+      metadata: { demandType: "MARKET" },
     },
 
     // --- SALES & MARKETING ---
@@ -81,14 +81,14 @@ export const SAMPLE_DATA: SampleData = {
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "Web Team",
-      metadata: { teamType: "STREAM_ALIGNED", members: ["Frontend Engineers"] },
+      metadata: { members: ["Frontend Engineers"] },
     },
     {
       groupId: "group-be",
       category: Category.TEAMS_UNITS,
       type: CardType.TEAM,
       title: "API Platform Team",
-      metadata: { teamType: "PLATFORM", members: ["Backend Engineers"] },
+      metadata: { members: ["Backend Engineers"] },
     },
     {
       groupId: "group-be",
@@ -98,12 +98,6 @@ export const SAMPLE_DATA: SampleData = {
       description: "Shared deployment and runtime platform",
       metadata: {
         systemType: "PLATFORM",
-        lifecycle: "ACTIVE",
-        criticality: "HIGH",
-        ownershipScope: "INTERNAL",
-        vendor: "Internal",
-        systemBoundary:
-          "CI/CD, deployment pipeline, runtime hosting and observability for product teams.",
       },
     },
     {
@@ -114,12 +108,6 @@ export const SAMPLE_DATA: SampleData = {
       description: "Canonical customer profile and event store",
       metadata: {
         systemType: "DATA_STORE",
-        lifecycle: "ACTIVE",
-        criticality: "HIGH",
-        ownershipScope: "INTERNAL",
-        vendor: "Internal",
-        systemBoundary:
-          "Customer profile, consent and interaction events shared across product and sales.",
       },
     },
     {
@@ -130,12 +118,6 @@ export const SAMPLE_DATA: SampleData = {
       description: "Authentication and authorization for customer-facing apps",
       metadata: {
         systemType: "APPLICATION",
-        lifecycle: "ACTIVE",
-        criticality: "HIGH",
-        ownershipScope: "INTERNAL",
-        vendor: "Internal",
-        systemBoundary:
-          "Login, session management, SSO and access tokens used by product teams.",
       },
     },
     {
@@ -146,12 +128,6 @@ export const SAMPLE_DATA: SampleData = {
       description: "Commercial CRM used by sales and account teams",
       metadata: {
         systemType: "EXTERNAL_SERVICE",
-        lifecycle: "ACTIVE",
-        criticality: "HIGH",
-        ownershipScope: "EXTERNAL",
-        vendor: "Salesforce",
-        systemBoundary:
-          "Pipeline, account and opportunity data managed by the vendor.",
       },
     },
     {
@@ -160,7 +136,6 @@ export const SAMPLE_DATA: SampleData = {
       type: CardType.TEAM,
       title: "Data & Insights Team",
       metadata: {
-        teamType: "PLATFORM",
         members: ["Analytics Engineers", "Data Analysts"],
       },
     },
@@ -172,12 +147,6 @@ export const SAMPLE_DATA: SampleData = {
       description: "Shared reporting and metrics warehouse",
       metadata: {
         systemType: "DATA_STORE",
-        lifecycle: "ACTIVE",
-        criticality: "MEDIUM",
-        ownershipScope: "INTERNAL",
-        vendor: "Internal",
-        systemBoundary:
-          "Curated reporting models and historical metrics for leadership and operations.",
       },
     },
     {
@@ -238,15 +207,14 @@ export const SAMPLE_DATA: SampleData = {
     { sourceTitle: "API Platform Team", targetTitle: "Engineering All-Hands", direction: "BIDIRECTIONAL", type: ConnectionType.HOSTS, description: "Participates" },
     { sourceTitle: "API Platform Team", targetTitle: "Delivery Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.OWNS, description: "Owns the platform" },
     { sourceTitle: "Web Team", targetTitle: "Delivery Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Deploys frontend services" },
-    { sourceTitle: "API Platform Team", targetTitle: "Delivery Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Operates the platform" },
     { sourceTitle: "API Platform Team", targetTitle: "Customer Data Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.OWNS, description: "Owns the customer data platform" },
     { sourceTitle: "API Platform Team", targetTitle: "Identity Service", direction: "SOURCE_TO_TARGET", type: ConnectionType.OWNS, description: "Owns identity and access" },
     { sourceTitle: "Sales Ops Team", targetTitle: "CRM Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.OWNS, description: "Accountable for the vendor relationship" },
+    { sourceTitle: "C-Suite Leadership", targetTitle: "CRM Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Reviews pipeline health" },
     { sourceTitle: "Data & Insights Team", targetTitle: "Analytics Warehouse", direction: "SOURCE_TO_TARGET", type: ConnectionType.OWNS, description: "Owns reporting models" },
     { sourceTitle: "Web Team", targetTitle: "Customer Data Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Reads customer profiles" },
     { sourceTitle: "Sales Ops Team", targetTitle: "Customer Data Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Syncs account and contact data" },
     { sourceTitle: "Web Team", targetTitle: "Identity Service", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Authenticates customer sessions" },
-    { sourceTitle: "Sales Ops Team", targetTitle: "CRM Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Runs the sales pipeline" },
     { sourceTitle: "C-Suite Leadership", targetTitle: "Analytics Warehouse", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Reviews portfolio metrics" },
     { sourceTitle: "Sales Ops Team", targetTitle: "Analytics Warehouse", direction: "SOURCE_TO_TARGET", type: ConnectionType.USES, description: "Builds operational reporting" },
     { sourceTitle: "Customer Data Platform", targetTitle: "Delivery Platform", direction: "SOURCE_TO_TARGET", type: ConnectionType.DEPENDS_ON, description: "Runs on the shared platform" },

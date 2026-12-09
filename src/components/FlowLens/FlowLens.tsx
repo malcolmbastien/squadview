@@ -82,7 +82,7 @@ function StepCard({
     <div className="relative pl-8">
       {/* Connector and relationship label */}
       <div className="absolute left-3 top-0 h-full w-px bg-slate-200 dark:bg-slate-600" />
-      <span className="absolute -top-2 left-0 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-white">
+      <span className="absolute -top-2 left-0 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white">
         {index + 1}
       </span>
 
@@ -91,11 +91,11 @@ function StepCard({
           <span className={`material-symbols-outlined text-lg ${config.icon}`}>
             {CATEGORY_ICONS[step.card.category]}
           </span>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             {CATEGORY_LABELS_SINGULAR[step.card.category]}
           </span>
           {typeLabel && (
-            <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold capitalize text-slate-500 dark:bg-slate-700 dark:text-slate-300">
+            <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-slate-500 dark:bg-slate-700 dark:text-slate-300">
               {typeLabel}
             </span>
           )}
@@ -104,7 +104,7 @@ function StepCard({
           {step.card.title}
         </p>
         {detail && (
-          <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
             {detail}
           </p>
         )}
@@ -114,19 +114,19 @@ function StepCard({
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={() => onInspectCard?.(step.card)}
-            className="rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-primary hover:text-primary dark:border-slate-600 dark:text-slate-300"
+            className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 hover:border-primary hover:text-primary dark:border-slate-600 dark:text-slate-300"
           >
             Inspect in Modeller
           </button>
           <button
             onClick={() => onShowInGraph?.(step.card)}
-            className="rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-primary hover:text-primary dark:border-slate-600 dark:text-slate-300"
+            className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-600 hover:border-primary hover:text-primary dark:border-slate-600 dark:text-slate-300"
           >
             Show in Graph
           </button>
           <button
             onClick={() => onEditCard?.(step.card)}
-            className="rounded px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-primary"
+            className="rounded px-2 py-1 text-xs font-semibold text-slate-500 hover:text-primary"
           >
             Edit
           </button>
@@ -169,7 +169,7 @@ function EmptyFlowState({
             {onShowInGraph && (
               <button
                 onClick={() => onShowInGraph(card)}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-primary hover:text-primary dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-primary hover:text-primary dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
               >
                 Show in Graph
               </button>
@@ -512,7 +512,7 @@ export function FlowLens({
           <div className="min-w-0 flex-1">
             <label
               htmlFor="flow-demand-select"
-              className="text-[11px] font-bold uppercase tracking-wider text-slate-400"
+              className="text-xs font-bold uppercase tracking-wider text-slate-500"
             >
               Source of demand to trace
             </label>
@@ -531,26 +531,6 @@ export function FlowLens({
                   </option>
                 ))}
               </select>
-
-              {selected && (
-                <>
-                  <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-100 px-3 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                    <span className="material-icons text-sm text-slate-400">
-                      sell
-                    </span>
-                    {selected.metadata.demandType ?? "Source of demand"}
-                  </span>
-                  {selected.metadata.originGroupId &&
-                    groups.get(selected.metadata.originGroupId) && (
-                      <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-100 px-3 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                        <span className="material-icons text-sm text-slate-400">
-                          account_tree
-                        </span>
-                        Origin: {groups.get(selected.metadata.originGroupId)?.name}
-                      </span>
-                    )}
-                </>
-              )}
             </div>
           </div>
         </div>
@@ -575,7 +555,7 @@ export function FlowLens({
                 </p>
               </div>
               <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                   presentStages === flowStages.length
                     ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
                     : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
@@ -603,7 +583,7 @@ export function FlowLens({
                   >
                     <div className="flex items-center gap-2">
                       <span
-                        className={`material-symbols-outlined text-lg ${display?.icon ?? "text-slate-400"}`}
+                        className={`material-symbols-outlined text-lg ${display?.icon ?? "text-slate-500"}`}
                       >
                         {CATEGORY_ICONS[stage.category]}
                       </span>
@@ -611,11 +591,11 @@ export function FlowLens({
                         {stage.label}
                       </span>
                       <span
-                        className={`ml-auto text-[10px] font-bold uppercase tracking-wider ${
+                        className={`ml-auto text-[11px] font-bold uppercase tracking-wider ${
                           present
                             ? "text-emerald-600 dark:text-emerald-400"
                             : optional
-                              ? "text-slate-400 dark:text-slate-500"
+                              ? "text-slate-500 dark:text-slate-500"
                               : "text-amber-600 dark:text-amber-400"
                         }`}
                       >
@@ -631,20 +611,20 @@ export function FlowLens({
                         {stage.cards.map((card) => (
                           <span
                             key={card.id}
-                            className="rounded-md border border-emerald-200 bg-white/70 px-2 py-0.5 text-[10px] font-medium text-emerald-800 dark:border-emerald-800 dark:bg-slate-900/40 dark:text-emerald-300"
+                            className="rounded-md border border-emerald-200 bg-white/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-800 dark:bg-slate-900/40 dark:text-emerald-300"
                           >
                             {card.title}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                         {stage.hint}
                       </p>
                     )}
                     <button
                       onClick={() => beginAdd(stage.category)}
-                      className="mt-2 rounded border border-amber-300 bg-white/70 px-2 py-1 text-[10px] font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900/40 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                      className="mt-2 rounded border border-amber-300 bg-white/70 px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900/40 dark:text-amber-300 dark:hover:bg-amber-900/30"
                     >
                       {present
                         ? `Add another ${stage.label.toLowerCase()}`
@@ -663,13 +643,13 @@ export function FlowLens({
                   </p>
                   <button
                     onClick={() => setAddingCategory(null)}
-                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
                   >
                     Cancel
                   </button>
                 </div>
                 <div className="mt-2 flex flex-wrap items-end gap-2">
-                  <label className="flex min-w-[180px] flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <label className="flex min-w-[180px] flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Connect from
                     <select
                       aria-label={`Connect ${addingStage.label} from`}
@@ -687,7 +667,7 @@ export function FlowLens({
                 </div>
 
                 <div className="mt-2 flex flex-wrap items-end gap-2">
-                  <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Existing {addingStage.label}
                     <select
                       aria-label={`Existing ${addingStage.label}`}
@@ -706,14 +686,14 @@ export function FlowLens({
                   <button
                     onClick={connectExisting}
                     disabled={!targetCardId}
-                    className="h-9 rounded-lg bg-primary px-3 text-[11px] font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="h-9 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Connect
                   </button>
                 </div>
 
                 <div className="mt-3 border-t border-primary/20 pt-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Or create a new {addingStage.label.toLowerCase()}
                   </p>
                   <div className="mt-1 flex flex-wrap items-end gap-2">
@@ -741,7 +721,7 @@ export function FlowLens({
                     <button
                       onClick={createAndConnect}
                       disabled={!newTitle.trim() || !newGroupId}
-                      className="h-9 rounded-lg bg-primary px-3 text-[11px] font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="h-9 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Create &amp; connect
                     </button>
@@ -762,7 +742,7 @@ export function FlowLens({
                     <button
                       key={system.id}
                       onClick={() => onEditCard?.(system)}
-                      className="rounded border border-amber-300 bg-white/70 px-2 py-1 text-[11px] font-semibold hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900/40 dark:hover:bg-amber-900/30"
+                      className="rounded border border-amber-300 bg-white/70 px-2 py-1 text-xs font-semibold hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900/40 dark:hover:bg-amber-900/30"
                     >
                       Edit {system.title}
                     </button>
@@ -778,16 +758,19 @@ export function FlowLens({
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Flow from this demand
                 </h2>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-slate-500">
                   A source of demand is the start of the model. Teams, rituals, boards and
                   work items reached from it appear in order.
                 </p>
               </div>
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
-                {downstream.length}
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
+                {downstream.length + (selected ? 1 : 0)}
               </span>
             </div>
-            {downstream.length === 0 ? (
+            <div className="flex flex-col gap-5">
+              {selected && renderSteps([{ card: selected, depth: 0 }, ...downstream])}
+            </div>
+            {downstream.length === 0 && (
               <EmptyFlowState
                 icon="call_made"
                 title="No downstream work yet"
@@ -796,8 +779,6 @@ export function FlowLens({
                 tone="amber"
                 onShowInGraph={onShowInGraph}
               />
-            ) : (
-              <div className="flex flex-col gap-5">{renderSteps(downstream)}</div>
             )}
           </section>
         </>

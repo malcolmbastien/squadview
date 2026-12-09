@@ -1,492 +1,581 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useCardStore } from '@/stores/cardStore';
 import { useGroupStore } from '@/stores/groupStore';
 import {
-  Category,
-  ConnectionType,
-  SystemOwnership,
   SystemType,
   type Card,
+  type Group,
 } from '@/types';
-import { CATEGORY_COLORS } from '@/constants';
+import {
+  CATEGORY_ICONS,
+  CATEGORY_LABELS,
+} from '@/constants';
+import {
+  buildOwnershipInsights,
+  type SystemInsight,
+} from '@/utils/ownershipInsights';
+import {
+  buildSystemRelationships,
+  type RelatedCard,
+} from '@/utils/systemRelationships';
 
-const NODE_WIDTH = 168;
-const NODE_HEIGHT = 34;
-const ROW_HEIGHT = 54;
-const PADDING = 24;
-const GAP = 220;
-const WIDTH = NODE_WIDTH * 2 + GAP + PADDING * 2;
+import { Pill } from './ownershipUi';
+import { severityClasses } from './ownershipStyles';
 
 interface OwnershipLensProps {
   onEditCard?: (card: Card) => void;
+  onShowInGraph?: (card: Card) => void;
 }
 
-interface SystemSummary {
-  system: Card;
-  owners: Card[];
-  consumers: Card[];
-  fanIn: number;
-  fanOut: number;
+type OwnershipFilter = 'all' | 'owned' | 'unowned';
+
+function groupOptions(groups: Group[]) {
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  const byParent = new Map<string | undefined, Group[]>();
+  groups.forEach((group) => {
+    const parent =
+      group.parentId && byId.has(group.parentId) ? group.parentId : undefined;
+    const list = byParent.get(parent) ?? [];
+    list.push(group);
+    byParent.set(parent, list);
+  });
+  const result: Array<{ id: string; name: string; depth: number }> = [];
+  const visit = (parentId: string | undefined, depth: number) => {
+    const list = (byParent.get(parentId) ?? []).sort(
+      (a, b) => a.order - b.order || a.name.localeCompare(b.name)
+    );
+    list.forEach((group) => {
+      result.push({ id: group.id, name: group.name, depth });
+      visit(group.id, depth + 1);
+    });
+  };
+  visit(undefined, 0);
+  return result;
 }
 
-export function OwnershipLens({ onEditCard }: OwnershipLensProps) {
+const SYSTEM_TYPE_ICONS: Record<SystemType, string> = {
+  PLATFORM: 'dns',
+  APPLICATION: 'apps',
+  DATA_STORE: 'storage',
+  EXTERNAL_SERVICE: 'cloud',
+  TOOL: 'build',
+};
+
+function systemIcon(systemType: SystemType | undefined): string {
+  return systemType ? SYSTEM_TYPE_ICONS[systemType] ?? 'dns' : 'dns';
+}
+
+function SystemRow({
+  insight,
+  selected,
+  onSelect,
+}: {
+  insight: SystemInsight;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const metadata = insight.system.metadata;
+  const unowned = insight.owners.length === 0;
+  return (
+    <button
+      onClick={onSelect}
+      className={`w-full border-l-2 px-4 py-2.5 text-left transition-colors ${
+        selected
+          ? 'border-primary bg-sky-50 dark:bg-sky-950/30'
+          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-700/40'
+      }`}
+    >
+      <div className="flex items-start gap-2.5">
+        <span
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300"
+          title={metadata.systemType?.replace(/_/g, ' ') ?? 'System'}
+        >
+          <span className="material-icons text-base">
+            {systemIcon(metadata.systemType)}
+          </span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+              {insight.system.title}
+            </span>
+            {unowned && (
+              <Pill
+                className={severityClasses('warning')}
+                title="No accountable team"
+              >
+                Unowned
+              </Pill>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+            <span>
+              {insight.owners.length > 0
+                ? insight.owners.map((owner) => owner.title).join(', ')
+                : 'No owner'}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              {insight.consumerCount} user
+              {insight.consumerCount === 1 ? '' : 's'}
+            </span>
+          </div>
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function RelatedCardRow({
+  related,
+  onEditCard,
+}: {
+  related: RelatedCard;
+  onEditCard?: (card: Card) => void;
+}) {
+  return (
+    <button
+      onClick={() => onEditCard?.(related.card)}
+      className="flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left hover:border-primary dark:border-slate-600 dark:bg-slate-900"
+      title={`${related.card.title} — ${related.label}`}
+    >
+      <span className="material-icons text-base text-slate-500">
+        {CATEGORY_ICONS[related.card.category] ?? 'link'}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
+          {related.card.title}
+        </span>
+        <span className="block text-[10px] text-slate-500">
+          {CATEGORY_LABELS[related.card.category] ?? related.card.category} ·{" "}
+          {related.label}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+export function OwnershipLens({
+  onEditCard,
+  onShowInGraph,
+}: OwnershipLensProps) {
   const cards = useCardStore((state) => state.cards);
   const connections = useCardStore((state) => state.connections);
   const groups = useGroupStore((state) => state.groups);
+
+  const [search, setSearch] = useState('');
+  const [groupId, setGroupId] = useState('');
   const [systemType, setSystemType] = useState('');
-  const [scope, setScope] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [ownership, setOwnership] = useState<OwnershipFilter>('all');
+  const [selectedSystemId, setSelectedSystemId] = useState<string | null>(null);
 
-  const groupNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    groups.forEach((group) => map.set(group.id, group.name));
-    return map;
-  }, [groups]);
-
-  const teams = useMemo(
-    () =>
-      Array.from(cards.values())
-        .filter((card) => card.category === Category.TEAMS_UNITS)
-        .sort((a, b) => {
-          const groupA = groupNameById.get(a.groupId) ?? '';
-          const groupB = groupNameById.get(b.groupId) ?? '';
-          return groupA.localeCompare(groupB) || a.title.localeCompare(b.title);
-        }),
-    [cards, groupNameById]
+  const groupList = useMemo(() => Array.from(groups.values()), [groups]);
+  const model = useMemo(
+    () => buildOwnershipInsights(cards, connections.values(), groupList),
+    [cards, connections, groupList]
+  );
+  const options = useMemo(() => groupOptions(groupList), [groupList]);
+  const parentById = useMemo(
+    () => new Map(groupList.map((group) => [group.id, group.parentId])),
+    [groupList]
   );
 
-  const systems = useMemo(
-    () =>
-      Array.from(cards.values())
-        .filter((card) => card.category === Category.SYSTEMS_PLATFORMS)
-        .filter(
-          (card) =>
-            (!systemType || card.metadata.systemType === systemType) &&
-            (!scope || card.metadata.ownershipScope === scope)
-        )
-        .sort((a, b) => a.title.localeCompare(b.title)),
-    [cards, scope, systemType]
+  const inGroup = useCallback(
+    (systemGroupId: string | undefined, filterGroupId: string) => {
+      let current = systemGroupId;
+      while (current) {
+        if (current === filterGroupId) return true;
+        current = parentById.get(current);
+      }
+      return false;
+    },
+    [parentById]
   );
 
-  const summaries = useMemo<SystemSummary[]>(() => {
-    const connectionList = connections.values();
-    const allDependencies = Array.from(connectionList).filter(
-      (connection) => connection.type === ConnectionType.DEPENDS_ON
-    );
-
-    return systems.map((system) => {
-      const owners: Card[] = [];
-      const consumers: Card[] = [];
-      for (const connection of connections.values()) {
-        if (
-          connection.type !== ConnectionType.OWNS &&
-          connection.type !== ConnectionType.USES
-        ) {
-          continue;
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return model.systems
+      .filter((insight) => {
+        const metadata = insight.system.metadata;
+        if (groupId && !inGroup(insight.system.groupId, groupId)) return false;
+        if (systemType && metadata.systemType !== systemType) return false;
+        if (ownership === 'owned' && insight.owners.length === 0) return false;
+        if (ownership === 'unowned' && insight.owners.length > 0) return false;
+        if (query) {
+          const haystack = [
+            insight.system.title,
+            insight.groupPath,
+            metadata.systemType,
+            ...insight.owners.map((owner) => owner.title),
+            ...insight.consumers.map((consumer) => consumer.title),
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(query)) return false;
         }
-        const otherId =
-          connection.sourceCardId === system.id
-            ? connection.targetCardId
-            : connection.targetCardId === system.id
-              ? connection.sourceCardId
-              : undefined;
-        if (!otherId) continue;
-        const other = cards.get(otherId);
-        if (other?.category !== Category.TEAMS_UNITS) continue;
-        if (connection.type === ConnectionType.OWNS) owners.push(other);
-        else consumers.push(other);
-      }
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          a.groupPath.localeCompare(b.groupPath) ||
+          a.system.title.localeCompare(b.system.title)
+      );
+  }, [
+    groupId,
+    inGroup,
+    model.systems,
+    ownership,
+    search,
+    systemType,
+  ]);
 
-      const fanIn = allDependencies.filter(
-        (connection) => connection.targetCardId === system.id
-      ).length;
-      const fanOut = allDependencies.filter(
-        (connection) => connection.sourceCardId === system.id
-      ).length;
-
-      return { system, owners, consumers, fanIn, fanOut };
+  const grouped = useMemo(() => {
+    const map = new Map<string, SystemInsight[]>();
+    filtered.forEach((insight) => {
+      const list = map.get(insight.groupPath) ?? [];
+      list.push(insight);
+      map.set(insight.groupPath, list);
     });
-  }, [cards, connections, systems]);
-
-  const dependencies = useMemo(() => {
-    const systemIds = new Set(systems.map((system) => system.id));
-    return Array.from(connections.values())
-      .filter(
-        (connection) =>
-          connection.type === ConnectionType.DEPENDS_ON &&
-          systemIds.has(connection.sourceCardId) &&
-          systemIds.has(connection.targetCardId)
-      )
-      .map((connection) => ({
-        id: connection.id,
-        source: cards.get(connection.sourceCardId),
-        target: cards.get(connection.targetCardId),
+    return Array.from(map.entries())
+      .map(([path, list]) => ({
+        path,
+        systems: [...list].sort((a, b) =>
+          a.system.title.localeCompare(b.system.title)
+        ),
       }))
-      .filter(
-        (dependency): dependency is { id: string; source: Card; target: Card } =>
-          !!dependency.source && !!dependency.target
-      )
-      .sort((a, b) => a.source.title.localeCompare(b.source.title));
-  }, [cards, connections, systems]);
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }, [filtered]);
 
-  const ownershipEdges = useMemo(() => {
-    const edges: Array<{
-      id: string;
-      from: string;
-      to: string;
-      type: ConnectionType;
-    }> = [];
-    const systemIds = new Set(systems.map((system) => system.id));
-    for (const connection of connections.values()) {
-      if (
-        connection.type !== ConnectionType.OWNS &&
-        connection.type !== ConnectionType.USES
-      ) {
-        continue;
-      }
-      const sourceIsSystem = systemIds.has(connection.sourceCardId);
-      const targetIsSystem = systemIds.has(connection.targetCardId);
-      if (sourceIsSystem === targetIsSystem) continue;
-      edges.push({
-        id: connection.id,
-        from: sourceIsSystem
-          ? connection.targetCardId
-          : connection.sourceCardId,
-        to: sourceIsSystem ? connection.sourceCardId : connection.targetCardId,
-        type: connection.type,
-      });
-    }
-    return edges;
-  }, [connections, systems]);
+  const selected =
+    filtered.find((insight) => insight.system.id === selectedSystemId) ??
+    filtered[0];
+  const relationships = selected
+    ? buildSystemRelationships(selected.system.id, cards, connections.values())
+    : undefined;
 
-  const rows = Math.max(teams.length, systems.length);
-  const height = PADDING * 2 + Math.max(rows, 1) * ROW_HEIGHT;
-  const systemTop = PADDING + Math.max(0, (teams.length - systems.length) * ROW_HEIGHT) / 2;
-
-  const position = (
-    index: number,
-    x: number,
-    top: number
-  ): { x: number; y: number } => ({
-    x,
-    y: top + index * ROW_HEIGHT + (ROW_HEIGHT - NODE_HEIGHT) / 2,
-  });
-
-  const teamPositions = new Map(
-    teams.map((team, index) => [
-      team.id,
-      position(index, PADDING, PADDING),
-    ])
-  );
-  const systemPositions = new Map(
-    systems.map((system, index) => [
-      system.id,
-      position(index, WIDTH - PADDING - NODE_WIDTH, systemTop),
-    ])
-  );
-
-  const isDimmed = (id: string) => selectedId !== null && selectedId !== id;
-  const edgeTouchesSelection = (from: string, to: string) =>
-    !selectedId || selectedId === from || selectedId === to;
+  const ownedCount = model.systems.filter(
+    (insight) => insight.owners.length > 0
+  ).length;
+  const unownedCount = model.systems.length - ownedCount;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-slate-50 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-6 py-3 dark:border-slate-700 dark:bg-slate-800">
-        <div>
+    <div className="flex h-full overflow-hidden bg-slate-50 dark:bg-slate-900">
+      <aside className="flex w-[310px] shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+        <div className="border-b border-slate-200 p-4 dark:border-slate-700">
           <h1 className="text-lg font-black text-slate-900 dark:text-white">
-            Ownership
+            System ownership
           </h1>
-          <p className="text-xs text-slate-500">
-            Teams on the left, systems on the right. Solid lines are ownership,
-            dashed lines are usage.
+
+          <input
+            aria-label="Search systems"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search systems..."
+            className="mt-3 h-8 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+          />
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <select
+              aria-label="Org group filter"
+              value={groupId}
+              onChange={(event) => setGroupId(event.target.value)}
+              className="h-8 min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+            >
+              <option value="">All groups</option>
+              {options.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {`${'— '.repeat(group.depth)}${group.name}`}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="System type filter"
+              value={systemType}
+              onChange={(event) => setSystemType(event.target.value)}
+              className="h-8 min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+            >
+              <option value="">All types</option>
+              {Object.values(SystemType).map((type) => (
+                <option key={type} value={type}>
+                  {type.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Ownership filter"
+              value={ownership}
+              onChange={(event) =>
+                setOwnership(event.target.value as OwnershipFilter)
+              }
+              className="h-8 min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+            >
+              <option value="all">All systems</option>
+              <option value="owned">Owned</option>
+              <option value="unowned">Unowned</option>
+            </select>
+          </div>
+
+          <p className="mt-3 text-[11px] text-slate-500">
+            {model.systems.length} systems · {ownedCount} owned ·{" "}
+            {unownedCount} unowned
           </p>
         </div>
-        <select
-          aria-label="System type filter"
-          value={systemType}
-          onChange={(event) => setSystemType(event.target.value)}
-          className="ml-auto h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-        >
-          <option value="">All system types</option>
-          {Object.values(SystemType).map((value) => (
-            <option key={value} value={value}>
-              {value.replace(/_/g, ' ')}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Ownership scope filter"
-          value={scope}
-          onChange={(event) => setScope(event.target.value)}
-          className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-        >
-          <option value="">Internal and external</option>
-          {Object.values(SystemOwnership).map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-      </div>
 
-      <div className="flex flex-1 gap-4 overflow-auto p-4">
-        <section
-          aria-label="Team and system ownership map"
-          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800"
-        >
-          {teams.length === 0 || systems.length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">
-              Add at least one team and one system to see the ownership map.
+        <div className="flex-1 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <p className="p-4 text-xs text-slate-500">
+              No systems match these filters.
             </p>
           ) : (
-            <svg
-              role="img"
-              aria-label="Bipartite ownership map"
-              viewBox={`0 0 ${WIDTH} ${height}`}
-              className="h-auto w-full"
-            >
-              <text
-                x={PADDING}
-                y={PADDING - 8}
-                className="fill-slate-500 text-[11px] font-bold uppercase tracking-wider"
-              >
-                Teams
-              </text>
-              <text
-                x={WIDTH - PADDING}
-                y={PADDING - 8}
-                textAnchor="end"
-                className="fill-slate-500 text-[11px] font-bold uppercase tracking-wider"
-              >
-                Systems
-              </text>
-
-              {ownershipEdges.map((edge) => {
-                const from = teamPositions.get(edge.from);
-                const to = systemPositions.get(edge.to);
-                if (!from || !to) return null;
-                const ownership = edge.type === ConnectionType.OWNS;
-                return (
-                  <line
-                    key={edge.id}
-                    x1={from.x + NODE_WIDTH}
-                    y1={from.y + NODE_HEIGHT / 2}
-                    x2={to.x}
-                    y2={to.y + NODE_HEIGHT / 2}
-                    stroke={ownership ? '#059669' : '#0d9488'}
-                    strokeWidth={ownership ? 2.5 : 1.5}
-                    strokeDasharray={ownership ? undefined : '5 4'}
-                    opacity={edgeTouchesSelection(edge.from, edge.to) ? 0.9 : 0.15}
+            grouped.map((group) => (
+              <section key={group.path}>
+                <h2 className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50/90 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
+                  {group.path}
+                </h2>
+                {group.systems.map((insight) => (
+                  <SystemRow
+                    key={insight.system.id}
+                    insight={insight}
+                    selected={selected?.system.id === insight.system.id}
+                    onSelect={() => setSelectedSystemId(insight.system.id)}
                   />
-                );
-              })}
-
-              {teams.map((team) => {
-                const point = teamPositions.get(team.id)!;
-                return (
-                  <g
-                    key={team.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Team ${team.title}`}
-                    onClick={() => setSelectedId(team.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        setSelectedId(team.id);
-                      }
-                    }}
-                    opacity={isDimmed(team.id) ? 0.4 : 1}
-                    className="cursor-pointer"
-                  >
-                    <rect
-                      x={point.x}
-                      y={point.y}
-                      width={NODE_WIDTH}
-                      height={NODE_HEIGHT}
-                      rx={8}
-                      stroke={selectedId === team.id ? '#3b82f6' : '#cbd5e1'}
-                      strokeWidth={selectedId === team.id ? 2.5 : 1}
-                      className="fill-white dark:fill-slate-900"
-                    />
-                    <rect
-                      x={point.x}
-                      y={point.y}
-                      width={4}
-                      height={NODE_HEIGHT}
-                      rx={2}
-                      fill={CATEGORY_COLORS[Category.TEAMS_UNITS].primary}
-                    />
-                    <text
-                      x={point.x + 12}
-                      y={point.y + 14}
-                      className="fill-slate-800 text-[11px] font-semibold dark:fill-slate-100"
-                    >
-                      {team.title}
-                    </text>
-                    <text
-                      x={point.x + 12}
-                      y={point.y + 27}
-                      className="fill-slate-400 text-[9px]"
-                    >
-                      {groupNameById.get(team.groupId) ?? 'No group'}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {summaries.map((summary) => {
-                const point = systemPositions.get(summary.system.id)!;
-                const system = summary.system;
-                return (
-                  <g
-                    key={system.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`System ${system.title}`}
-                    onClick={() => setSelectedId(system.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        setSelectedId(system.id);
-                      }
-                    }}
-                    opacity={isDimmed(system.id) ? 0.4 : 1}
-                    className="cursor-pointer"
-                  >
-                    <rect
-                      x={point.x}
-                      y={point.y}
-                      width={NODE_WIDTH}
-                      height={NODE_HEIGHT}
-                      rx={8}
-                      stroke={
-                        selectedId === system.id
-                          ? '#3b82f6'
-                          : summary.owners.length === 0
-                            ? '#f59e0b'
-                            : '#cbd5e1'
-                      }
-                      strokeWidth={selectedId === system.id ? 2.5 : 1}
-                      className="fill-white dark:fill-slate-900"
-                    />
-                    <rect
-                      x={point.x + NODE_WIDTH - 4}
-                      y={point.y}
-                      width={4}
-                      height={NODE_HEIGHT}
-                      rx={2}
-                      fill={CATEGORY_COLORS[Category.SYSTEMS_PLATFORMS].primary}
-                    />
-                    <text
-                      x={point.x + 10}
-                      y={point.y + 14}
-                      className="fill-slate-800 text-[11px] font-semibold dark:fill-slate-100"
-                    >
-                      {system.title}
-                    </text>
-                    <text
-                      x={point.x + 10}
-                      y={point.y + 27}
-                      className="fill-slate-400 text-[9px]"
-                    >
-                      {summary.owners.length > 0
-                        ? `Owner: ${summary.owners.map((owner) => owner.title).join(', ')}`
-                        : 'Unowned'}
-                      {' · '}
-                      in {summary.fanIn} · out {summary.fanOut}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+                ))}
+              </section>
+            ))
           )}
+        </div>
+      </aside>
 
-          <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <span className="inline-block h-0.5 w-6 bg-emerald-600" />
-              OWNS
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="inline-block h-0.5 w-6 border-t-2 border-dashed border-teal-600" />
-              USES
-            </span>
-            <span className="ml-auto">
-              Solid green = accountability · dashed teal = consumption
-            </span>
-          </div>
-        </section>
-
-        <aside
-          aria-label="System dependencies"
-          className="w-80 shrink-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
-        >
-          <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            System dependencies
-          </h2>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            DEPENDS_ON links between systems. Fan-in counts systems that depend
-            on a system; fan-out counts systems it depends on.
-          </p>
-
-          {dependencies.length === 0 ? (
-            <p className="mt-4 rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-600">
-              No system-to-system dependencies yet. Link two systems with
-              DEPENDS_ON in the editor.
+      <main className="min-w-0 flex-1 overflow-y-auto p-6">
+        {!selected || !relationships ? (
+          <div className="flex h-full items-center justify-center">
+            <p className="text-sm text-slate-500">
+              Add a system to see who owns it and what it supports.
             </p>
-          ) : (
-            <ul className="mt-3 flex flex-col gap-2">
-              {dependencies.map((dependency) => (
-                <li
-                  key={dependency.id}
-                  className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700"
-                >
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">
-                    {dependency.source.title}
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-5xl flex-col gap-5">
+            <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-700">
+              <div className="min-w-0">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300">
+                    <span className="material-icons text-2xl">
+                      {systemIcon(selected.system.metadata.systemType)}
+                    </span>
                   </span>
-                  <span className="mx-1 text-slate-400">→</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">
-                    {dependency.target.title}
-                  </span>
-                  <span className="mt-1 block text-[10px] text-slate-500 dark:text-slate-400">
-                    {dependency.source.title} fan-out{' '}
-                    {summaries.find((summary) => summary.system.id === dependency.source.id)?.fanOut ?? 0}
-                    {' · '}
-                    {dependency.target.title} fan-in{' '}
-                    {summaries.find((summary) => summary.system.id === dependency.target.id)?.fanIn ?? 0}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <h3 className="mt-5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Ownership gaps
-          </h3>
-          <ul className="mt-2 flex flex-col gap-1 text-xs">
-            {summaries.filter((summary) => summary.owners.length === 0).length ===
-            0 ? (
-              <li className="text-slate-500">Every system has an owner.</li>
-            ) : (
-              summaries
-                .filter((summary) => summary.owners.length === 0)
-                .map((summary) => (
-                  <li
-                    key={summary.system.id}
-                    className="flex items-center justify-between gap-2 rounded border border-amber-200 bg-amber-50/60 px-2 py-1 text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300"
+                  <h2 className="text-2xl font-black text-slate-900 dark:text-white">
+                    {selected.system.title}
+                  </h2>
+                </div>
+                {selected.system.description && (
+                  <p className="mt-1 max-w-2xl text-xs text-slate-500">
+                    {selected.system.description}
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap gap-1">
+                  <Pill className="border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {selected.system.metadata.systemType?.replace(/_/g, ' ') ??
+                      'System'}
+                  </Pill>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {onEditCard && (
+                  <button
+                    onClick={() => onEditCard(selected.system)}
+                    className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary/90"
                   >
-                    <span className="truncate">{summary.system.title}</span>
-                    <button
-                      onClick={() => onEditCard?.(summary.system)}
-                      className="shrink-0 text-[10px] font-bold uppercase tracking-wider"
-                    >
-                      Edit
-                    </button>
-                  </li>
-                ))
+                    Edit system
+                  </button>
+                )}
+                {onShowInGraph && (
+                  <button
+                    onClick={() => onShowInGraph(selected.system)}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    Open in Graph
+                  </button>
+                )}
+              </div>
+            </header>
+
+            {selected.owners.length === 0 && (
+              <p className={`rounded-xl border px-3 py-2 text-xs ${severityClasses('warning')}`}>
+                This system has no accountable owner. Assign one team so it is
+                clear who is responsible.
+              </p>
             )}
-          </ul>
-        </aside>
-      </div>
+            {selected.owners.length > 1 && (
+              <p className={`rounded-xl border px-3 py-2 text-xs ${severityClasses('error')}`}>
+                This system has more than one owner. Choose one accountable team.
+              </p>
+            )}
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Owner
+                </h3>
+                <div className="mt-3 flex flex-col gap-2">
+                  {relationships.owners.length === 0 ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      No accountable team
+                    </p>
+                  ) : (
+                    relationships.owners.map((owner) => {
+                      const team = model.teams.find(
+                        (item) => item.team.id === owner.id
+                      );
+                      return (
+                        <button
+                          key={owner.id}
+                          onClick={() => onEditCard?.(owner)}
+                          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-left dark:border-emerald-800 dark:bg-emerald-950/20"
+                        >
+                          <span className="material-icons text-base text-emerald-600 dark:text-emerald-400">
+                            groups
+                          </span>
+                          <span>
+                            <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {owner.title}
+                            </span>
+                            <span className="block text-[10px] text-slate-500">
+                              {team?.groupPath ?? 'Team'}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Used by
+                </h3>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {relationships.consumers.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      No teams use this system yet.
+                    </p>
+                  ) : (
+                    relationships.consumers.map((consumer) => (
+                      <button
+                        key={consumer.id}
+                        onClick={() => onEditCard?.(consumer)}
+                        className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        {consumer.title}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </section>
+            </div>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                What it supports
+              </h3>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {relationships.supports.length === 0 &&
+                relationships.otherTeams.length === 0 &&
+                relationships.otherConnections.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    No boards, demands, or rituals are linked yet.
+                  </p>
+                ) : (
+                  <>
+                    {relationships.supports.map((related) => (
+                      <RelatedCardRow
+                        key={`${related.card.id}-${related.relation}`}
+                        related={related}
+                        onEditCard={onEditCard}
+                      />
+                    ))}
+                    {relationships.otherTeams.map((related) => (
+                      <RelatedCardRow
+                        key={`${related.card.id}-${related.relation}`}
+                        related={related}
+                        onEditCard={onEditCard}
+                      />
+                    ))}
+                    {relationships.otherConnections.map((related) => (
+                      <RelatedCardRow
+                        key={`${related.card.id}-${related.relation}`}
+                        related={related}
+                        onEditCard={onEditCard}
+                      />
+                    ))}
+                  </>
+                )}
+              </div>
+            </section>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Depends on
+                </h3>
+                <div className="mt-2 flex flex-col gap-1.5">
+                  {relationships.dependsOn.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      No system dependencies.
+                    </p>
+                  ) : (
+                    relationships.dependsOn.map((dependency) => (
+                      <button
+                        key={dependency.id}
+                        onClick={() => onEditCard?.(dependency)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:border-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        {dependency.title}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Required by
+                </h3>
+                <div className="mt-2 flex flex-col gap-1.5">
+                  {relationships.requiredBy.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      No systems depend on this one.
+                    </p>
+                  ) : (
+                    relationships.requiredBy.map((dependency) => (
+                      <button
+                        key={dependency.id}
+                        onClick={() => onEditCard?.(dependency)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:border-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        {dependency.title}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </section>
+            </div>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Details
+              </h3>
+              <dl className="mt-2 grid grid-cols-[90px_1fr] gap-x-3 gap-y-1.5 text-xs">
+                <dt className="text-slate-500">Org group</dt>
+                <dd className="text-slate-700 dark:text-slate-200">
+                  {selected.groupPath}
+                </dd>
+              </dl>
+            </section>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

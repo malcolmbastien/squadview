@@ -11,11 +11,7 @@ import {
   ConnectionType,
   DemandType,
   Frequency,
-  SystemCriticality,
-  SystemLifecycle,
-  SystemOwnership,
   SystemType,
-  TeamType,
 } from '@/types';
 import type { Card, Connection, Group } from '@/types';
 import { EXPORT_VERSION } from '@/utils/dataPortability';
@@ -117,7 +113,6 @@ const teamTopologiesCards: Card[] = [
     title: 'Checkout Stream Team',
     description: 'Owns the customer checkout experience end to end',
     metadata: {
-      teamType: TeamType.STREAM_ALIGNED,
       members: ['Alice', 'Ben', 'Carla'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -130,7 +125,6 @@ const teamTopologiesCards: Card[] = [
     title: 'Onboarding Stream Team',
     description: 'Owns activation and first-use journeys',
     metadata: {
-      teamType: TeamType.STREAM_ALIGNED,
       members: ['Dara', 'Eli', 'Farah'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -143,7 +137,6 @@ const teamTopologiesCards: Card[] = [
     title: 'Cloud Enablement Team',
     description: 'Coaches stream teams on cloud operating practices',
     metadata: {
-      teamType: TeamType.ENABLING,
       members: ['Gina', 'Hugo'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -156,7 +149,6 @@ const teamTopologiesCards: Card[] = [
     title: 'Core Platform Team',
     description: 'Provides deployment, identity and observability services',
     metadata: {
-      teamType: TeamType.PLATFORM,
       members: ['Iris', 'Jonas', 'Kim'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -169,7 +161,6 @@ const teamTopologiesCards: Card[] = [
     title: 'Payments Engine Team',
     description: 'Owns the payments ledger and settlement subsystem',
     metadata: {
-      teamType: TeamType.COMPLICATED_SUBSYSTEM,
       members: ['Liam', 'Mina'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -183,11 +174,6 @@ const teamTopologiesCards: Card[] = [
     description: 'Self-service deployment, identity and observability',
     metadata: {
       systemType: SystemType.PLATFORM,
-      lifecycle: SystemLifecycle.ACTIVE,
-      criticality: SystemCriticality.HIGH,
-      ownershipScope: SystemOwnership.INTERNAL,
-      vendor: 'Internal',
-      systemBoundary: 'Deployment pipeline, identity, observability and runtime hosting.',
     },
     ...TEMPLATE_TIMESTAMPS,
   },
@@ -366,7 +352,6 @@ const flightLevelsCards: Card[] = [
     title: 'Strategy Team',
     description: 'Owns portfolio-level decision making',
     metadata: {
-      teamType: TeamType.ENABLING,
       members: ['CEO', 'CFO', 'Head of Product'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -402,7 +387,6 @@ const flightLevelsCards: Card[] = [
     title: 'Program Coordination Team',
     description: 'Aligns initiatives across delivery teams',
     metadata: {
-      teamType: TeamType.ENABLING,
       members: ['Program Manager', 'Architects'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -428,7 +412,6 @@ const flightLevelsCards: Card[] = [
     title: 'Delivery Team',
     description: 'Builds and validates customer-facing changes',
     metadata: {
-      teamType: TeamType.STREAM_ALIGNED,
       members: ['Developer', 'Tester', 'Product Owner'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -578,7 +561,6 @@ const safeCards: Card[] = [
     title: 'Epic Owners',
     description: 'Stewards portfolio epics and funding decisions',
     metadata: {
-      teamType: TeamType.ENABLING,
       members: ['Product Management', 'Enterprise Architects'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -614,7 +596,6 @@ const safeCards: Card[] = [
     title: 'Agile Release Train',
     description: 'Organizes teams around a shared cadence and goal',
     metadata: {
-      teamType: TeamType.STREAM_ALIGNED,
       members: ['Release Train Engineer', 'Product Owner', 'System Architect'],
     },
     ...TEMPLATE_TIMESTAMPS,
@@ -650,7 +631,6 @@ const safeCards: Card[] = [
     title: 'Squad Alpha',
     description: 'Cross-functional team building customer features',
     metadata: {
-      teamType: TeamType.STREAM_ALIGNED,
       members: ['Developer', 'Tester', 'Product Owner'],
     },
     ...TEMPLATE_TIMESTAMPS,

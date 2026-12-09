@@ -27,6 +27,8 @@ export interface GraphDetailsPanelProps {
   onTrace: (card: Card) => void;
   onOpenCanvas: (card: Card) => void;
   onSelectCard: (card: Card) => void;
+  onHoverCard?: (card: Card | null) => void;
+  onFocus: (card: Card) => void;
 }
 
 interface MetadataItem {
@@ -39,9 +41,6 @@ function metadataItems(card: Card): MetadataItem[] {
   const meta = card.metadata;
   const items: MetadataItem[] = [];
 
-  if (meta.teamType) {
-    items.push({ label: 'Team type', value: meta.teamType.replace(/_/g, ' ') });
-  }
   if (meta.members?.length) {
     items.push({ label: 'Members', value: `${meta.members.length} members` });
   }
@@ -66,21 +65,6 @@ function metadataItems(card: Card): MetadataItem[] {
   if (meta.systemType) {
     items.push({ label: 'System type', value: meta.systemType.replace(/_/g, ' ') });
   }
-  if (meta.lifecycle) {
-    items.push({ label: 'Lifecycle', value: meta.lifecycle });
-  }
-  if (meta.criticality) {
-    items.push({ label: 'Criticality', value: meta.criticality });
-  }
-  if (meta.ownershipScope) {
-    items.push({ label: 'Ownership', value: meta.ownershipScope });
-  }
-  if (meta.vendor) {
-    items.push({ label: 'Vendor', value: meta.vendor });
-  }
-  if (meta.systemBoundary) {
-    items.push({ label: 'Boundary', value: meta.systemBoundary });
-  }
 
   return items;
 }
@@ -95,7 +79,9 @@ export function GraphDetailsPanel({
   onInspect,
   onTrace,
   onOpenCanvas,
+  onFocus,
   onSelectCard,
+  onHoverCard,
 }: GraphDetailsPanelProps) {
   const display = CATEGORY_DISPLAY_COLORS[card.category];
   const categoryLabel = CATEGORY_LABELS[card.category] ?? card.category;
@@ -116,10 +102,9 @@ export function GraphDetailsPanel({
       return {
         connection,
         otherCard: cardById.get(otherId),
-        label: relationshipLabel(
-          connection.type ?? ConnectionType.INFORMS,
-          isSource,
-        ),
+        label:
+          connection.description?.trim() ||
+          relationshipLabel(connection.type ?? ConnectionType.INFORMS, isSource),
       };
     })
     .filter(
@@ -147,7 +132,9 @@ export function GraphDetailsPanel({
     ? usedSystems(card.id, cardById, connections)
     : [];
 
-  const actions = [    { label: 'Edit', icon: 'edit', onClick: onEdit },
+  const actions = [
+    { label: 'Focus connections', icon: 'center_focus_strong', onClick: onFocus },
+    { label: 'Edit', icon: 'edit', onClick: onEdit },
     { label: 'Inspect in Modeller', icon: 'grid_view', onClick: onInspect },
     { label: 'Trace in Flow', icon: 'account_tree', onClick: onTrace },
     ...(card.category === Category.RITUALS_MEETINGS
@@ -162,17 +149,11 @@ export function GraphDetailsPanel({
   ];
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="absolute inset-0 bg-slate-900/20"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
+    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end">
       <div
         role="dialog"
         aria-label={`Details for ${card.title}`}
-        className="relative flex h-full w-full max-w-sm flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="pointer-events-auto relative flex h-full w-full max-w-sm flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
       >
         {/* Header */}
         <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900/95">
@@ -182,7 +163,7 @@ export function GraphDetailsPanel({
             </h2>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold ${
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold ${
                   display?.badgeBg ?? 'bg-slate-200 dark:bg-slate-700'
                 } ${display?.badgeText ?? 'text-slate-700 dark:text-slate-300'}`}
               >
@@ -195,7 +176,7 @@ export function GraphDetailsPanel({
                 {categoryLabel}
               </span>
               {group && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                   <span
                     className="h-2 w-2 rounded-full"
                     style={{ backgroundColor: group.color }}
@@ -223,7 +204,7 @@ export function GraphDetailsPanel({
           {/* Description */}
           {card.description && (
             <section aria-label="Description">
-              <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Description
               </h3>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -235,13 +216,13 @@ export function GraphDetailsPanel({
           {/* Type-specific metadata */}
           {details.length > 0 && (
             <section aria-label="Details">
-              <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Details
               </h3>
               <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                 {details.map((item) => (
                   <div key={item.label} className="min-w-0">
-                    <dt className="text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                    <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-500">
                       {item.label}
                     </dt>
                     <dd className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -256,7 +237,7 @@ export function GraphDetailsPanel({
           {/* Related cards */}
           {(isSystemCard || isTeamCard) && (
             <section aria-label="System ownership">
-              <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 System ownership
               </h3>
               <div className="flex flex-col gap-2 text-xs text-slate-600 dark:text-slate-300">
@@ -308,11 +289,11 @@ export function GraphDetailsPanel({
           )}
 
           <section aria-label="Relationships">
-            <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Relationships ({related.length})
             </h3>
             {related.length === 0 ? (
-              <p className="text-xs italic text-slate-400 dark:text-slate-500">
+              <p className="text-xs italic text-slate-500 dark:text-slate-500">
                 No connections yet.
               </p>
             ) : (
@@ -322,6 +303,10 @@ export function GraphDetailsPanel({
                     <button
                       type="button"
                       onClick={() => onSelectCard(otherCard)}
+                      onMouseEnter={() => onHoverCard?.(otherCard)}
+                      onMouseLeave={() => onHoverCard?.(null)}
+                      onFocus={() => onHoverCard?.(otherCard)}
+                      onBlur={() => onHoverCard?.(null)}
                       title={`View ${otherCard.title}`}
                       className="flex w-full items-center gap-2 rounded-md border border-slate-200 px-2.5 py-2 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 dark:border-slate-700 dark:hover:border-primary/40 dark:hover:bg-primary/10"
                     >
@@ -338,14 +323,9 @@ export function GraphDetailsPanel({
                         <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
                           {label} · {otherCard.title}
                         </span>
-                        {connection.description && (
-                          <span className="block truncate text-[10px] italic text-slate-500 dark:text-slate-400">
-                            {connection.description}
-                          </span>
-                        )}
                       </span>
                       <span
-                        className="material-icons shrink-0 text-base text-slate-400"
+                        className="material-icons shrink-0 text-base text-slate-500"
                         aria-hidden="true"
                       >
                         chevron_right
@@ -359,7 +339,7 @@ export function GraphDetailsPanel({
 
           {/* Actions */}
           <section aria-label="Actions">
-            <h3 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Actions
             </h3>
             <div className="grid grid-cols-2 gap-2">
@@ -368,7 +348,7 @@ export function GraphDetailsPanel({
                   key={action.label}
                   type="button"
                   onClick={() => action.onClick(card)}
-                  className="flex items-center justify-center gap-1.5 rounded-md border border-slate-200 px-2 py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:border-primary/40 hover:bg-primary/5 dark:border-slate-700 dark:text-slate-200 dark:hover:border-primary/40 dark:hover:bg-primary/10"
+                  className="flex items-center justify-center gap-1.5 rounded-md border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-primary/40 hover:bg-primary/5 dark:border-slate-700 dark:text-slate-200 dark:hover:border-primary/40 dark:hover:bg-primary/10"
                 >
                   <span className="material-icons text-base" aria-hidden="true">
                     {action.icon}

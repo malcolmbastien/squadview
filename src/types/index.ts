@@ -38,15 +38,6 @@ export const CardType = {
 } as const;
 export type CardType = typeof CardType[keyof typeof CardType];
 
-// Team Type
-export const TeamType = {
-  STREAM_ALIGNED: 'STREAM_ALIGNED',
-  ENABLING: 'ENABLING',
-  PLATFORM: 'PLATFORM',
-  COMPLICATED_SUBSYSTEM: 'COMPLICATED_SUBSYSTEM',
-} as const;
-export type TeamType = typeof TeamType[keyof typeof TeamType];
-
 // Frequency Type for Rituals
 export const Frequency = {
   DAILY: 'DAILY',
@@ -88,34 +79,12 @@ export const SystemType = {
 } as const;
 export type SystemType = typeof SystemType[keyof typeof SystemType];
 
-export const SystemLifecycle = {
-  PLANNED: 'PLANNED',
-  ACTIVE: 'ACTIVE',
-  DEPRECATED: 'DEPRECATED',
-} as const;
-export type SystemLifecycle = typeof SystemLifecycle[keyof typeof SystemLifecycle];
-
-export const SystemCriticality = {
-  LOW: 'LOW',
-  MEDIUM: 'MEDIUM',
-  HIGH: 'HIGH',
-} as const;
-export type SystemCriticality = typeof SystemCriticality[keyof typeof SystemCriticality];
-
-export const SystemOwnership = {
-  INTERNAL: 'INTERNAL',
-  EXTERNAL: 'EXTERNAL',
-} as const;
-export type SystemOwnership = typeof SystemOwnership[keyof typeof SystemOwnership];
-
 export type LayoutMode = "force";
 
 // Card Metadata (Type-specific fields)
 export interface CardMetadata {
   // TEAM cards
   members?: string[];
-  teamType?: TeamType;
-
   // RITUAL cards
   frequency?: Frequency;
   attendees?: string[];
@@ -128,7 +97,6 @@ export interface CardMetadata {
   process?: string;
 
   // DEMAND cards
-  originGroupId?: string; // Renamed from originTier
   demandType?: DemandType;
 
   // WORK / WORK_ITEM cards
@@ -138,11 +106,6 @@ export interface CardMetadata {
 
   // SYSTEM / PLATFORM cards
   systemType?: SystemType;
-  lifecycle?: SystemLifecycle;
-  criticality?: SystemCriticality;
-  ownershipScope?: SystemOwnership;
-  vendor?: string;
-  systemBoundary?: string;
 }
 
 // Card (Primary Entity)

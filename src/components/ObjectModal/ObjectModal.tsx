@@ -8,10 +8,6 @@ import {
   ConnectionDirection,
   ConnectionType,
   SystemType,
-  SystemLifecycle,
-  SystemCriticality,
-  SystemOwnership,
-  TeamType,
   Frequency,
   DemandType,
   type Connection,
@@ -107,7 +103,7 @@ function ConnectionTypeSelect({
       aria-label="Connection type"
       value={type}
       onChange={(e) => onTypeChange(e.target.value as ConnectionType)}
-      className="h-8 rounded border border-gray-200 bg-white px-1 text-[11px] dark:border-gray-700 dark:bg-background-dark"
+      className="h-8 rounded border border-gray-200 bg-white px-1 text-xs dark:border-gray-700 dark:bg-background-dark"
     >
       {CONNECTION_TYPES.map((value) => (
         <option key={value} value={value}>
@@ -122,28 +118,39 @@ function ConnectionTypeSelect({
 function ConnectionDescriptionInput({
   description,
   onCommit,
+  ariaLabel,
 }: {
   description: string;
   onCommit: (value: string) => void;
+  ariaLabel?: string;
 }) {
   // Remounted via `key` when the committed description changes, so no
   // setState-in-effect sync is needed.
   const [value, setValue] = useState(description);
 
   return (
-    <input
-      type="text"
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => {
-        if (value !== description) onCommit(value);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
-      placeholder="Add context..."
-      className="w-full bg-transparent border-none p-0 focus:ring-0 text-sm"
-    />
+    <div className="group relative">
+      <input
+        type="text"
+        aria-label={ariaLabel ?? "Connection description"}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => {
+          if (value !== description) onCommit(value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        placeholder="Add context or description..."
+        className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 pr-8 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-500 hover:border-slate-300 focus:border-primary focus:ring-2 focus:ring-primary/15 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500"
+      />
+      <span
+        className="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[16px] text-slate-500 group-focus-within:text-primary"
+        aria-hidden="true"
+      >
+        edit
+      </span>
+    </div>
   );
 }
 
@@ -607,7 +614,7 @@ export function ObjectModal({
           </div>
           <button
             onClick={handleCancel}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+            className="text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
           >
             <span className="material-icons">close</span>
           </button>
@@ -679,38 +686,15 @@ export function ObjectModal({
 
                 {/* Type-specific fields: capture how the organization organizes around work */}
                 {selectedCategory === Category.TEAMS_UNITS && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <label className={labelClass}>Members / roles</label>
-                      <input
-                        aria-label="Members"
-                        className={inputClass}
-                        placeholder="CEO, CPO, CTO"
-                        value={(metadata.members ?? []).join(", ")}
-                        onChange={(e) => setMeta("members", parseList(e.target.value))}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className={labelClass}>Team type</label>
-                      <select
-                        aria-label="Team type"
-                        className={inputClass}
-                        value={metadata.teamType ?? ""}
-                        onChange={(e) =>
-                          setMeta(
-                            "teamType",
-                            (e.target.value || undefined) as TeamType | undefined
-                          )
-                        }
-                      >
-                        <option value="">Not specified</option>
-                        {Object.values(TeamType).map((value) => (
-                          <option key={value} value={value}>
-                            {value.replace(/_/g, " ")}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  <div className="space-y-2">
+                    <label className={labelClass}>Members / roles</label>
+                    <input
+                      aria-label="Members"
+                      className={inputClass}
+                      placeholder="CEO, CPO, CTO"
+                      value={(metadata.members ?? []).join(", ")}
+                      onChange={(e) => setMeta("members", parseList(e.target.value))}
+                    />
                   </div>
                 )}
 
@@ -749,149 +733,32 @@ export function ObjectModal({
                         ))}
                       </select>
                     </div>
-                    <div className="space-y-2">
-                      <label className={labelClass}>Origin group</label>
-                      <select
-                        className={inputClass}
-                        value={metadata.originGroupId ?? ""}
-                        onChange={(e) =>
-                          setMeta("originGroupId", e.target.value || undefined)
-                        }
-                      >
-                        <option value="">Not specified</option>
-                        {Array.from(allGroupsMap.values()).map((group) => (
-                          <option key={group.id} value={group.id}>
-                            {group.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
                   </div>
                 )}
 
                 {selectedCategory === Category.SYSTEMS_PLATFORMS && (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <label className={labelClass}>System type</label>
-                        <select
-                          aria-label="System type"
-                          className={inputClass}
-                          value={metadata.systemType ?? ""}
-                          onChange={(e) =>
-                            setMeta(
-                              "systemType",
-                              (e.target.value || undefined) as
-                                | SystemType
-                                | undefined
-                            )
-                          }
-                        >
-                          <option value="">Not specified</option>
-                          {Object.values(SystemType).map((value) => (
-                            <option key={value} value={value}>
-                              {value.replace(/_/g, " ")}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-2">
-                        <label className={labelClass}>Ownership</label>
-                        <select
-                          aria-label="System ownership"
-                          className={inputClass}
-                          value={metadata.ownershipScope ?? ""}
-                          onChange={(e) =>
-                            setMeta(
-                              "ownershipScope",
-                              (e.target.value || undefined) as
-                                | SystemOwnership
-                                | undefined
-                            )
-                          }
-                        >
-                          <option value="">Not specified</option>
-                          {Object.values(SystemOwnership).map((value) => (
-                            <option key={value} value={value}>
-                              {value}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-2">
-                        <label className={labelClass}>Lifecycle</label>
-                        <select
-                          aria-label="System lifecycle"
-                          className={inputClass}
-                          value={metadata.lifecycle ?? ""}
-                          onChange={(e) =>
-                            setMeta(
-                              "lifecycle",
-                              (e.target.value || undefined) as
-                                | SystemLifecycle
-                                | undefined
-                            )
-                          }
-                        >
-                          <option value="">Not specified</option>
-                          {Object.values(SystemLifecycle).map((value) => (
-                            <option key={value} value={value}>
-                              {value}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-2">
-                        <label className={labelClass}>Criticality</label>
-                        <select
-                          aria-label="System criticality"
-                          className={inputClass}
-                          value={metadata.criticality ?? ""}
-                          onChange={(e) =>
-                            setMeta(
-                              "criticality",
-                              (e.target.value || undefined) as
-                                | SystemCriticality
-                                | undefined
-                            )
-                          }
-                        >
-                          <option value="">Not specified</option>
-                          {Object.values(SystemCriticality).map((value) => (
-                            <option key={value} value={value}>
-                              {value}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <label className={labelClass}>Vendor</label>
-                      <input
-                        aria-label="Vendor"
-                        className={inputClass}
-                        placeholder="Internal or external vendor"
-                        value={metadata.vendor ?? ""}
-                        onChange={(e) =>
-                          setMeta("vendor", e.target.value || undefined)
-                        }
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className={labelClass}>Boundary / interface</label>
-                      <textarea
-                        aria-label="System boundary"
-                        className={`${inputClass} h-auto min-h-20 resize-y py-2`}
-                        placeholder="What is inside this system, and how do others interact with it?"
-                        value={metadata.systemBoundary ?? ""}
-                        onChange={(e) =>
-                          setMeta(
-                            "systemBoundary",
-                            e.target.value || undefined
-                          )
-                        }
-                      />
-                    </div>
+                  <div className="space-y-2">
+                    <label className={labelClass}>System type</label>
+                    <select
+                      aria-label="System type"
+                      className={inputClass}
+                      value={metadata.systemType ?? ""}
+                      onChange={(e) =>
+                        setMeta(
+                          "systemType",
+                          (e.target.value || undefined) as
+                            | SystemType
+                            | undefined
+                        )
+                      }
+                    >
+                      <option value="">Not specified</option>
+                      {Object.values(SystemType).map((value) => (
+                        <option key={value} value={value}>
+                          {value.replace(/_/g, " ")}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
               </form>
@@ -922,16 +789,16 @@ export function ObjectModal({
                 <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
                   {/* Table Header */}
                   <div className="connection-table-grid bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-800 px-4 py-2.5">
-                    <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">
                       Direction
                     </div>
-                    <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">
                       Relationship
                     </div>
-                    <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <div className="text-xs font-bold text-gray-500 uppercase tracking-wider">
                       Context/Description
                     </div>
-                    <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider text-right"></div>
+                    <div className="text-xs font-bold text-gray-500 uppercase tracking-wider text-right"></div>
                   </div>
 
                   {/* Table Content */}
@@ -977,10 +844,10 @@ export function ObjectModal({
                                 >
                                   {visual.icon}
                                 </span>
-                                <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300">
+                                <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
                                   {visual.label}
                                 </span>
-                                <span className="material-icons text-gray-400 text-xs">
+                                <span className="material-icons text-gray-500 text-xs">
                                   expand_more
                                 </span>
                               </button>
@@ -1015,7 +882,7 @@ export function ObjectModal({
                                           >
                                             {opt.icon}
                                           </span>
-                                          <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300">
+                                          <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
                                             {opt.label}
                                           </span>
                                         </button>
@@ -1033,10 +900,10 @@ export function ObjectModal({
                               <p className="text-sm font-semibold text-[#111318] dark:text-white truncate">
                                 {otherCard.title}
                               </p>
-                              <p className="text-[11px] text-[#616f89] leading-none mt-0.5">
+                              <p className="text-xs text-[#616f89] leading-none mt-0.5">
                                 {CATEGORY_LABELS[otherCard.category]}
                               </p>
-                              <p className="text-[10px] font-semibold text-primary mt-1 capitalize">
+                              <p className="text-[11px] font-semibold text-primary mt-1 capitalize">
                                 {relationshipLabel(
                                   conn.type ??
                                     suggestConnectionType(
@@ -1052,6 +919,7 @@ export function ObjectModal({
                               <ConnectionDescriptionInput
                                 key={`${conn.id}:${conn.description ?? ""}`}
                                 description={conn.description ?? ""}
+                                ariaLabel={`Description for connection to ${otherCard.title}`}
                                 onCommit={(description) =>
                                   handleUpdateConnection(conn, { description })
                                 }
@@ -1068,7 +936,7 @@ export function ObjectModal({
                             <div className="text-right">
                               <button
                                 onClick={() => handleRemoveConnection(conn)}
-                                className="text-gray-400 hover:text-red-500 transition-colors"
+                                className="text-gray-500 hover:text-red-500 transition-colors"
                               >
                                 <span className="material-icons text-lg">
                                   delete
@@ -1113,7 +981,7 @@ export function ObjectModal({
                                 }
                               </span>
                             </div>
-                            <span className="material-icons text-gray-400 text-sm">
+                            <span className="material-icons text-gray-500 text-sm">
                               expand_more
                             </span>
                           </button>
@@ -1144,7 +1012,7 @@ export function ObjectModal({
                                     >
                                       {opt.icon}
                                     </span>
-                                    <span className="text-[11px] font-medium text-gray-700 dark:text-gray-300">
+                                    <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
                                       {opt.label}
                                     </span>
                                   </button>
@@ -1180,7 +1048,7 @@ export function ObjectModal({
                             placeholder="Search objects..."
                             className="w-full h-8 pl-8 pr-2 border border-gray-200 dark:border-gray-700 rounded text-xs bg-white dark:bg-background-dark focus:ring-1 focus:ring-primary outline-none"
                           />
-                          <span className="absolute left-2 top-1/2 -translate-y-1/2 material-icons text-gray-400 text-sm pointer-events-none">
+                          <span className="absolute left-2 top-1/2 -translate-y-1/2 material-icons text-gray-500 text-sm pointer-events-none">
                             search
                           </span>
                           {selectedObject && (
@@ -1189,7 +1057,7 @@ export function ObjectModal({
                                 setSelectedObject("");
                                 setObjectSearch("");
                               }}
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600"
                             >
                               <span className="material-icons text-xs">
                                 close
@@ -1230,22 +1098,22 @@ export function ObjectModal({
                                       }}
                                       className="w-full text-left px-3 py-2 hover:bg-primary/5 dark:hover:bg-primary/20 flex items-center gap-3 transition-colors border-b border-gray-50 dark:border-gray-700 last:border-0"
                                     >
-                                      <div className="shrink-0 text-gray-400">
+                                      <div className="shrink-0 text-gray-500">
                                         <span className="material-icons text-sm">
                                           {CATEGORY_ICONS[obj.category]}
                                         </span>
                                       </div>
                                       <div className="flex-1 min-w-0 flex flex-col">
                                         <div className="flex items-center gap-2">
-                                          <span className="text-[11px] font-bold text-gray-900 dark:text-white truncate">
+                                          <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
                                             {obj.title}
                                           </span>
-                                          <span className="text-[9px] text-gray-400 font-medium uppercase tracking-wider">
+                                          <span className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">
                                             • {CATEGORY_LABELS[obj.category]}
                                           </span>
                                         </div>
                                         {objGroup && (
-                                          <span className="text-[9px] text-primary/70 font-semibold truncate">
+                                          <span className="text-[10px] text-primary/70 font-semibold truncate">
                                             Group: {objGroup.name}
                                           </span>
                                         )}
@@ -1254,7 +1122,7 @@ export function ObjectModal({
                                   );
                                 })
                               ) : (
-                                <div className="px-3 py-4 text-[11px] text-gray-500 text-center italic">
+                                <div className="px-3 py-4 text-xs text-gray-500 text-center italic">
                                   No matching objects found
                                 </div>
                               )}

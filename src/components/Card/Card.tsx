@@ -92,17 +92,17 @@ function ConnectionItem({
           className="w-1.5 h-1.5 rounded-full"
           style={{ backgroundColor: dotColor }}
         />
-        <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-tight">
+        <span className="text-[11px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-tight">
           {targetCard.title}
         </span>
         {icon && (
-          <span className="material-icons text-[10px] text-slate-400">
+          <span className="material-icons text-[11px] text-slate-500">
             {icon}
           </span>
         )}
       </div>
       {description && (
-        <div className="pl-3 text-[9px] text-slate-400 dark:text-slate-500 italic leading-none">
+        <div className="pl-3 text-[10px] text-slate-500 dark:text-slate-500 italic leading-none">
           {description}
         </div>
       )}
@@ -130,7 +130,7 @@ function DependencyPaths({ cardId }: { cardId: string }) {
 
   return (
     <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
-      <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2">
+      <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-500 mb-2">
         Dependency Paths
       </div>
       <div className="flex flex-col gap-1.5">
@@ -156,7 +156,7 @@ function DependencyPaths({ cardId }: { cardId: string }) {
           );
         })}
         {connections.length > 5 && (
-          <div className="text-[9px] text-slate-400 dark:text-slate-500 italic px-3">
+          <div className="text-[10px] text-slate-500 dark:text-slate-500 italic px-3">
             +{connections.length - 5} more
           </div>
         )}
@@ -215,7 +215,7 @@ export function CardComponent({
       {/* Description */}
       {card.description && (
         <div className="border-l-2 border-slate-100 dark:border-slate-700 pl-2 mb-3">
-          <p className="text-[10px] italic text-slate-500 dark:text-slate-400 leading-tight">
+          <p className="text-[11px] italic text-slate-500 dark:text-slate-400 leading-tight">
             {card.description}
           </p>
         </div>

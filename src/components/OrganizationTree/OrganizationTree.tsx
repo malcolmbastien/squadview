@@ -75,7 +75,7 @@ function GroupTreeNode({
             : isSelected
               ? "bg-primary/10 text-primary"
               : isEmpty
-                ? "text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+                ? "text-slate-500 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
                 : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
         }`}
         style={{ marginLeft: `${level * 16}px` }}
@@ -84,7 +84,7 @@ function GroupTreeNode({
           {hasChildren ? (
             <span
               onClick={handleToggle}
-              className="material-icons text-[18px] text-slate-400 hover:text-primary transition-colors"
+              className="material-icons text-[18px] text-slate-500 hover:text-primary transition-colors"
             >
               {isExpanded ? "keyboard_arrow_down" : "keyboard_arrow_right"}
             </span>
@@ -104,7 +104,7 @@ function GroupTreeNode({
               ? "text-primary"
               : isEmpty
                 ? "text-slate-300 dark:text-slate-600"
-                : "text-slate-400"
+                : "text-slate-500"
           }`}
         >
           {group.icon || (hasChildren ? "memory" : "description")}
@@ -229,7 +229,7 @@ export function OrganizationTree({
 
         {/* Org Structure Section */}
         <div className="flex flex-col flex-1 min-h-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 mb-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-3 mb-2">
             Org Structure
           </p>
           <div className="flex flex-col gap-1 overflow-y-auto flex-1 custom-scrollbar pr-2">

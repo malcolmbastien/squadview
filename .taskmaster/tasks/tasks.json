@@ -956,13 +956,114 @@
           }
         ],
         "updatedAt": "2026-12-06T18:57:11.495Z"
+      },
+      {
+        "id": "74",
+        "title": "Ownership visualization workbench",
+        "description": "Replace the full bipartite ownership lens with a compact, insight-first ownership workbench: clickable coverage/risk KPIs, a sortable system portfolio table, a team-by-system coverage heatmap, dependency and focused ownership maps, and a detail panel. Reuse existing system ownership and model-health data.",
+        "details": "Primary source: .taskmaster/docs/system-ownership-visualization-plan.md. Phase 1 builds a pure ownershipInsights utility (coverage, unowned, multi-owner, fan-in, boundary crossings, deprecated in use, team load, dependency cycles), then replaces the current lens with an insight strip + portfolio table + detail panel. Phase 2 adds the coverage heatmap. Phase 3 adds a dependency map, focused ego map, and optional risk scatter. Keep the view read-only; editing stays in the existing editors.",
+        "testStrategy": "",
+        "status": "done",
+        "dependencies": [
+          "73"
+        ],
+        "priority": "high",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Ownership insight model and selectors",
+            "description": "Create a pure ownershipInsights utility that computes systems, teams, dependencies, coverage KPIs, risk findings, boundary crossings, team load and dependency cycles from the existing stores. Add unit tests.",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "updatedAt": "2026-12-08T03:41:38.135Z",
+            "parentId": "undefined"
+          },
+          {
+            "id": 2,
+            "title": "Ownership overview shell and portfolio table",
+            "description": "Replace the current bipartite lens with an insight strip, sortable/filterable system portfolio table, and system/team detail panel. Include search, grouping, empty states and links to Graph/Modeller.",
+            "details": "",
+            "status": "cancelled",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-08T05:00:31.960Z"
+          },
+          {
+            "id": 3,
+            "title": "Team-by-system coverage heatmap",
+            "description": "Add a compact team x system heatmap mode with org-unit grouping, sticky headers, OWNS/USES cells, row and column summaries, transpose and cross-highlighting.",
+            "details": "",
+            "status": "cancelled",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-08T05:00:33.789Z"
+          },
+          {
+            "id": 4,
+            "title": "Dependency map and focused ownership map",
+            "description": "Add a layered system dependency map with fan-in/out and cycles, plus a focused ego map for a selected system or team. Keep the full-model bipartite map out of the default path.",
+            "details": "",
+            "status": "cancelled",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-08T05:00:35.672Z"
+          },
+          {
+            "id": 5,
+            "title": "Risk scatter and org coverage summary",
+            "description": "Add an optional portfolio risk scatter (consumers vs criticality/risk, size by fan-in) and org-unit ownership coverage bars for concentration and gap analysis.",
+            "details": "",
+            "status": "cancelled",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-08T05:00:37.524Z"
+          },
+          {
+            "id": 6,
+            "title": "Ownership workbench tests and polish",
+            "description": "Cover insight calculations, filters/sorting/grouping, selection sync, accessibility, empty states and performance with large models. Add URL state and export if time allows.",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-08T03:41:43.876Z"
+          },
+          {
+            "id": 7,
+            "title": "System-centric ownership master-detail view",
+            "description": "Replace the analytics workbench with a searchable system list and a system profile focused on one system at a time. Show owner, used-by teams, what it supports, dependencies and details using existing app concepts.",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "parentId": "undefined"
+          },
+          {
+            "id": 8,
+            "title": "Owner vs used-by vs supports separation",
+            "description": "Use OWNS for the accountable owner, USES for consuming teams and supported work (boards/demands/rituals), and DEPENDS_ON for system-to-system dependencies. Add a relationship helper and tests.",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 74,
+            "parentId": "undefined"
+          }
+        ],
+        "updatedAt": "2026-12-08T05:00:39.396Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-06T18:57:11.495Z",
-      "taskCount": 51,
-      "completedCount": 43,
+      "lastModified": "2026-12-08T05:00:39.396Z",
+      "taskCount": 52,
+      "completedCount": 44,
       "tags": [
         "master"
       ]
