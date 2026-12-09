@@ -26,6 +26,7 @@ import { severityClasses } from './ownershipStyles';
 interface OwnershipLensProps {
   onEditCard?: (card: Card) => void;
   onShowInGraph?: (card: Card) => void;
+  onOpenGroup?: (groupId: string) => void;
 }
 
 type OwnershipFilter = 'all' | 'owned' | 'unowned';
@@ -115,11 +116,6 @@ function SystemRow({
                 ? insight.owners.map((owner) => owner.title).join(', ')
                 : 'No owner'}
             </span>
-            <span className="text-slate-300">·</span>
-            <span>
-              {insight.consumerCount} user
-              {insight.consumerCount === 1 ? '' : 's'}
-            </span>
           </div>
         </span>
       </div>
@@ -156,9 +152,73 @@ function RelatedCardRow({
   );
 }
 
+function TeamReferenceRow({
+  team,
+  groupPath,
+  onEditCard,
+}: {
+  team: Card;
+  groupPath?: string;
+  onEditCard?: (card: Card) => void;
+}) {
+  return (
+    <button
+      onClick={() => onEditCard?.(team)}
+      className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left hover:border-primary dark:border-slate-600 dark:bg-slate-900"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300">
+        <span className="material-icons text-base">groups</span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+          {team.title}
+        </span>
+        <span className="block truncate text-[11px] text-slate-600 dark:text-slate-300">
+          {groupPath ?? 'Team'}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function SystemReferenceRow({
+  insight,
+  onEditCard,
+}: {
+  insight: SystemInsight;
+  onEditCard?: (card: Card) => void;
+}) {
+  const owner =
+    insight.owners.length > 0
+      ? insight.owners.map((team) => team.title).join(', ')
+      : 'Unowned';
+  return (
+    <button
+      onClick={() => onEditCard?.(insight.system)}
+      className="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left hover:border-primary dark:border-slate-600 dark:bg-slate-900"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300">
+        <span className="material-icons text-base">
+          {systemIcon(insight.system.metadata.systemType)}
+        </span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+          {insight.system.title}
+        </span>
+        <span className="block truncate text-[11px] text-slate-600 dark:text-slate-300">
+          {insight.system.metadata.systemType?.replace(/_/g, ' ') ?? 'System'} ·{" "}
+          {owner}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function OwnershipLens({
   onEditCard,
   onShowInGraph,
+  onOpenGroup,
 }: OwnershipLensProps) {
   const cards = useCardStore((state) => state.cards);
   const connections = useCardStore((state) => state.connections);
@@ -180,6 +240,22 @@ export function OwnershipLens({
     () => new Map(groupList.map((group) => [group.id, group.parentId])),
     [groupList]
   );
+  const groupById = useMemo(
+    () => new Map(groupList.map((group) => [group.id, group])),
+    [groupList]
+  );
+
+  const groupTrail = (groupId: string | undefined) => {
+    const trail: Group[] = [];
+    let current = groupId;
+    while (current) {
+      const group = groupById.get(current);
+      if (!group) break;
+      trail.unshift(group);
+      current = group.parentId;
+    }
+    return trail;
+  };
 
   const inGroup = useCallback(
     (systemGroupId: string | undefined, filterGroupId: string) => {
@@ -455,20 +531,23 @@ export function OwnershipLens({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                   Used by
                 </h3>
-                <div className="mt-3 flex flex-wrap gap-1.5">
+                <div className="mt-3 flex flex-col gap-2">
                   {relationships.consumers.length === 0 ? (
                     <p className="text-xs text-slate-500">
                       No teams use this system yet.
                     </p>
                   ) : (
                     relationships.consumers.map((consumer) => (
-                      <button
+                      <TeamReferenceRow
                         key={consumer.id}
-                        onClick={() => onEditCard?.(consumer)}
-                        className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
-                      >
-                        {consumer.title}
-                      </button>
+                        team={consumer}
+                        groupPath={
+                          model.teams.find(
+                            (item) => item.team.id === consumer.id
+                          )?.groupPath
+                        }
+                        onEditCard={onEditCard}
+                      />
                     ))
                   )}
                 </div>
@@ -519,21 +598,25 @@ export function OwnershipLens({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                   Depends on
                 </h3>
-                <div className="mt-2 flex flex-col gap-1.5">
+                <div className="mt-2 flex flex-col gap-2">
                   {relationships.dependsOn.length === 0 ? (
                     <p className="text-xs text-slate-500">
                       No system dependencies.
                     </p>
                   ) : (
-                    relationships.dependsOn.map((dependency) => (
-                      <button
-                        key={dependency.id}
-                        onClick={() => onEditCard?.(dependency)}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:border-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
-                      >
-                        {dependency.title}
-                      </button>
-                    ))
+                    relationships.dependsOn.map((dependency) => {
+                      const insight = model.systems.find(
+                        (item) => item.system.id === dependency.id
+                      );
+                      if (!insight) return null;
+                      return (
+                        <SystemReferenceRow
+                          key={dependency.id}
+                          insight={insight}
+                          onEditCard={onEditCard}
+                        />
+                      );
+                    })
                   )}
                 </div>
               </section>
@@ -542,21 +625,25 @@ export function OwnershipLens({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                   Required by
                 </h3>
-                <div className="mt-2 flex flex-col gap-1.5">
+                <div className="mt-2 flex flex-col gap-2">
                   {relationships.requiredBy.length === 0 ? (
                     <p className="text-xs text-slate-500">
                       No systems depend on this one.
                     </p>
                   ) : (
-                    relationships.requiredBy.map((dependency) => (
-                      <button
-                        key={dependency.id}
-                        onClick={() => onEditCard?.(dependency)}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:border-primary dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
-                      >
-                        {dependency.title}
-                      </button>
-                    ))
+                    relationships.requiredBy.map((dependency) => {
+                      const insight = model.systems.find(
+                        (item) => item.system.id === dependency.id
+                      );
+                      if (!insight) return null;
+                      return (
+                        <SystemReferenceRow
+                          key={dependency.id}
+                          insight={insight}
+                          onEditCard={onEditCard}
+                        />
+                      );
+                    })
                   )}
                 </div>
               </section>
@@ -568,8 +655,24 @@ export function OwnershipLens({
               </h3>
               <dl className="mt-2 grid grid-cols-[90px_1fr] gap-x-3 gap-y-1.5 text-xs">
                 <dt className="text-slate-500">Org group</dt>
-                <dd className="text-slate-700 dark:text-slate-200">
-                  {selected.groupPath}
+                <dd className="flex flex-wrap items-center gap-1 text-slate-700 dark:text-slate-200">
+                  {groupTrail(selected.system.groupId).map((group, index) => (
+                    <span key={group.id} className="inline-flex items-center gap-1">
+                      {index > 0 && (
+                        <span className="text-slate-400">/</span>
+                      )}
+                      {onOpenGroup ? (
+                        <button
+                          onClick={() => onOpenGroup(group.id)}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {group.name}
+                        </button>
+                      ) : (
+                        <span>{group.name}</span>
+                      )}
+                    </span>
+                  ))}
                 </dd>
               </dl>
             </section>

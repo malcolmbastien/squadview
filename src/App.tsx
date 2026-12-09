@@ -95,6 +95,11 @@ function App() {
     [navigate, route]
   );
 
+  const openGroupInModeller = useCallback(
+    (groupId: string) => navigate({ view: "modeller", groupId }),
+    [navigate]
+  );
+
   const handleReset = useCallback(() => {
     useConfirmStore.getState().open({
       title: "Reset to sample data?",
@@ -656,6 +661,7 @@ function App() {
             <OwnershipLens
               onEditCard={handleEditCard}
               onShowInGraph={showInGraph}
+              onOpenGroup={openGroupInModeller}
             />
           </Suspense>
         )}

@@ -192,6 +192,19 @@ describe('OwnershipLens', () => {
     );
   });
 
+  it('links the org-group breadcrumb to the modeller group', () => {
+    const onOpenGroup = vi.fn();
+    seed();
+    render(<OwnershipLens onOpenGroup={onOpenGroup} />);
+
+    selectSystem('Delivery Platform');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Executive Leadership' })
+    );
+
+    expect(onOpenGroup).toHaveBeenCalledWith('group-executive');
+  });
+
   it('shows an empty state when there are no systems', () => {
     render(<OwnershipLens />);
 

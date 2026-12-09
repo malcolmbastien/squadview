@@ -307,11 +307,11 @@ export function GraphDetailsPanel({
                       onMouseLeave={() => onHoverCard?.(null)}
                       onFocus={() => onHoverCard?.(otherCard)}
                       onBlur={() => onHoverCard?.(null)}
-                      title={`View ${otherCard.title}`}
-                      className="flex w-full items-center gap-2 rounded-md border border-slate-200 px-2.5 py-2 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 dark:border-slate-700 dark:hover:border-primary/40 dark:hover:bg-primary/10"
+                      title={`View ${otherCard.title} — ${label}`}
+                      className="flex w-full items-start gap-2 rounded-md border border-slate-200 px-2.5 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 dark:border-slate-700 dark:hover:border-primary/40 dark:hover:bg-primary/10"
                     >
                       <span
-                        className="h-2 w-2 shrink-0 rounded-full"
+                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
                         style={{
                           backgroundColor:
                             CATEGORY_COLORS[otherCard.category]?.primary ??
@@ -320,12 +320,21 @@ export function GraphDetailsPanel({
                         aria-hidden="true"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
-                          {label} · {otherCard.title}
+                        <span className="block break-words text-xs font-semibold leading-snug text-slate-800 dark:text-slate-100">
+                          {label}
+                        </span>
+                        <span className="mt-1 flex items-start gap-1.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+                          <span className="break-words font-medium text-slate-700 dark:text-slate-200">
+                            {otherCard.title}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-slate-500 dark:text-slate-400">
+                            {CATEGORY_LABELS[otherCard.category] ??
+                              otherCard.category}
+                          </span>
                         </span>
                       </span>
                       <span
-                        className="material-icons shrink-0 text-base text-slate-500"
+                        className="material-icons mt-0.5 shrink-0 text-base text-slate-500"
                         aria-hidden="true"
                       >
                         chevron_right

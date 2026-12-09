@@ -19,7 +19,6 @@ import { useGroupStore } from '@/stores/groupStore';
 import { buildGroupTree } from '@/utils/groupTree';
 import { Category, type Card } from '@/types';
 import { CATEGORY_COLORS, CATEGORY_LABELS, CATEGORY_ICONS } from '@/constants';
-import { OwnershipMatrix } from './OwnershipMatrix';
 import { ownerTeams } from '@/utils/systemOwnership';
 
 const COLUMN_CATEGORIES = [
@@ -133,7 +132,6 @@ export function MatrixLens({
   const updateCard = useCardStore((state) => state.updateCard);
   const groups = useGroupStore((state) => state.groups);
   const [level, setLevel] = useState<'root' | 'children'>('root');
-  const [mode, setMode] = useState<'category' | 'ownership'>('category');
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
@@ -186,28 +184,17 @@ export function MatrixLens({
             <p className="text-xs text-slate-500">Structure by group and category of work</p>
           </div>
           <select
-            aria-label="Matrix view"
-            value={mode}
-            onChange={(e) => setMode(e.target.value as 'category' | 'ownership')}
-            className="ml-auto h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-          >
-            <option value="category">Groups × categories</option>
-            <option value="ownership">Teams × systems</option>
-          </select>
-          <select
             aria-label="Matrix level"
             value={level}
             onChange={(e) => setLevel(e.target.value as 'root' | 'children')}
-            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+            className="ml-auto h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white"
           >
             <option value="root">Top-level groups</option>
             <option value="children">Sub-groups</option>
           </select>
         </div>
         <div className="flex-1 overflow-auto p-4">
-          {mode === 'ownership' ? (
-            <OwnershipMatrix onEditCard={onEditCard} />
-          ) : rows.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="p-8 text-center text-sm text-slate-500">
               No groups at this level. Add groups in the Structure editor.
             </p>
