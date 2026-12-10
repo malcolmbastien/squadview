@@ -7,7 +7,7 @@ const NetworkView = lazy(() =>
     default: module.NetworkView,
   }))
 );
-// Secondary lenses and import/template dialogs are loaded on demand.
+// Secondary lenses and import dialogs are loaded on demand.
 const FlowLens = lazy(() =>
   import("./components/FlowLens/FlowLens").then((m) => ({ default: m.FlowLens }))
 );
@@ -20,11 +20,6 @@ const CadenceLens = lazy(() =>
 const OwnershipLens = lazy(() =>
   import("./components/OwnershipLens/OwnershipLens").then((m) => ({
     default: m.OwnershipLens,
-  }))
-);
-const TemplatePicker = lazy(() =>
-  import("./components/TemplatePicker/TemplatePicker").then((m) => ({
-    default: m.TemplatePicker,
   }))
 );
 import { HierarchyArchitect } from "./components/HierarchyArchitect";
@@ -63,10 +58,11 @@ function App() {
   const isModalOpen = !!(route.editCardId || route.create);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+  const [activeSearch, setActiveSearch] = useState({ query: "", index: 0 });
+  const searchOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [pendingImport, setPendingImport] = useState<ExportPayload | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [lensesOpen, setLensesOpen] = useState(false);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lensesRef = useRef<HTMLDivElement>(null);
 
@@ -298,6 +294,21 @@ function App() {
     return [...cardHits, ...groupHits];
   }, [cards, groups, searchQuery]);
 
+  // The highlighted suggestion. Tying it to the query that produced it means a
+  // new query always starts at the top, without an effect to reset state.
+  const activeSearchIndex =
+    activeSearch.query === searchQuery
+      ? Math.min(activeSearch.index, Math.max(0, searchResults.length - 1))
+      : 0;
+
+  // Keep the keyboard-selected suggestion visible in the scrollable list.
+  useEffect(() => {
+    if (!searchFocused) return;
+    searchOptionRefs.current[activeSearchIndex]?.scrollIntoView({
+      block: "nearest",
+    });
+  }, [activeSearchIndex, searchFocused]);
+
   const selectSearchResult = useCallback(
     (result: (typeof searchResults)[number]) => {
       setSearchQuery("");
@@ -313,6 +324,44 @@ function App() {
       }
     },
     [navigate]
+  );
+
+  const handleSearchKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSearchQuery("");
+        setActiveSearch({ query: "", index: 0 });
+        return;
+      }
+      if (searchResults.length === 0) return;
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setSearchFocused(true);
+        setActiveSearch({
+          query: searchQuery,
+          index:
+            activeSearchIndex >= searchResults.length - 1
+              ? 0
+              : activeSearchIndex + 1,
+        });
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setSearchFocused(true);
+        setActiveSearch({
+          query: searchQuery,
+          index:
+            activeSearchIndex <= 0
+              ? searchResults.length - 1
+              : activeSearchIndex - 1,
+        });
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        const result = searchResults[activeSearchIndex];
+        if (result) selectSearchResult(result);
+      }
+    },
+    [activeSearchIndex, searchQuery, searchResults, selectSearchResult]
   );
 
   const handleImportFile = useCallback(
@@ -337,16 +386,6 @@ function App() {
     navigate({ view: "modeller" });
     setNotice("Data imported successfully");
   }, [pendingImport, navigate]);
-
-  const applyPayload = useCallback(
-    (payload: ExportPayload) => {
-      applyImport(payload);
-      setTemplatesOpen(false);
-      navigate({ view: "modeller" });
-      setNotice("Template applied");
-    },
-    [navigate]
-  );
 
   // Auto-dismiss the import notice.
   useEffect(() => {
@@ -431,7 +470,7 @@ function App() {
             {lensesOpen && (
               <div
                 role="menu"
-                className="absolute top-full left-0 z-[60] mt-1 w-72 rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-800"
+                className="absolute top-full left-0 z-[60] mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-800"
               >
                 {([
                   [
@@ -471,11 +510,11 @@ function App() {
                     <span className="material-icons mt-0.5 text-base text-slate-500">
                       {icon}
                     </span>
-                    <span className="flex flex-col">
+                    <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                         {label}
                       </span>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                      <span className="mt-0.5 whitespace-normal break-words text-xs leading-snug text-slate-600 dark:text-slate-300">
                         {description}
                       </span>
                     </span>
@@ -502,16 +541,45 @@ function App() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setSearchFocused(false)}
+                onKeyDown={handleSearchKeyDown}
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={searchFocused && searchResults.length > 0}
+                aria-controls="nav-search-results"
+                aria-activedescendant={
+                  searchFocused && searchResults.length > 0
+                    ? `nav-search-option-${activeSearchIndex}`
+                    : undefined
+                }
+                autoComplete="off"
               />
             </div>
             {searchFocused && searchResults.length > 0 && (
-              <div className="absolute top-full right-0 z-[60] mt-1 w-80 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-800">
-                {searchResults.map((result) => (
+              <div
+                id="nav-search-results"
+                role="listbox"
+                aria-label="Search results"
+                className="absolute top-full right-0 z-[60] mt-1 w-80 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-800"
+              >
+                {searchResults.map((result, index) => (
                   <button
                     key={`${result.kind}-${result.id}`}
+                    id={`nav-search-option-${index}`}
+                    ref={(node) => {
+                      searchOptionRefs.current[index] = node;
+                    }}
+                    role="option"
+                    aria-selected={index === activeSearchIndex}
                     onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() =>
+                      setActiveSearch({ query: searchQuery, index })
+                    }
                     onClick={() => selectSearchResult(result)}
-                    className="flex w-full items-center gap-3 rounded px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-700"
+                    className={`flex w-full items-center gap-3 rounded px-3 py-2 text-left ${
+                      index === activeSearchIndex
+                        ? "bg-slate-100 dark:bg-slate-700"
+                        : "hover:bg-slate-100 dark:hover:bg-slate-700"
+                    }`}
                   >
                     <span className="material-icons text-sm text-slate-500">
                       {result.kind === "card" ? "description" : "folder"}
@@ -570,13 +638,6 @@ function App() {
               title="Import data from JSON"
             >
               <span className="material-icons text-[22px]">upload</span>
-            </button>
-            <button
-              onClick={() => setTemplatesOpen(true)}
-              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
-              title="Start from a template"
-            >
-              <span className="material-icons text-[22px]">auto_awesome</span>
             </button>
             <input
               ref={fileInputRef}
@@ -700,13 +761,6 @@ function App() {
             onViewHierarchy={handleViewHierarchy}
           />
         )}
-        <Suspense fallback={null}>
-          <TemplatePicker
-            isOpen={templatesOpen}
-            onClose={() => setTemplatesOpen(false)}
-            onApply={applyPayload}
-          />
-        </Suspense>
       </ErrorBoundary>
 
       {/* Import confirmation */}

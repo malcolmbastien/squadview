@@ -111,14 +111,15 @@ body {
   stroke-width: 3;
 }
 
-/* Hovering a relationship in the graph sidebar highlights its node and edge. */
+/* Hovering a relationship or focusing a neighbourhood highlights its nodes
+   and edges with the same yellow used for node hover. */
 .node-group.relation-highlight rect.node {
-  stroke: #3b82f6;
-  stroke-width: 4;
+  stroke: #fbbf24;
+  stroke-width: 3;
 }
 
 .link.relation-highlight {
-  stroke: #3b82f6;
+  stroke: #fbbf24;
   stroke-width: 4;
 }
 

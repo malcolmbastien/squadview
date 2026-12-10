@@ -25,7 +25,7 @@ export function NetworkView({
       </aside>
 
       {/* Network Graph Area */}
-      <div className="relative flex-1 overflow-hidden bg-slate-50 dark:bg-[#0f172a]">
+      <div className="relative flex-1 overflow-hidden bg-slate-50 dark:bg-[#141e33]">
         <WebColaView {...graphProps} selectedGroupId={selectedGroupId} />
       </div>
     </div>

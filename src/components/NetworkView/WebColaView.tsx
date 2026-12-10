@@ -126,6 +126,63 @@ function boundsSize(bounds: LayoutGroup["bounds"]): { width: number; height: num
   return { width, height };
 }
 
+interface FitTransform {
+  x: number;
+  y: number;
+  k: number;
+}
+
+/** Frame every visible node and group inside the given viewport size. */
+function computeFitTransform(
+  nodes: Node[],
+  groups: Group[],
+  viewportWidth: number,
+  viewportHeight: number,
+  screenPadding = 56
+): FitTransform | null {
+  if (nodes.length === 0) return null;
+
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+
+  nodes.forEach((node) => {
+    minX = Math.min(minX, node.x - node.width / 2);
+    maxX = Math.max(maxX, node.x + node.width / 2);
+    minY = Math.min(minY, node.y - node.height / 2);
+    maxY = Math.max(maxY, node.y + node.height / 2);
+  });
+
+  // Groups extend beyond their nodes (padding plus the title capsule), so
+  // include their bounds or the group name can end up clipped at the edge.
+  groups.forEach((group) => {
+    if (!group.bounds) return;
+    const { width: groupWidth, height: groupHeight } = boundsSize(group.bounds);
+    const groupX = Number(group.bounds.x) || 0;
+    const groupY = Number(group.bounds.y) || 0;
+    minX = Math.min(minX, groupX);
+    maxX = Math.max(maxX, groupX + groupWidth);
+    minY = Math.min(minY, groupY);
+    maxY = Math.max(maxY, groupY + groupHeight);
+  });
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+
+  const contentWidth = Math.max(maxX - minX, 1);
+  const contentHeight = Math.max(maxY - minY, 1);
+  const k = Math.min(
+    Math.max(viewportWidth - screenPadding * 2, 1) / contentWidth,
+    Math.max(viewportHeight - screenPadding * 2, 1) / contentHeight,
+    2
+  );
+  return {
+    x: viewportWidth / 2 - ((minX + maxX) / 2) * k,
+    y: viewportHeight / 2 - ((minY + maxY) / 2) * k,
+    k,
+  };
+}
+
 // Category-colored node border — shared by initial paint and all reset paths.
 function nodeStrokeColor(node: Node): string {
   return (
@@ -137,13 +194,15 @@ function nodeStrokeColor(node: Node): string {
 const COLORS = {
   light: {
     background: "#f8fafc",
+    gridDot: "#cbd5e1",
     edgeStroke: "#94a3b8",
     labelFill: "#334155",
     labelBackground: "rgba(255, 255, 255, 0.95)",
     highlight: "#fbbf24",
   },
   dark: {
-    background: "#0f172a",
+    background: "#141e33",
+    gridDot: "#2b3850",
     edgeStroke: "#475569",
     labelFill: "#e2e8f0",
     labelBackground: "rgba(15, 23, 42, 0.95)",
@@ -188,6 +247,7 @@ export const WebColaView = memo(function WebColaView({
   const [relatedHighlightId, setRelatedHighlightId] = useState<string | null>(
     null
   );
+  const [focusHighlightId, setFocusHighlightId] = useState<string | null>(null);
   const labelsVisibleRef = useRef(labelsVisible);
 
   // Keep callbacks stable so changing them never restarts the simulation.
@@ -425,7 +485,7 @@ export const WebColaView = memo(function WebColaView({
       .attr("cx", 1)
       .attr("cy", 1)
       .attr("r", 1)
-      .attr("fill", isDarkMode ? "#334155" : "#cbd5e1");
+      .attr("fill", themeColors.gridDot);
 
     // Node shadow filter
     const filter = defs
@@ -1399,7 +1459,21 @@ export const WebColaView = memo(function WebColaView({
         paint();
       });
     });
+
     paint();
+
+    // Frame the new layout immediately (no transition) so the first painted
+    // frame is already centred and shows the whole graph, including when the
+    // visible node set changes from the Org Structure sidebar. Headless DOMs
+    // (tests) have no SVG geometry, so skip the programmatic transform there.
+    const fit = computeFitTransform(data.nodes, data.groups, width, height);
+    if (fit && svgRef.current?.width?.baseVal) {
+      zoomRef.current?.transform(
+        svg,
+        d3.zoomIdentity.translate(fit.x, fit.y).scale(fit.k)
+      );
+    }
+
     // Remember the settled layout so subsequent edits can seed from it.
     useNetworkStore.getState().replaceNodePositions(
       Object.fromEntries(data.nodes.map((node) => [node.id, { x: node.x, y: node.y }]))
@@ -1414,6 +1488,15 @@ export const WebColaView = memo(function WebColaView({
     // onNodeClick is stored in a ref to prevent re-renders from drawer open/close
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutKey]);
+
+  // Theme changes restyle the graph in place, so update the background grid
+  // dots without rebuilding (and re-randomising) the layout.
+  useEffect(() => {
+    if (!svgRef.current) return;
+    d3.select(svgRef.current)
+      .select("#grid-pattern circle")
+      .attr("fill", themeColors.gridDot);
+  }, [themeColors]);
 
   // Sync editingCardId ref with current value
   useEffect(() => {
@@ -1461,9 +1544,48 @@ export const WebColaView = memo(function WebColaView({
 
   useEffect(() => {
     setRelatedHighlightId(null);
+    setFocusHighlightId(null);
   }, [selectedCardId]);
 
-  // Sidebar relationship hover: highlight the matching node and connector.
+  // Highlights triggered from the sidebar or the “Focus connections” action.
+  // Focus mode highlights every direct neighbour and its connector; hovering
+  // one sidebar relationship highlights just that relationship.
+  const relationHighlight = useMemo(() => {
+    const nodeIds = new Set<string>();
+    const linkIds = new Set<string>();
+
+    if (focusHighlightId && selectedCardId === focusHighlightId) {
+      connectionsMap.forEach((connection) => {
+        let otherId: string | undefined;
+        if (connection.sourceCardId === focusHighlightId) {
+          otherId = connection.targetCardId;
+        } else if (connection.targetCardId === focusHighlightId) {
+          otherId = connection.sourceCardId;
+        }
+        if (!otherId) return;
+        nodeIds.add(otherId);
+        linkIds.add(connection.id);
+      });
+    } else if (relatedHighlightId && selectedCardId) {
+      nodeIds.add(relatedHighlightId);
+      connectionsMap.forEach((connection) => {
+        const isPair =
+          (connection.sourceCardId === selectedCardId &&
+            connection.targetCardId === relatedHighlightId) ||
+          (connection.targetCardId === selectedCardId &&
+            connection.sourceCardId === relatedHighlightId);
+        if (isPair) linkIds.add(connection.id);
+      });
+    }
+
+    return { nodeIds, linkIds };
+  }, [
+    connectionsMap,
+    focusHighlightId,
+    relatedHighlightId,
+    selectedCardId,
+  ]);
+
   useEffect(() => {
     if (!svgRef.current) return;
     const svg = d3.select(svgRef.current);
@@ -1472,29 +1594,15 @@ export const WebColaView = memo(function WebColaView({
       .classed(
         "relation-highlight",
         (nodeData) =>
-          Boolean(relatedHighlightId) &&
-          nodeData.card.id === relatedHighlightId &&
+          relationHighlight.nodeIds.has(nodeData.card.id) &&
           nodeData.card.id !== selectedCardId
       );
     svg
       .selectAll<SVGElement, Link>(".link")
-      .classed("relation-highlight", (linkData) => {
-        if (!relatedHighlightId || !selectedCardId) return false;
-        const connection =
-          connectionsMap.get(linkData.id) ?? linkData.connection;
-        return (
-          (connection.sourceCardId === selectedCardId &&
-            connection.targetCardId === relatedHighlightId) ||
-          (connection.targetCardId === selectedCardId &&
-            connection.sourceCardId === relatedHighlightId)
-        );
-      });
-  }, [
-    connectionsMap,
-    layoutKey,
-    relatedHighlightId,
-    selectedCardId,
-  ]);
+      .classed("relation-highlight", (linkData) =>
+        relationHighlight.linkIds.has(linkData.id)
+      );
+  }, [layoutKey, relationHighlight, selectedCardId]);
 
   // Relationship and theme edits restyle existing edges in place — no layout
   // restart. Bound link data can be stale after a save, so look up the live
@@ -1602,51 +1710,14 @@ export const WebColaView = memo(function WebColaView({
 
   const fitToView = useCallback(() => {
     if (!svgRef.current || !zoomRef.current || !containerRef.current) return;
-    const nodes = data.nodes;
-    if (nodes.length === 0) return;
-
-    let minX = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
-
-    nodes.forEach((node) => {
-      minX = Math.min(minX, node.x - node.width / 2);
-      maxX = Math.max(maxX, node.x + node.width / 2);
-      minY = Math.min(minY, node.y - node.height / 2);
-      maxY = Math.max(maxY, node.y + node.height / 2);
-    });
-
-    // Groups extend beyond their nodes (padding plus the title capsule), so
-    // include their bounds or the group name can end up clipped at the edge.
-    data.groups.forEach((group) => {
-      if (!group.bounds) return;
-      const { width: groupWidth, height: groupHeight } = boundsSize(group.bounds);
-      const groupX = Number(group.bounds.x) || 0;
-      const groupY = Number(group.bounds.y) || 0;
-      minX = Math.min(minX, groupX);
-      maxX = Math.max(maxX, groupX + groupWidth);
-      minY = Math.min(minY, groupY);
-      maxY = Math.max(maxY, groupY + groupHeight);
-    });
-
-    if (!Number.isFinite(minX) || !Number.isFinite(minY)) return;
-
     const { clientWidth: w, clientHeight: h } = containerRef.current;
-    const screenPadding = 56;
-    const contentWidth = Math.max(maxX - minX, 1);
-    const contentHeight = Math.max(maxY - minY, 1);
-    const scale = Math.min(
-      Math.max(w - screenPadding * 2, 1) / contentWidth,
-      Math.max(h - screenPadding * 2, 1) / contentHeight,
-      2
-    );
-    const tx = w / 2 - ((minX + maxX) / 2) * scale;
-    const ty = h / 2 - ((minY + maxY) / 2) * scale;
+    const fit = computeFitTransform(data.nodes, data.groups, w, h);
+    if (!fit) return;
+
     const svg = d3.select(svgRef.current);
     zoomRef.current.transform(
       svg.transition().duration(300),
-      d3.zoomIdentity.translate(tx, ty).scale(scale)
+      d3.zoomIdentity.translate(fit.x, fit.y).scale(fit.k)
     );
   }, [data.groups, data.nodes]);
 
@@ -1715,6 +1786,7 @@ export const WebColaView = memo(function WebColaView({
       if (!svgRef.current || !zoomRef.current || !containerRef.current) return;
 
       layoutHandleRef.current?.pause?.();
+      setFocusHighlightId(cardId);
       window.setTimeout(() => {
         const svgElement = svgRef.current;
         const zoom = zoomRef.current;
@@ -1784,9 +1856,48 @@ export const WebColaView = memo(function WebColaView({
   }, [centerOnCard, filters?.focusCardId, layoutKey]);
 
   const exportGraph = useCallback((format: "png" | "svg") => {
-    if (!svgRef.current) return;
-    const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
+    const svgElement = svgRef.current;
+    if (!svgElement) return;
+
+    const graphGroup = Array.from(svgElement.children).find(
+      (element) => element.tagName.toLowerCase() === "g"
+    ) as SVGGElement | undefined;
+    const bounds = graphGroup?.getBBox();
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
+
+    const padding = 48;
+    const exportX = bounds.x - padding;
+    const exportY = bounds.y - padding;
+    const exportWidth = Math.ceil(bounds.width + padding * 2);
+    const exportHeight = Math.ceil(bounds.height + padding * 2);
+
+    const clone = svgElement.cloneNode(true) as SVGSVGElement;
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.setAttribute(
+      "viewBox",
+      `${exportX} ${exportY} ${exportWidth} ${exportHeight}`
+    );
+    clone.setAttribute("width", String(exportWidth));
+    clone.setAttribute("height", String(exportHeight));
+    clone.removeAttribute("style");
+
+    // The live graph is translated/zoomed by the viewport. Export the content
+    // in its own coordinate space so every node and group is included.
+    const cloneGraphGroup = Array.from(clone.children).find(
+      (element) => element.tagName.toLowerCase() === "g"
+    );
+    cloneGraphGroup?.setAttribute("transform", "translate(0,0) scale(1)");
+
+    const background = Array.from(clone.children).find(
+      (element) => element.tagName.toLowerCase() === "rect"
+    );
+    if (background) {
+      background.setAttribute("x", String(exportX));
+      background.setAttribute("y", String(exportY));
+      background.setAttribute("width", String(exportWidth));
+      background.setAttribute("height", String(exportHeight));
+    }
+
     const source = new XMLSerializer().serializeToString(clone);
     const blob = new Blob([source], {
       type: format === "svg" ? "image/svg+xml" : "image/png",
@@ -1797,20 +1908,26 @@ export const WebColaView = memo(function WebColaView({
     link.href = url;
     if (format === "svg") {
       link.click();
+      URL.revokeObjectURL(url);
     } else {
       const image = new Image();
       image.onload = () => {
+        const maxRaster = 4096;
+        const rasterScale = Math.min(
+          1,
+          maxRaster / Math.max(exportWidth, exportHeight)
+        );
         const canvas = document.createElement("canvas");
-        canvas.width = image.width || 1200;
-        canvas.height = image.height || 800;
+        canvas.width = Math.round(exportWidth * rasterScale);
+        canvas.height = Math.round(exportHeight * rasterScale);
         const context = canvas.getContext("2d");
-        context?.drawImage(image, 0, 0);
+        context?.drawImage(image, 0, 0, canvas.width, canvas.height);
         link.href = canvas.toDataURL("image/png");
         link.click();
+        URL.revokeObjectURL(url);
       };
       image.src = url;
     }
-    URL.revokeObjectURL(url);
   }, []);
 
   return (
