@@ -913,11 +913,22 @@ export const WebColaView = memo(function WebColaView({
     let dragStartX = 0;
     let dragStartY = 0;
     let hasDragged = false;
+    let suppressNextNodeClick = false;
     let connectSource: Node | null = null;
     let previewLine: d3.Selection<SVGLineElement, unknown, null, undefined> | null = null;
-    const DRAG_THRESHOLD = 3; // pixels - movement beyond this counts as a drag
+    const DRAG_THRESHOLD = 5; // screen pixels - movement beyond this counts as a drag
     const isShiftDrag = (event: { sourceEvent: Event }) =>
       Boolean((event.sourceEvent as MouseEvent).shiftKey);
+    // Drag events carry graph-space coordinates, which shrink as the view zooms
+    // out. Measure the threshold in screen pixels instead so clicks are not
+    // mistaken for drags when the graph is framed at a small scale.
+    const clientPoint = (event: { sourceEvent: Event }): { x: number; y: number } => {
+      const source = event.sourceEvent as MouseEvent & TouchEvent;
+      const touch = source.touches?.[0] ?? source.changedTouches?.[0];
+      return touch
+        ? { x: touch.clientX, y: touch.clientY }
+        : { x: source.clientX, y: source.clientY };
+    };
 
     // Groups are no longer handed to WebCola, so their leaves and child
     // groups remain numeric indices rather than resolved object references.
@@ -937,6 +948,10 @@ export const WebColaView = memo(function WebColaView({
     // Fix 2: Enhanced Drag Behavior with Alpha Restart
     const drag = d3
       .drag<SVGGElement, Node | Group>()
+      // d3 suppresses the follow-up click as soon as the pointer moves at all.
+      // Allow the same small jitter as the drag threshold so normal clicks
+      // (and slightly shaky ones) still select the node.
+      .clickDistance(DRAG_THRESHOLD)
       .subject(function (_event, d) {
         if (isGroup(d)) {
           // For groups, use bounds as position
@@ -946,8 +961,9 @@ export const WebColaView = memo(function WebColaView({
         return d;
       })
       .on("start", (event, d) => {
-        dragStartX = event.x;
-        dragStartY = event.y;
+        const point = clientPoint(event);
+        dragStartX = point.x;
+        dragStartY = point.y;
         hasDragged = false;
         if (!isGroup(d) && isShiftDrag(event) && onCreateConnectionRef.current) {
           connectSource = d;
@@ -973,8 +989,9 @@ export const WebColaView = memo(function WebColaView({
             .attr("y2", event.y);
           return;
         }
-        const dx = event.x - dragStartX;
-        const dy = event.y - dragStartY;
+        const point = clientPoint(event);
+        const dx = point.x - dragStartX;
+        const dy = point.y - dragStartY;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
         if (!hasDragged && distance > DRAG_THRESHOLD) {
@@ -1061,6 +1078,16 @@ export const WebColaView = memo(function WebColaView({
               .setNodePosition(d.card.id, { x: d.x, y: d.y });
           }
           // Let simulation cool down naturally - it will stop when alpha reaches threshold
+        } else if (!isGroup(d)) {
+          // The node may have shifted between mousedown and mouseup while the
+          // layout settles, in which case the browser targets the click at a
+          // common ancestor and the node never sees it. Treat the release as a
+          // click so selection is not silently lost.
+          selectNode(d.card);
+          suppressNextNodeClick = true;
+          window.setTimeout(() => {
+            suppressNextNodeClick = false;
+          }, 0);
         }
         hasDragged = false;
       });
@@ -1081,6 +1108,10 @@ export const WebColaView = memo(function WebColaView({
       .on("click", (event: PointerEvent, d: Node) => {
         // D3 drag suppresses click events if a drag occurred
         event.stopPropagation();
+        if (suppressNextNodeClick) {
+          suppressNextNodeClick = false;
+          return;
+        }
         selectNode(d.card);
       })
       .on("keydown", (event: KeyboardEvent, d: Node) => {

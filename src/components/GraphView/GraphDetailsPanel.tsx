@@ -288,6 +288,28 @@ export function GraphDetailsPanel({
             </section>
           )}
 
+          {/* Actions */}
+          <section aria-label="Actions">
+            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Actions
+            </h3>
+            <div className="grid grid-cols-2 gap-2">
+              {actions.map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  onClick={() => action.onClick(card)}
+                  className="flex items-center justify-center gap-1.5 rounded-md border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-primary/40 hover:bg-primary/5 dark:border-slate-700 dark:text-slate-200 dark:hover:border-primary/40 dark:hover:bg-primary/10"
+                >
+                  <span className="material-icons text-base" aria-hidden="true">
+                    {action.icon}
+                  </span>
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
           <section aria-label="Relationships">
             <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Relationships ({related.length})
@@ -344,28 +366,6 @@ export function GraphDetailsPanel({
                 ))}
               </ul>
             )}
-          </section>
-
-          {/* Actions */}
-          <section aria-label="Actions">
-            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Actions
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              {actions.map((action) => (
-                <button
-                  key={action.label}
-                  type="button"
-                  onClick={() => action.onClick(card)}
-                  className="flex items-center justify-center gap-1.5 rounded-md border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-primary/40 hover:bg-primary/5 dark:border-slate-700 dark:text-slate-200 dark:hover:border-primary/40 dark:hover:bg-primary/10"
-                >
-                  <span className="material-icons text-base" aria-hidden="true">
-                    {action.icon}
-                  </span>
-                  {action.label}
-                </button>
-              ))}
-            </div>
           </section>
         </div>
       </div>
